@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>DIYAN</title>
+<meta name="description" content="DIYAN, a personal AI assistant that speaks Hindi, English, Tamil, Malayalam, Arabic and Tanglish.">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="theme-color" content="#050b16">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<style>
+/* DIYAN app v3 (Phase 1): sign-in, private memory per user, clean layout, 6 languages. */
+:root{
+  --bg:#050b16; --panel:#0b1526; --panel2:#10203a; --line:#1d3352; --text:#e8f1ff; --muted:#8aa0bf;
+  --accent:#22d3ee; --gold:#f5b942; --me:#1e3a5f; --ok:#34d399; --warn:#fbbf24; --err:#f87171;
+  --r:16px; --font: system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Noto Sans Tamil","Noto Sans Malayalam","Noto Sans Devanagari","Noto Naskh Arabic",sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{background:var(--bg);color:var(--text);font-family:var(--font);-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+.app{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);height:100dvh;max-width:1200px;margin:0 auto}
+.app > *{min-width:0}
+@media (min-width:900px){.app{grid-template-columns:340px minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:20px;padding:20px}}
+
+/* side / header */
+.side{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line);background:var(--panel)}
+@media (min-width:900px){.side{flex-direction:column;justify-content:flex-start;gap:18px;padding:28px 20px;border:1px solid var(--line);border-radius:var(--r)}}
+.face{position:relative;width:48px;height:48px;flex:none}
+@media (min-width:900px){.face{width:180px;height:180px}}
+.face img{width:100%;height:100%;border-radius:50%;object-fit:cover;border:2px solid var(--accent);box-shadow:0 0 18px #22d3ee55;transition:transform .12s}
+.face.talking img{animation:talk .3s ease-in-out infinite alternate}
+.face.word img{transform:scale(1.06);box-shadow:0 0 30px #22d3eeaa}
+@keyframes talk{from{transform:scale(1)}to{transform:scale(1.03)}}
+.face .dot{position:absolute;right:2px;bottom:2px;width:12px;height:12px;border-radius:50%;background:var(--ok);border:2px solid var(--panel)}
+@media (min-width:900px){.face .dot{width:20px;height:20px;right:14px;bottom:14px}}
+.who{flex:1;min-width:0}
+@media (min-width:900px){.who{flex:none;text-align:center}}
+.who h1{font-size:18px;letter-spacing:4px;font-weight:800}
+@media (min-width:900px){.who h1{font-size:28px}}
+.who p{font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acct{font-size:12px;padding:8px 12px;border:1px solid var(--line);border-radius:999px;background:var(--panel2);white-space:nowrap}
+.acct.on{border-color:var(--ok);color:var(--ok)}
+.side .langs{display:none}
+@media (min-width:900px){.side .langs{display:flex;flex-wrap:wrap;justify-content:center}}
+.side .note{display:none;font-size:12px;color:var(--muted);text-align:center;line-height:1.5}
+@media (min-width:900px){.side .note{display:block}}
+
+/* main */
+.main{display:flex;flex-direction:column;min-height:0;min-width:0;background:var(--bg)}
+@media (min-width:900px){.main{border:1px solid var(--line);border-radius:var(--r);background:var(--panel)}}
+.main > .langs{display:flex;overflow-x:auto;padding:10px 12px;border-bottom:1px solid var(--line);scrollbar-width:none}
+@media (min-width:900px){.main > .langs{display:none}}
+.langs{gap:8px}
+.chip{flex:none;padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel2);font-size:14px}
+.chip.on{border-color:var(--gold);color:var(--gold);background:#2a210d}
+.chat{flex:1;overflow-y:auto;padding:16px 14px;display:flex;flex-direction:column;gap:10px}
+.empty{margin:auto;text-align:center;color:var(--muted);font-size:14px;line-height:1.7;max-width:340px}
+.empty b{color:var(--text)}
+.msg{max-width:86%;padding:10px 14px;border-radius:18px;line-height:1.5;font-size:15px;unicode-bidi:plaintext;white-space:pre-wrap;word-wrap:break-word}
+.msg.me{align-self:flex-end;background:var(--me);border-bottom-right-radius:6px}
+.msg.ai{align-self:flex-start;background:var(--panel2);border:1px solid var(--line);border-bottom-left-radius:6px}
+.msg.ai.err{border-color:#7f1d1d;color:#fecaca}
+.typing{align-self:flex-start;color:var(--muted);font-size:13px;padding:4px 8px}
+.bar{display:flex;align-items:center;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--panel)}
+@media (min-width:900px){.bar{border-radius:0 0 var(--r) var(--r)}}
+.bar input{flex:1;min-width:0;padding:13px 16px;border-radius:999px;border:1px solid var(--line);background:var(--bg);color:var(--text);font:inherit;font-size:16px;outline:none;unicode-bidi:plaintext}
+.bar input:focus{border-color:var(--accent)}
+.round{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;flex:none;background:var(--panel2);border:1px solid var(--line)}
+.round.mic{background:var(--accent);border-color:var(--accent);color:#04202a}
+.round.mic.live{background:var(--err);border-color:var(--err);color:#fff;animation:pulse 1s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 8px #f8717133}}
+.status{font-size:12px;color:var(--muted);padding:0 16px 6px;min-height:18px}
+
+/* sheet */
+.sheet{position:fixed;inset:0;background:#000a;display:none;align-items:flex-end;justify-content:center;z-index:10}
+.sheet.open{display:flex}
+@media (min-width:600px){.sheet{align-items:center}}
+.card{width:100%;max-width:420px;background:var(--panel);border:1px solid var(--line);border-radius:20px 20px 0 0;padding:22px 20px calc(22px + env(safe-area-inset-bottom))}
+@media (min-width:600px){.card{border-radius:20px}}
+.card h2{font-size:19px;margin-bottom:6px}
+.card p{font-size:14px;color:var(--muted);line-height:1.55;margin-bottom:14px}
+.card input{width:100%;padding:13px 14px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--text);font:inherit;font-size:16px;margin-bottom:10px}
+.btn{width:100%;padding:13px;border-radius:12px;background:var(--accent);color:#04202a;font-weight:700;margin-top:4px}
+.btn.ghost{background:none;border:1px solid var(--line);color:var(--text)}
+.btn.danger{background:none;border:1px solid #7f1d1d;color:#fecaca}
+.row{display:flex;flex-direction:column;gap:8px}
+.small{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.5}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="face" id="face"><img src="avatar.jpg" alt="DIYAN"><span class="dot"></span></div>
+    <div class="who"><h1>DIYAN</h1><p id="who-sub">Your personal AI</p></div>
+    <div class="langs" id="langs-side"></div>
+    <button class="acct" id="acct-btn" onclick="openAccount()">Sign in</button>
+    <p class="note" id="mem-note"></p>
+  </aside>
+
+  <main class="main">
+    <div class="langs" id="langs-top"></div>
+    <div class="chat" id="chat"></div>
+    <div class="status" id="status"></div>
+    <div class="bar">
+      <input id="text" placeholder="Message DIYAN" autocomplete="off" enterkeyhint="send" dir="auto">
+      <button class="round" id="send" onclick="sendTyped()" aria-label="Send">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 12h15M13 6l6 6-6 6"/></svg>
+      </button>
+      <button class="round mic" id="mic" onclick="toggleMic()" aria-label="Speak">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      </button>
+    </div>
+  </main>
+</div>
+
+<!-- account sheet -->
+<div class="sheet" id="sheet" onclick="if(event.target===this)closeSheet()">
+  <div class="card" id="sheet-card"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+"use strict";
+// ─── CONFIG ────────────────────────────────────────────────────────────────
+// Supabase is used for sign-in and, once the diyan_chats table exists (app/setup.sql),
+// for chats that follow the user between phone and laptop. Row-level security keeps
+// each user's rows readable only by that user. Without sign-in, chats stay on this device.
+const SB_URL = "https://ukxkjxucbpmcecomtmme.supabase.co";
+const SB_KEY = "sb_publishable_Km5-GTukDS2DvP-Rc4T1tw_FioaoIoH";
+const TABLE  = "diyan_chats";
+const KEEP_LOCAL = 50, CONTEXT = 6;
+
+// Ram's priority order. Add a language = one line here.
+const LANGS = [
+  { id:"hi", label:"हिन्दी",  name:"Hindi",     sr:"hi-IN", tts:["hi-IN"],                 reply:"Reply in Hindi (Devanagari script)." },
+  { id:"en", label:"English", name:"English",   sr:"en-IN", tts:["en-IN","en-GB","en-US"], reply:"Reply in English." },
+  { id:"ta", label:"தமிழ்",   name:"Tamil",     sr:"ta-IN", tts:["ta-IN"],                 reply:"Reply in Tamil (Tamil script)." },
+  { id:"ml", label:"മലയാളം", name:"Malayalam", sr:"ml-IN", tts:["ml-IN"],                 reply:"Reply in Malayalam (Malayalam script)." },
+  { id:"ar", label:"العربية", name:"Arabic",    sr:"ar-AE", tts:["ar-AE","ar-SA","ar"],    reply:"Reply in Arabic." },
+  { id:"tg", label:"Tanglish",name:"Tanglish",  sr:"en-IN", tts:["en-IN","en-GB"],         reply:"Reply in Tanglish: Tamil words written in English letters, mixed with English." },
+];
+const PERSONA = "You are DIYAN, a friendly, helpful personal AI assistant. Be clear and concise: at most 3 short sentences unless asked for more. " +
+  "The user may write Hindi, English, Tamil, Malayalam, Arabic or Tanglish.";
+
+// ─── STATE ─────────────────────────────────────────────────────────────────
+const $ = id => document.getElementById(id);
+let sb = null, user = null, cloudOK = false;
+let lang = LANGS.find(l => l.id === localStorage.getItem("diyan_lang")) || LANGS[1];
+let history = [];            // [{role, content, at}]
+let rec = null, listening = false;
+
+function localKey() { return "diyan_chats_v3_" + (user ? user.id : "guest"); }
+function setStatus(t) { $("status").textContent = t || ""; }
+
+// ─── LANGUAGES ─────────────────────────────────────────────────────────────
+function drawLangs() {
+  for (const box of [$("langs-top"), $("langs-side")]) {
+    box.innerHTML = "";
+    for (const l of LANGS) {
+      const b = document.createElement("button");
+      b.className = "chip" + (l.id === lang.id ? " on" : "");
+      b.textContent = l.label; if (l.id === "ar") b.dir = "rtl";
+      b.onclick = () => { lang = l; localStorage.setItem("diyan_lang", l.id); drawLangs(); setStatus("Language: " + l.name); };
+      box.appendChild(b);
+    }
+  }
+}
+
+// ─── CHAT VIEW ─────────────────────────────────────────────────────────────
+function drawChat() {
+  const c = $("chat"); c.innerHTML = "";
+  if (!history.length) {
+    c.innerHTML = '<div class="empty"><b>Hi, I\'m DIYAN.</b><br>Talk or type in Hindi, English, Tamil, Malayalam, Arabic or Tanglish. Pick a language above, then tap the mic.</div>';
+    return;
+  }
+  for (const m of history) addBubble(m.role, m.content, false);
+  c.scrollTop = c.scrollHeight;
+}
+function addBubble(role, text, scroll = true, err = false) {
+  const c = $("chat"); const e = c.querySelector(".empty"); if (e) e.remove();
+  const d = document.createElement("div");
+  d.className = "msg " + (role === "user" ? "me" : "ai") + (err ? " err" : "");
+  d.dir = "auto"; d.textContent = text; c.appendChild(d);
+  if (scroll) c.scrollTop = c.scrollHeight;
+  return d;
+}
+
+// ─── MEMORY: local (guest) or cloud (signed in) ───────────────────────────
+function loadLocal() {
+  try { history = JSON.parse(localStorage.getItem(localKey()) || "[]"); } catch { history = []; }
+}
+function saveLocal() { localStorage.setItem(localKey(), JSON.stringify(history.slice(-KEEP_LOCAL))); }
+
+async function loadCloud() {
+  cloudOK = false;
+  if (!sb || !user) return;
+  const { data, error } = await sb.from(TABLE).select("role, content, created_at")
+    .order("created_at", { ascending: false }).limit(KEEP_LOCAL);
+  if (error) { console.warn("cloud memory off:", error.message); return; }   // table not set up yet
+  cloudOK = true;
+  history = (data || []).reverse().map(r => ({ role: r.role, content: r.content, at: r.created_at }));
+}
+async function remember(role, content) {
+  history.push({ role, content, at: new Date().toISOString() });
+  saveLocal();
+  if (cloudOK) {
+    const { error } = await sb.from(TABLE).insert({ user_id: user.id, role, content });
+    if (error) console.warn("cloud save failed:", error.message);
+  }
+}
+async function forgetAll() {
+  history = []; localStorage.removeItem(localKey());
+  if (cloudOK) await sb.from(TABLE).delete().eq("user_id", user.id);
+  drawChat(); closeSheet(); setStatus("Your chats were deleted.");
+}
+function memNote() {
+  $("mem-note").textContent = !user ? "Guest mode: chats are saved on this device only."
+    : cloudOK ? "Signed in: your chats are private to you and follow you to every device."
+    : "Signed in: chats saved on this device (cloud memory isn't set up yet).";
+}
+
+// ─── ACCOUNT ───────────────────────────────────────────────────────────────
+function closeSheet() { $("sheet").classList.remove("open"); }
+function openAccount() {
+  const card = $("sheet-card");
+  if (!sb) {
+    card.innerHTML = '<h2>Sign-in unavailable</h2><p>The sign-in service didn\'t load. Check your connection and reload.</p><button class="btn ghost" onclick="closeSheet()">Close</button>';
+  } else if (user) {
+    card.innerHTML = `<h2>Your account</h2><p>Signed in as <b></b>.<br>${cloudOK ? "Your chats are private to you and synced." : "Chats are saved on this device."}</p>
+      <div class="row"><button class="btn ghost" onclick="signOut()">Sign out</button>
+      <button class="btn danger" onclick="forgetAll()">Delete all my chats</button></div>`;
+    card.querySelector("b").textContent = user.email || "you";
+  } else {
+    card.innerHTML = `<h2>Sign in to DIYAN</h2><p>Enter your email. We'll send you a sign-in link, so there's no password to remember.</p>
+      <input id="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com">
+      <div class="row"><button class="btn" onclick="sendLink()">Send sign-in link</button>
+      <button class="btn ghost" onclick="closeSheet()">Keep using as guest</button>
+      <button class="btn danger" onclick="forgetAll()">Delete chats on this device</button></div>
+      <p class="small">Your chats are only ever visible to you.</p>`;
+  }
+  $("sheet").classList.add("open");
+}
+async function sendLink() {
+  const email = ($("email").value || "").trim();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { $("email").focus(); return; }
+  const redirect = location.origin + location.pathname;
+  const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: redirect } });
+  $("sheet-card").innerHTML = error
+    ? `<h2>Couldn't send the link</h2><p></p><button class="btn ghost" onclick="openAccount()">Try again</button>`
+    : `<h2>Check your email</h2><p>We sent a sign-in link to <b></b>. Open it on this device to finish signing in.</p><button class="btn ghost" onclick="closeSheet()">OK</button>`;
+  const slot = $("sheet-card").querySelector(error ? "p" : "b");
+  slot.textContent = error ? error.message : email;
+}
+async function signOut() { await sb.auth.signOut(); closeSheet(); }
+
+async function onAuth(session) {
+  const was = user && user.id;
+  user = session ? session.user : null;
+  if ((user && user.id) === was) return;
+  $("acct-btn").textContent = user ? "Account" : "Sign in";
+  $("acct-btn").classList.toggle("on", !!user);
+  $("who-sub").textContent = user ? (user.email || "Signed in") : "Your personal AI";
+  loadLocal();
+  if (user) await loadCloud();
+  memNote(); drawChat();
+}
+
+// ─── AI (free, no key; same retries as the live DIYAN) ────────────────────
+async function askAI(text) {
+  const sys = PERSONA + " " + lang.reply + " If the user clearly writes in another of those languages, answer in that language instead.";
+  const messages = [{ role: "system", content: sys },
+    ...history.slice(-CONTEXT * 2).map(m => ({ role: m.role, content: m.content })),
+    { role: "user", content: text }];
+  const parse = raw => { raw = (raw || "").trim();
+    try { const d = JSON.parse(raw); return ((d.choices && d.choices[0].message.content) || d.content || "").trim(); }
+    catch { return raw; } };
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  let last = "";
+  for (const [i, model] of ["openai", "mistral", "openai-fast"].entries()) {
+    try {
+      if (i) await wait(2500);
+      const r = await fetch("https://text.pollinations.ai/", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model, messages, temperature: 0.6, max_tokens: 300 }) });
+      if (!r.ok) { last = "HTTP " + r.status; continue; }
+      const out = parse(await r.text()); if (out) return { ok: true, text: out };
+    } catch (e) { last = e.message; }
+  }
+  return { ok: false, text: "The free AI is busy right now (" + last + "). Please try again in a few seconds." };
+}
+
+async function handle(text) {
+  text = (text || "").trim(); if (!text) return;
+  addBubble("user", text);
+  const t = document.createElement("div"); t.className = "typing"; t.textContent = "DIYAN is thinking…"; $("chat").appendChild(t);
+  $("chat").scrollTop = $("chat").scrollHeight;
+  const res = await askAI(text);
+  t.remove();
+  addBubble("assistant", res.text, true, !res.ok);
+  if (res.ok) { await remember("user", text); await remember("assistant", res.text); }
+  speak(res.text);
+}
+function sendTyped() { const i = $("text"); const v = i.value; i.value = ""; handle(v); }
+$("text").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); sendTyped(); } });
+
+// ─── VOICE ────────────────────────────────────────────────────────────────
+function speak(text) {
+  if (!window.speechSynthesis) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text); u.lang = lang.tts[0]; u.rate = 0.95;
+  const voices = speechSynthesis.getVoices();
+  const v = lang.tts.map(code => voices.find(x => x.lang.replace("_", "-").toLowerCase().startsWith(code.toLowerCase()))).find(Boolean);
+  if (v) u.voice = v; else if (!["en", "tg"].includes(lang.id)) setStatus("No " + lang.name + " voice on this device; showing text only.");
+  const face = $("face");
+  u.onstart = () => face.classList.add("talking");
+  u.onboundary = () => { face.classList.add("word"); setTimeout(() => face.classList.remove("word"), 140); };
+  u.onend = u.onerror = () => face.classList.remove("talking", "word");
+  speechSynthesis.speak(u);
+}
+function toggleMic() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) { setStatus("Voice input needs Chrome or Edge. You can still type."); return; }
+  if (listening && rec) { rec.stop(); return; }
+  speechSynthesis && speechSynthesis.cancel();
+  rec = new SR(); rec.lang = lang.sr; rec.interimResults = false; rec.maxAlternatives = 1;
+  rec.onstart = () => { listening = true; $("mic").classList.add("live"); setStatus("Listening (" + lang.name + ")…"); };
+  rec.onend = () => { listening = false; $("mic").classList.remove("live"); if ($("status").textContent.startsWith("Listening")) setStatus(""); };
+  rec.onerror = e => setStatus(e.error === "not-allowed" ? "Allow the microphone to talk to DIYAN." : "Didn't catch that. Try again.");
+  rec.onresult = e => handle(e.results[0][0].transcript);
+  rec.start();
+}
+
+// ─── START ────────────────────────────────────────────────────────────────
+drawLangs(); loadLocal(); memNote(); drawChat();
+try {
+  sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, detectSessionInUrl: true, flowType: "pkce" } });
+  sb.auth.getSession().then(({ data }) => onAuth(data.session));
+  sb.auth.onAuthStateChange((_e, session) => onAuth(session));
+} catch (e) { console.warn("Sign-in unavailable:", e); }
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
