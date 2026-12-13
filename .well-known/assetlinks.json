@@ -1,0 +1,8 @@
+[{
+  "relation": ["delegate_permission/common.handle_all_urls"],
+  "target": {
+    "namespace": "android_app",
+    "package_name": "com.finaixram.diyan",
+    "sha256_cert_fingerprints": ["7D:34:80:1E:BE:ED:9B:CC:23:5D:05:3A:8F:DC:14:FB:0A:18:8F:25:72:B2:BC:F5:9C:20:5F:80:A7:9C:48:06"]
+  }
+}]
