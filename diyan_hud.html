@@ -516,7 +516,7 @@ body::before {
   </div>
 
   <div class="hud-data-r" id="data-right">
-    v2.2.0<br>
+    v2.2.1<br>
     INDIA<br>
     FREE-AI<br>
     PRIVATE<br>
@@ -675,6 +675,7 @@ function loadMemory() {
 }
 
 function saveMemory(userText, aiText) {
+  if (!aiText || aiText.startsWith("DIYAN OFFLINE")) return;  // keep failures out of memory
   try {
     const all = JSON.parse(localStorage.getItem(MEM_KEY) || "[]");
     all.push({ user_text: userText, ai_text: aiText, at: new Date().toISOString() });
@@ -822,8 +823,14 @@ async function askNIM(userText) {
       })
     });
     if (!resp.ok) throw new Error("HTTP " + resp.status);
-    const data = await resp.json();
-    return (data.choices[0].message.content || "").trim() || "SYSTEMS NOMINAL.";
+    // v2.2.1: the service answers either JSON (OpenAI style) or plain text
+    const raw = (await resp.text()).trim();
+    let reply = raw;
+    try {
+      const data = JSON.parse(raw);
+      reply = (data.choices && data.choices[0].message.content) || data.content || raw;
+    } catch(_) { /* plain text answer */ }
+    return String(reply).trim() || "SYSTEMS NOMINAL.";
   } catch(e) {
     console.error("AI error:", e);
     // Fallback: GET endpoint
