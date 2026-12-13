@@ -13,7 +13,6 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="DIYAN">
 <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 /* ─── IRON MAN HUD PALETTE ─────────────────────────────────────────────── */
 :root {
@@ -33,11 +32,35 @@ body {
   background: var(--dark);
   font-family: 'Orbitron', 'Share Tech Mono', monospace;
   color: var(--arc);
-  width: 400px;
+  width: 100%;
+  max-width: 480px;
+  margin: 0 auto;
   min-height: 100vh;
   overflow-x: hidden;
   user-select: none;
 }
+
+/* ─── LAPTOP / DESKTOP: centred and larger ─────────────────────────────── */
+@media (min-width: 900px) { body { zoom: 1.35; } }
+@media (min-width: 1500px) { body { zoom: 1.6; } }
+
+/* ─── TALKING FACE (v2.2) ─────────────────────────────────────────────── */
+.face-frame-wrap.talking .face-frame { animation: diyan-talk 0.32s ease-in-out infinite alternate; }
+.face-frame-wrap.word .face-frame { transform: scale(1.05) translateY(-2px);
+  box-shadow: 0 0 22px var(--arc), 0 0 44px #00d4ff66; }
+@keyframes diyan-talk {
+  from { transform: scale(1) translateY(0); }
+  to   { transform: scale(1.03) translateY(-1px); }
+}
+
+/* ─── LANGUAGE CHIPS (v2.2) ───────────────────────────────────────────── */
+.lang-row { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; padding:4px 16px 8px; }
+.lang-chip { font-family:'Share Tech Mono',monospace; font-size:11px; padding:4px 8px;
+  border:1px solid rgba(0,212,255,0.35); border-radius:2px; color:var(--arc);
+  background:rgba(0,212,255,0.06); cursor:pointer; }
+.lang-chip.active { background:rgba(245,166,35,0.18); border-color:var(--gold); color:var(--gold);
+  box-shadow:0 0 8px rgba(245,166,35,0.35); }
+.response-you, .response-diyan { unicode-bidi: plaintext; }
 
 /* ─── SCANLINE overlay ──────────────────────────────────────────────────── */
 body::before {
@@ -493,18 +516,18 @@ body::before {
   </div>
 
   <div class="hud-data-r" id="data-right">
-    v2.1.0<br>
+    v2.2.0<br>
     INDIA<br>
-    NIM-AI<br>
-    LLAMA-3<br>
-    70B<br>
+    FREE-AI<br>
+    PRIVATE<br>
+    MEMORY<br>
     ACTIVE
   </div>
 </div>
 
 <!-- ── TICKER ─────────────────────────────────────────────────────────── -->
 <div class="ticker-wrap">
-  <span class="ticker">◈ DIYAN AI ONLINE ◈ VOICE READY ◈ NIM CONNECTED ◈ NIFTY MARKET WATCH ◈ PERSONAL AI FOR RAM ◈ FINAIXRAM STACK ◈ 24/7 ACTIVE ◈ </span>
+  <span class="ticker">◈ DIYAN AI ONLINE ◈ VOICE READY ◈ PRIVATE MEMORY ◈ NIFTY MARKET WATCH ◈ PERSONAL AI FOR RAM ◈ FINAIXRAM STACK ◈ 24/7 ACTIVE ◈ </span>
 </div>
 
 <!-- ── DIYAN FACE ──────────────────────────────────────────────────────── -->
@@ -565,6 +588,9 @@ body::before {
   </button>
   <div class="speak-label" id="btn-label">PRESS TO SPEAK</div>
 </div>
+
+<!-- ── LANGUAGE CHIPS (v2.2) ──────────────────────────────────────────── -->
+<div class="lang-row" id="lang-row"></div>
 
 <!-- ── STATUS BAR ─────────────────────────────────────────────────────── -->
 <div class="status-bar">
@@ -632,49 +658,39 @@ window.addEventListener("load", () => {
 const AI_URL = "https://text.pollinations.ai"; // free, CORS-enabled, no key needed
 let nimKey = "pollinations";
 
-// ─── SUPABASE MEMORY ─────────────────────────────────────────────────────
-const SB_URL  = "https://ukxkjxucbpmcecomtmme.supabase.co";
-const SB_KEY  = "sb_publishable_Km5-GTukDS2DvP-Rc4T1tw_FioaoIoH";
-let sbClient  = null;
-let memoryCtx = [];  // last 6 exchanges loaded on start
+// ─── PRIVATE MEMORY (v2.2) ───────────────────────────────────────────────
+// Chats are kept only on this device (browser storage). Nothing is sent to a
+// shared database, so visitors to the public page never see your chats.
+const MEM_KEY   = "diyan_private_memory_v1";
+const MEM_KEEP  = 30;   // exchanges kept on this device
+let memoryCtx   = [];   // last 6 exchanges used as context
 
-function initSupabase() {
-  if (SB_URL === "SUPABASE_URL_HERE") return; // not configured yet
+function loadMemory() {
   try {
-    sbClient = window.supabase.createClient(SB_URL, SB_KEY);
-    loadMemory();
-  } catch(e) { console.warn("Supabase init failed:", e); }
+    const all = JSON.parse(localStorage.getItem(MEM_KEY) || "[]");
+    memoryCtx = all.slice(-6);
+    if (memoryCtx.length)
+      setStatus("◈", "PRIVATE MEMORY — " + memoryCtx.length + " EXCHANGES", "READY");
+  } catch(e) { memoryCtx = []; }
 }
 
-async function loadMemory() {
-  if (!sbClient) return;
+function saveMemory(userText, aiText) {
   try {
-    const { data } = await sbClient
-      .from("diyan_memory")
-      .select("user_text, ai_text")
-      .order("created_at", { ascending: false })
-      .limit(6);
-    if (data) {
-      memoryCtx = data.reverse(); // oldest first
-      setStatus("◈", "MEMORY LOADED — " + memoryCtx.length + " EXCHANGES", "READY");
-    }
-  } catch(e) { console.warn("Memory load failed:", e); }
-}
-
-async function saveMemory(userText, aiText) {
-  if (!sbClient) return;
-  try {
-    await sbClient.from("diyan_memory").insert({
-      user_text: userText,
-      ai_text: aiText
-    });
-    // Keep local context updated
-    memoryCtx.push({ user_text: userText, ai_text: aiText });
-    if (memoryCtx.length > 6) memoryCtx.shift();
+    const all = JSON.parse(localStorage.getItem(MEM_KEY) || "[]");
+    all.push({ user_text: userText, ai_text: aiText, at: new Date().toISOString() });
+    localStorage.setItem(MEM_KEY, JSON.stringify(all.slice(-MEM_KEEP)));
   } catch(e) { console.warn("Memory save failed:", e); }
+  memoryCtx.push({ user_text: userText, ai_text: aiText });
+  if (memoryCtx.length > 6) memoryCtx.shift();
 }
 
-initSupabase();
+function forgetMemory() {
+  localStorage.removeItem(MEM_KEY);
+  memoryCtx = [];
+  setStatus("◈", "MEMORY CLEARED ON THIS DEVICE", "READY");
+}
+
+loadMemory();
 let sessionCount = 0;
 let isListening = false;
 let isSpeaking = false;
@@ -682,8 +698,10 @@ let recognition = null;
 
 // Pollinations.ai — no key needed
 const nimInput = document.getElementById("nim-key");
-nimInput.placeholder = "AI READY — Pollinations.ai active (no key needed)";
-nimInput.style.opacity = "0.5";
+if (nimInput) {   // v2.2: element was removed earlier; guard so the rest of the script runs
+  nimInput.placeholder = "AI READY — Pollinations.ai active (no key needed)";
+  nimInput.style.opacity = "0.5";
+}
 
 // ─── CLOCK ───────────────────────────────────────────────────────────────
 function updateClock() {
@@ -747,12 +765,45 @@ function escapeHtml(t) {
 }
 
 // ─── AI (Pollinations.ai — free, no key, browser CORS OK) ────────────────
-const SYSTEM_PROMPT = `You are DIYAN, Iron Man FRIDAY-style AI for Ram (engineer, Coimbatore). Be ultra-concise — max 2 sentences. Direct answers only.`;
+const SYSTEM_PROMPT_BASE = `You are DIYAN, Iron Man FRIDAY-style AI for Ram (engineer, Coimbatore). Be ultra-concise — max 2 sentences. Direct answers only.`;
+
+// ─── LANGUAGES (v2.2) — Ram's priority order; add more here later ─────────
+const LANGS = [
+  { id:"hi", label:"हिन्दी",  name:"Hindi",     sr:"hi-IN", tts:["hi-IN"],          reply:"Reply in Hindi (Devanagari script)." },
+  { id:"en", label:"English", name:"English",   sr:"en-IN", tts:["en-IN","en-GB","en-US"], reply:"Reply in English." },
+  { id:"ta", label:"தமிழ்",   name:"Tamil",     sr:"ta-IN", tts:["ta-IN"],          reply:"Reply in Tamil (Tamil script)." },
+  { id:"ml", label:"മലയാളം", name:"Malayalam", sr:"ml-IN", tts:["ml-IN"],          reply:"Reply in Malayalam (Malayalam script)." },
+  { id:"ar", label:"العربية", name:"Arabic",    sr:"ar-AE", tts:["ar-AE","ar-SA","ar"], reply:"Reply in Arabic." },
+  { id:"tg", label:"Tanglish",name:"Tanglish",  sr:"en-IN", tts:["en-IN","ta-IN","en-GB"], reply:"Reply in Tanglish: Tamil words written in English letters, mixed with English, like Chennai/Coimbatore chat style." },
+];
+let LANG = LANGS.find(l => l.id === localStorage.getItem("diyan_lang")) || LANGS[1];
+function systemPrompt() {
+  return SYSTEM_PROMPT_BASE + " The user may speak Hindi, English, Tamil, Malayalam, Arabic or Tanglish. " + LANG.reply +
+    " If the user clearly writes in another of those languages, answer in that language instead.";
+}
+function setLang(id) {
+  LANG = LANGS.find(l => l.id === id) || LANGS[1];
+  localStorage.setItem("diyan_lang", LANG.id);
+  document.querySelectorAll(".lang-chip").forEach(c => c.classList.toggle("active", c.dataset.id === LANG.id));
+  setStatus("◈", "LANGUAGE: " + LANG.name.toUpperCase(), "READY");
+}
+(function buildLangChips() {
+  const row = document.getElementById("lang-row");
+  if (!row) return;
+  LANGS.forEach(l => {
+    const b = document.createElement("button");
+    b.className = "lang-chip" + (l.id === LANG.id ? " active" : "");
+    b.dataset.id = l.id; b.textContent = l.label;
+    if (l.id === "ar") b.dir = "rtl";
+    b.onclick = () => setLang(l.id);
+    row.appendChild(b);
+  });
+})();
 
 async function askNIM(userText) {
   try {
     // Build messages with memory context
-    const messages = [{ role: "system", content: SYSTEM_PROMPT }];
+    const messages = [{ role: "system", content: systemPrompt() }];
     memoryCtx.forEach(m => {
       messages.push({ role: "user",      content: m.user_text });
       messages.push({ role: "assistant", content: m.ai_text  });
@@ -763,10 +814,10 @@ async function askNIM(userText) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        model: "mistral",
+        model: "openai",
         messages,
         temperature: 0.6,
-        max_tokens: 70,
+        max_tokens: 160,
         seed: 42
       })
     });
@@ -792,7 +843,7 @@ function initSpeechRecognition() {
     return null;
   }
   const r = new SR();
-  r.lang = "en-IN";
+  r.lang = LANG.sr;   // v2.2: follows the language chip
   r.continuous = false;
   r.interimResults = false;
   r.maxAlternatives = 1;
@@ -808,7 +859,7 @@ function initSpeechRecognition() {
     sessionCount++;
     document.getElementById("db-session").textContent = sessionCount;
     addResponse(heard, response);
-    saveMemory(heard, response); // persist to Supabase
+    saveMemory(heard, response); // private, this device only
 
     // Speak it
     speakText(response);
@@ -843,13 +894,18 @@ function speakText(text) {
   window.speechSynthesis.cancel();
 
   const utter = new SpeechSynthesisUtterance(text);
-  utter.lang = "en-US";
+  utter.lang = LANG.tts[0];
   utter.rate = 0.78;   // slow = toddler pace
   utter.pitch = 2.0;   // max pitch = young child
 
   // Prefer child / female voice — sounds most toddler-like
   const voices = window.speechSynthesis.getVoices();
-  const preferred =
+  // v2.2: first a voice for the chosen language, then the old child/female picks
+  const langVoice = LANG.tts.map(code => voices.find(v => v.lang.replace("_","-").toLowerCase().startsWith(code.toLowerCase()))).find(Boolean);
+  const englishLike = (LANG.id === "en" || LANG.id === "tg");
+  if (!langVoice && !englishLike)
+    setStatus("◈", "NO " + LANG.name.toUpperCase() + " VOICE ON THIS DEVICE — TRYING BROWSER DEFAULT", "SPEAKING");
+  const preferred = langVoice || (!englishLike ? null :
     voices.find(v => /child|kid|junior|toddler/i.test(v.name)) ||
     voices.find(v => v.name === "Google UK English Female") ||
     voices.find(v => v.name === "Samantha") ||
@@ -857,20 +913,29 @@ function speakText(text) {
     voices.find(v => v.name.includes("Female")) ||
     voices.find(v => v.lang.startsWith("en-GB")) ||
     voices.find(v => v.lang.startsWith("en")) ||
-    voices[0];
+    voices[0]);
   if (preferred) utter.voice = preferred;
 
+  const faceWrap = document.querySelector(".face-frame-wrap");
+  utter.onboundary = () => {
+    if (!faceWrap) return;
+    faceWrap.classList.add("word");
+    setTimeout(() => faceWrap.classList.remove("word"), 140);
+  };
   utter.onstart = () => {
+    if (faceWrap) faceWrap.classList.add("talking");
     isSpeaking = true;
     setStatus("◉", `DIYAN: ${text.slice(0,50)}...`, "SPEAKING");
     setBtn("speaking");
   };
   utter.onend = () => {
+    if (faceWrap) faceWrap.classList.remove("talking", "word");
     isSpeaking = false;
     setStatus("◈", "READY — PRESS MIC TO SPEAK", "READY");
     setBtn("");
   };
   utter.onerror = (e) => {
+    if (faceWrap) faceWrap.classList.remove("talking", "word");
     console.error("TTS error:", e);
     isSpeaking = false;
     setStatus("✗","VOICE ERROR — RESPONSE SHOWN ABOVE","ERROR");
