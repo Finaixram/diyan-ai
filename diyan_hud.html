@@ -516,7 +516,7 @@ body::before {
   </div>
 
   <div class="hud-data-r" id="data-right">
-    v2.2.1<br>
+    v2.2.2<br>
     INDIA<br>
     FREE-AI<br>
     PRIVATE<br>
@@ -802,44 +802,46 @@ function setLang(id) {
 })();
 
 async function askNIM(userText) {
-  try {
-    // Build messages with memory context
-    const messages = [{ role: "system", content: systemPrompt() }];
-    memoryCtx.forEach(m => {
-      messages.push({ role: "user",      content: m.user_text });
-      messages.push({ role: "assistant", content: m.ai_text  });
-    });
-    messages.push({ role: "user", content: userText });
+  // v2.2.2: the free service sometimes refuses one model (HTTP 402/429),
+  // so try a few free models, then the simple GET endpoint, with short waits.
+  const messages = [{ role: "system", content: systemPrompt() }];
+  memoryCtx.forEach(m => {
+    messages.push({ role: "user",      content: m.user_text });
+    messages.push({ role: "assistant", content: m.ai_text  });
+  });
+  messages.push({ role: "user", content: userText });
 
-    const resp = await fetch("https://text.pollinations.ai/", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        model: "openai",
-        messages,
-        temperature: 0.6,
-        max_tokens: 160,
-        seed: 42
-      })
-    });
-    if (!resp.ok) throw new Error("HTTP " + resp.status);
-    // v2.2.1: the service answers either JSON (OpenAI style) or plain text
-    const raw = (await resp.text()).trim();
-    let reply = raw;
+  const parse = (raw) => {
+    raw = (raw || "").trim();
     try {
       const data = JSON.parse(raw);
-      reply = (data.choices && data.choices[0].message.content) || data.content || raw;
-    } catch(_) { /* plain text answer */ }
-    return String(reply).trim() || "SYSTEMS NOMINAL.";
-  } catch(e) {
-    console.error("AI error:", e);
-    // Fallback: GET endpoint
+      return ((data.choices && data.choices[0].message.content) || data.content || "").trim();
+    } catch(_) { return raw; }
+  };
+  const wait = (ms) => new Promise(r => setTimeout(r, ms));
+  let lastErr = "";
+  for (const [i, model] of ["openai", "mistral", "openai-fast"].entries()) {
     try {
-      const r2 = await fetch("https://text.pollinations.ai/" + encodeURIComponent(userText) + "?model=openai");
-      if (r2.ok) return (await r2.text()).trim();
-    } catch(_) {}
-    return "DIYAN OFFLINE: " + e.message;
+      if (i) await wait(2500);
+      const resp = await fetch("https://text.pollinations.ai/", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model, messages, temperature: 0.6, max_tokens: 160 })
+      });
+      if (!resp.ok) { lastErr = "HTTP " + resp.status; continue; }
+      const reply = parse(await resp.text());
+      if (reply) return reply;
+    } catch(e) { lastErr = e.message; }
   }
+  try {
+    await wait(2500);
+    const q = systemPrompt() + "\n\nUser: " + userText;
+    const r2 = await fetch("https://text.pollinations.ai/" + encodeURIComponent(q));
+    if (r2.ok) { const reply = parse(await r2.text()); if (reply) return reply; }
+    else lastErr = "HTTP " + r2.status;
+  } catch(e) { lastErr = e.message; }
+  console.error("AI error:", lastErr);
+  return "DIYAN OFFLINE: the free AI is busy (" + lastErr + "). Try again in a few seconds.";
 }
 
 // ─── SPEECH RECOGNITION ───────────────────────────────────────────────────
