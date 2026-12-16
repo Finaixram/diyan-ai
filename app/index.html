@@ -257,7 +257,8 @@ function settingsHTML() {
     <div class="opt"><span>AI key</span><span class="small" id="key-state"></span></div>
     <input id="ai-key" type="password" autocomplete="off" placeholder="Paste a free Gemini key (voice + replies) or Groq key gsk_… (fastest replies)">
     <div class="row"><button class="btn" onclick="saveKey()">Save key</button><button class="btn ghost" onclick="clearKey()">Remove key</button></div>
-    <p class="small">Keys stay on this device only. Save each key once: Groq answers fastest, Gemini gives the natural voice and is the backup.</p>`;
+    <p class="small">Keys stay on this device only. Save each key once: Groq answers fastest, Gemini gives the natural voice and is the backup.</p>
+    <p class="small">DIYAN version ${VERSION}</p>`;
 }
 function fillFacts() { const box = $("facts-box"); if (!box) return; box.querySelectorAll("li").forEach((li, i) => li.textContent = facts[i]);
   const s = $("stt-sel"); if (s) s.value = sttEngine;
@@ -423,17 +424,37 @@ async function streamGroq(messages, onDelta) {
   if (!r.ok) { if (r.status === 404 || r.status === 400) localStorage.removeItem("diyan_groq_model"); throw new Error("Groq HTTP " + r.status); }
   return readSSE(r, d => (((d.choices || [])[0] || {}).delta || {}).content || "", onDelta);
 }
+// Free models on the same Gemini key, best first. Found from Google's own model list (cached a day), so new ones are picked up.
+async function geminiModels() {
+  const c = JSON.parse(localStorage.getItem("diyan_gem_models") || "null");
+  if (c && Date.now() - c.at < 86400000) return c.list;
+  let list = ["gemini-flash-latest", "gemini-flash-lite-latest"];
+  try {
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": aiKey } });
+    if (r.ok) {
+      const ms = ((await r.json()).models || []).filter(m => (m.supportedGenerationMethods || []).includes("generateContent"))
+        .map(m => m.name.replace("models/", "")).filter(n => !/tts|image|live|audio|embed|vision|thinking|exp|preview/i.test(n));
+      const flash = ms.filter(n => /^gemini-[\d.]+-flash(-lite)?$/.test(n)).sort().reverse();
+      const gemma = ms.filter(n => /^gemma-3-(27|12)b-it$/.test(n)).sort().reverse();   // separate free quota
+      list = [...new Set([...list, ...flash, ...gemma])].slice(0, 7);
+    }
+  } catch {}
+  localStorage.setItem("diyan_gem_models", JSON.stringify({ at: Date.now(), list })); return list;
+}
 async function streamGemini(messages, onDelta, search = false) {
   const sys = messages[0].content;
   const contents = messages.slice(1).map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }));
-  const req = { systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { temperature: 0.7, maxOutputTokens: 700 } };
-  if (search) req.tools = [{ google_search: {} }];          // live Google results for news, prices, weather, scores
-  const body = JSON.stringify(req);
-  for (const [model, pause] of [["gemini-flash-latest", 0], ["gemini-flash-lite-latest", 1200], ["gemini-flash-lite-latest", 3000]]) {
-    if (pause) await new Promise(r => setTimeout(r, pause));
+  const models = await geminiModels();
+  for (const [i, model] of models.entries()) {
+    if (i) await new Promise(r => setTimeout(r, 600));
+    const gemma = /^gemma/.test(model);                // Gemma takes no system instruction or search tool
+    const req = gemma
+      ? { contents: [{ role: "user", parts: [{ text: sys + "\n\n" + contents[0].parts[0].text }] }, ...contents.slice(1)], generationConfig: { temperature: 0.7, maxOutputTokens: 700 } }
+      : { systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { temperature: 0.7, maxOutputTokens: 700 } };
+    if (search && !gemma) req.tools = [{ google_search: {} }];
     const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":streamGenerateContent?alt=sse",
-      { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": aiKey }, body });
-    if ([429, 500, 503].includes(r.status)) continue;
+      { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": aiKey }, body: JSON.stringify(req) });
+    if ([404, 429, 500, 503].includes(r.status) || (r.status === 400 && i < models.length - 1)) continue;
     if (!r.ok) { let msg = ""; try { const e = await r.json(); msg = (e.error && e.error.message) || ""; } catch {}
       throw new Error("HTTP " + r.status + (msg ? ": " + msg.replace(aiKey, "…").slice(0, 140) : "")); }
     return readSSE(r, d => ((((d.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || "").join(""), onDelta);
@@ -475,6 +496,80 @@ async function askPollinationsKey(messages) {
 
 let queue = Promise.resolve();                       // answer messages one at a time, in order
 function handle(text) { text = (text || "").trim(); if (!text) return; unlockAudio(); addBubble("user", text); queue = queue.then(() => answer(text)); }
+// ─── PHONE COMMANDS WITHOUT THE AI: simple rules in all six languages, so alarms and calls work even when the AI is busy ──
+const KW = {
+  alarm: /alarm|alaram|wake me|எழுப்ப|அலாரம்|अलार्म|जगा|അലാറം|ഉണർത്ത|منبه/i,
+  timer: /timer|டைமர்|टाइमर|ടൈമർ|مؤقت/i,
+  whatsapp: /whats\s?app|வாட்ஸ்|व्हाट्सएप|वॉट्सऐप|വാട്ട്സ്|واتساب|واتس/i,
+  call: /\bcall\b|\bring\b|கால் பண்ண|போன் பண்ண|कॉल|फोन कर|വിളിക്ക|اتصل/i,
+  sms: /\bsms\b|text message|\btext\s+\d/i,
+  torch: /torch|flash\s?light|டார்ச்|टॉर्च|ടോർച്ച്|مصباح/i,
+  volume: /volume|வால்யூம்|आवाज़|വോളിയം|الصوت/i,
+  camera: /camera|selfie|கேமரா|कैमरा|ക്യാമറ|كاميرا/i,
+  maps: /(?:directions?|navigate|route|way|map)\s+(?:to|for)\s+(.+)/i,
+  youtube: /youtube\s+(.+)/i,
+  music: /^(?:play|பாடு|बजाओ|ചെയ്യൂ)\s+(.+)|(.+?)\s+(?:song|பாட்டு|गाना|പാട്ട്)/i,
+  open: /\b(?:open|launch|start)\s+(?:the\s+)?([a-z][\w .&-]{1,24}?)(?:\s+app)?$|([a-z][\w .&-]{1,24}?)\s+(?:ஓபன்|खोलो|खोल|തുറക്ക)/i,
+};
+function findTime(t) {
+  const m = t.match(/(\d{1,2})(?:[:.](\d{2}))?\s*(a\.?\s?m\.?|p\.?\s?m\.?|o'?clock|மணி|बजे|മണി)?/i);
+  if (!m) return null;
+  let h = parseInt(m[1]), min = parseInt(m[2] || "0");
+  if (h > 23 || min > 59) return null;
+  const pm = /p\.?\s?m|evening|night|மாலை|இரவு|शाम|रात|വൈകുന്നേരം|രാത്രി|مساء|ليل/i.test(t), am = /a\.?\s?m|morning|காலை|सुबह|രാവിലെ|صباح/i.test(t);
+  if (pm && h < 12) h += 12; if (am && h === 12) h = 0;
+  return { hour: h, minute: min };
+}
+function findNumber(t) { const m = t.match(/\+?\d[\d\s-]{8,14}\d/); return m ? m[0].replace(/[\s-]/g, "") : ""; }
+function findName(t, verb) {
+  const m = t.match(new RegExp("(?:" + verb + ")\\s+(?:to\\s+)?([A-Za-z\\u0B80-\\u0BFF\\u0900-\\u097F\\u0D00-\\u0D7F][^\\d,.]{0,30}?)(?:\\s+(?:number|no|on|at|and|then|saying|say|message|msg)\\b|\\s*\\d|$)", "i"));
+  const n = m ? m[1].trim() : ""; return /^(me|my|myself|him|her|them|you|it|this|that|later|back)\b/i.test(n) ? "" : n;
+}
+function parseCommand(seg) {
+  const t = seg.trim(); if (!t) return null; let m;
+  if (KW.timer.test(t)) {
+    const n = t.match(/(\d+)\s*(h|hour|மணி|घंटे|മണിക്കൂർ|ساع)?\s*(min|minute|நிமிட|मिनट|മിനിറ്റ|دقيق|sec|second|வினாடி|सेकंड)?/i);
+    let secs = 300; if (n) { const v = parseInt(n[1]); secs = /^(h|hour|மணி|घंटे|മണിക്കൂർ|ساع)/i.test(n[2] || "") ? v * 3600 : /^(sec|second|வினாடி|सेकंड)/i.test(n[3] || "") ? v : v * 60; }
+    return { type: "timer", seconds: secs, label: "DIYAN timer" };
+  }
+  if (KW.alarm.test(t)) { const tm = findTime(t); return { type: "alarm", hour: tm ? tm.hour : null, minute: tm ? tm.minute : 0, label: "DIYAN alarm" }; }
+  if (KW.whatsapp.test(t) && (/send|message|msg|open|text|chat|அனுப்பு|भेज|അയക്ക|أرسل/i.test(t) || findNumber(t))) {
+    const say = (t.match(/.*(?:saying|say|then|சொல்லு|बोलो|قل)\s+["“]?(.+?)["”]?$/i) || [])[1] || "";
+    const me = /\b(me|myself|my number|my own)\b|எனக்கு|मुझे|എനിക്ക്/i.test(t);
+    return { type: "whatsapp", name: me ? "Me" : findName(t, "to|message|send"), number: findNumber(t), text: say.replace(/^(hi|hello)$/i, s => s) };
+  }
+  if (KW.sms.test(t)) return { type: "sms", name: findName(t, "to|text"), number: findNumber(t), text: (t.match(/(?:saying|say)\s+(.+)$/i) || [])[1] || "" };
+  if (KW.call.test(t)) { const name = findName(t, "call|ring"), number = findNumber(t);
+    if (name || number) return { type: "call", name, number }; }
+  if (KW.torch.test(t) && /\bon\b|\boff\b|switch|turn|light|போடு|அணை|जला|बंद|ഓൺ|ഓഫ്/i.test(t)) return { type: "torch", on: !/\boff\b|அணை|बंद|ഓഫ്|أطف/i.test(t) };
+  if (KW.volume.test(t) && /up|down|mute|increase|decrease|full|low|high|silent|கூட்டு|குறை|बढ़ा|कम|കൂട്ട|കുറ/i.test(t)) return { type: "volume", direction: /down|low|குறை|कम|കുറ|خفض/i.test(t) ? "down" : /mute|silent|மியூட்|म्यूट|മ്യൂട്ട്/i.test(t) ? "mute" : "up" };
+  if (KW.camera.test(t) && /open|take|click|selfie|photo|pic|எடு|खोल|ले|എടുക്ക/i.test(t)) return { type: "camera" };
+  if ((m = t.match(KW.maps))) return { type: "maps", destination: m[1].trim(), mode: /walk/i.test(t) ? "walking" : "driving" };
+  if ((m = t.match(KW.youtube))) return { type: "youtube", query: m[1].trim() };
+  if ((m = t.match(KW.music))) return { type: "music", query: (m[1] || m[2] || "").trim() };
+  if ((m = t.match(KW.open))) { const app = (m[1] || m[2] || "").trim(); if (app && !/^(the|it|this|that)$/i.test(app)) return { type: "open", app }; }
+  return null;
+}
+const DONE_REPLY = { en: "Ready. Tap the button below to confirm.", tg: "Ready! Keezha irukka button-a tap pannunga.", ta: "தயார். கீழே உள்ள பொத்தானை அழுத்துங்கள்.",
+  hi: "तैयार है। नीचे बटन दबाकर पक्का कीजिए।", ml: "തയ്യാർ. താഴെയുള്ള ബട്ടൺ അമർത്തൂ.", ar: "جاهز. اضغط الزر بالأسفل للتأكيد." };
+function localActions(text) {
+  // Split on "and / then / new line", then glue a piece with no command word back onto the one before ("...WhatsApp me, then hi").
+  const anyKw = x => Object.values(KW).some(r => r.test(x)) || /\b(open|launch|play)\b/i.test(x);
+  const segs = [];
+  for (const piece of text.split(/\n|\s+(?:and then|and|then|also|after that)\s+|[;]\s*|அப்புறம்|பிறகு|फिर|और|പിന്നെ|ثم/i).filter(x => x && x.trim()))
+    if (segs.length && !anyKw(piece)) segs[segs.length - 1] += " then " + piece.trim(); else segs.push(piece.trim());
+  const acts = [], rest = [];
+  for (const seg of segs) { const a = parseCommand(seg); if (a) acts.push(a); else rest.push(seg); }
+  for (const a of acts) if (a.type === "alarm" && a.hour == null) {          // "set alarm for me": take the time from what was said before
+    const past = [text, ...history.filter(h => h.role === "user").slice(-6).reverse().map(h => h.content)];
+    for (const p of past) { const tm = KW.alarm.test(p) || /\d\s*(am|pm|a\.m|p\.m)/i.test(p) ? findTime(p) : null; if (tm) { a.hour = tm.hour; a.minute = tm.minute; break; } }
+    if (a.hour == null) { a.hour = 6; a.minute = 0; }
+  }
+  const chatty = rest.join(" ").trim().split(/\s+/).filter(Boolean).length > 3;   // more than a few words left: also ask the AI
+  return { acts, chatty };
+}
+const REFUSAL = /can(no|')t\s+(directly\s+)?(access|control|set|open|make|send|call)|unable to\s+(access|set|open|send|make|call)|(don't|do not) have (access|the ability)|as an ai/i;
+
 function buildMessages(text) {
   const sys = PERSONA + " " + lang.reply + " If the user clearly writes in another of those languages, answer in that language instead." +
     (facts.length ? " What you remember about the user (use naturally when it helps): " + facts.join("; ") + "." : "") + MEM_RULE;
@@ -482,6 +577,12 @@ function buildMessages(text) {
 }
 async function answer(text) {
   stopSpeaking();
+  const local = localActions(text);
+  if (local.acts.length && !local.chatty) {           // pure phone command: no AI needed, instant
+    const reply = DONE_REPLY[lang.id] || DONE_REPLY.en;
+    addBubble("assistant", reply, true); local.acts.forEach(actionCard); say(reply);
+    await remember("user", text); await remember("assistant", reply); return;
+  }
   const t = document.createElement("div"); t.className = "typing"; t.textContent = "DIYAN is thinking…"; $("chat").appendChild(t);
   $("chat").scrollTop = $("chat").scrollHeight;
   // Questions about today (news, prices, weather, scores, Nifty...) go to Gemini with Google Search; the rest to Groq first for speed.
@@ -514,7 +615,13 @@ async function answer(text) {
     res = await askAI(text, t); t.remove();
     addBubble("assistant", res.text, true, !res.ok); say(res.text);
   }
-  (res.acts || []).forEach(actionCard);
+  // Phone actions found on the phone come first; the AI's own cards are added only for kinds not already shown.
+  const shown = new Set(local.acts.map(a => a.type));
+  const acts = local.acts.concat((res.acts || []).filter(a => !shown.has(a.type)));
+  if (acts.length && REFUSAL.test(res.text || "")) {   // never let the AI claim it can't use the phone
+    const last = [...$("chat").querySelectorAll(".msg.ai")].pop(); res.text = DONE_REPLY[lang.id] || DONE_REPLY.en; if (last) last.textContent = res.text;
+  }
+  acts.forEach(actionCard);
   if (res.ok) { await remember("user", text); await remember("assistant", res.text); }
   if (res.ok && res.mem && res.mem.length) addFacts(res.mem);
 }
@@ -798,7 +905,8 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+const VERSION = "4.1";
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 </body>
 </html>
