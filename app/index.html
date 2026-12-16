@@ -150,14 +150,30 @@ body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
   body.typing .hero{--fs:84px}
 }
 @media (min-width:900px){.hero{--fs:200px;height:270px;width:100%}.face{width:var(--fs);height:var(--fs)}}
+
+/* ─── v4.4: deeper glass, aura around the face ─── */
+body::before{background:radial-gradient(38% 30% at 18% 12%,#06b6d4cc,transparent 70%),radial-gradient(34% 30% at 88% 22%,#6366f1bb,transparent 70%),
+  radial-gradient(42% 36% at 62% 92%,#14b8a6aa,transparent 70%),radial-gradient(28% 24% at 8% 78%,#a855f799,transparent 70%),radial-gradient(22% 20% at 50% 45%,#0ea5e955,transparent 70%)}
+.glass,.side,.bar,.card,.act,.main > .langs{background:linear-gradient(135deg,rgba(255,255,255,.12),rgba(255,255,255,.035))!important;
+  -webkit-backdrop-filter:blur(26px) saturate(180%);backdrop-filter:blur(26px) saturate(180%);
+  border:1px solid rgba(255,255,255,.18)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 10px 34px rgba(0,0,0,.35)}
+@media (max-width:899px){.side{border-width:0 0 1px 0!important;box-shadow:inset 0 -1px 0 rgba(255,255,255,.08)}.bar{border-width:1px 0 0 0!important}.main > .langs{border-width:0 0 1px 0!important}}
+@media (min-width:900px){.main{background:linear-gradient(135deg,rgba(255,255,255,.08),rgba(255,255,255,.02))!important;-webkit-backdrop-filter:blur(22px) saturate(170%);backdrop-filter:blur(22px) saturate(170%);border:1px solid rgba(255,255,255,.16)!important}}
+.msg.ai{background:linear-gradient(135deg,rgba(255,255,255,.13),rgba(255,255,255,.04));border:1px solid rgba(255,255,255,.18);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+.msg.me{background:linear-gradient(135deg,rgba(34,211,238,.42),rgba(99,102,241,.38));border:1px solid rgba(255,255,255,.25)}
+.act input,.bar input{background:rgba(255,255,255,.07)!important;border-color:rgba(255,255,255,.16)!important}
+.chip,.acct,.round:not(.mic){background:rgba(255,255,255,.08)!important;border-color:rgba(255,255,255,.18)!important}
+.hero #aura{position:absolute;width:calc(var(--fs) + 110px);height:calc(var(--fs) + 110px);pointer-events:none;z-index:1}
+.hero .r3{display:none}
+@media (max-width:899px){.hero{height:calc(var(--fs) + 96px)}}
 </style>
 </head>
 <body>
 <div class="app">
   <aside class="side">
     <div class="who"><h1>DIYAN</h1><p id="who-sub">Your personal AI</p></div>
-    <div class="hero" id="hero"><div class="sweep"></div><div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div>
-      <div class="face" id="face"><canvas id="facecv" width="400" height="400" aria-label="DIYAN"></canvas><span class="dot"></span></div></div>
+    <div class="hero" id="hero"><canvas id="aura" width="520" height="520" aria-hidden="true"></canvas><div class="sweep"></div><div class="ring r1"></div><div class="ring r2"></div>
+      <div class="face" id="face"><canvas id="facecv" width="320" height="320" aria-label="DIYAN"></canvas><span class="dot"></span></div></div>
     <div class="langs" id="langs-side"></div>
     <button class="acct" id="acct-btn" onclick="openAccount()">Sign in</button>
     <p class="note" id="mem-note"></p>
@@ -1005,6 +1021,36 @@ function drawFace(open, blink = 0, t = 0) {
   }
   c.restore();
 }
+// Around the face: a ring of light bars that breathe when idle and dance with the voice, orbiting sparks, turning arcs.
+const aura = { level: 0, sparks: Array.from({ length: 26 }, (_, i) => ({ a: Math.random() * 6.283, r: 0.80 + Math.random() * 0.17,
+  v: (0.18 + Math.random() * 0.35) * (i % 2 ? 1 : -1), s: 0.6 + Math.random() * 1.6, h: [190, 265, 175, 40][i % 4] })) };
+function drawAura(t) {
+  const cv = $("aura"); if (!cv || !cv.offsetWidth) return; const c = cv.getContext("2d"), W = cv.width, C = W / 2;
+  const talking = $("face").classList.contains("talking");
+  aura.level += ((talking ? 0.35 + face.open * 0.9 : 0) - aura.level) * 0.15;
+  const breath = 0.5 + 0.5 * Math.sin(t / 670);                          // same 4.2 s rhythm as the glow
+  const R = W * 0.355;                                                 // just outside the face circle
+  c.clearRect(0, 0, W, W); c.globalCompositeOperation = "lighter";
+  const N = 72;                                                        // voice ring
+  for (let i = 0; i < N; i++) {
+    const a = i / N * 6.283 - 1.571, wave = Math.sin(i * 0.9 + t / 180) * 0.5 + Math.sin(i * 2.3 - t / 260) * 0.5;
+    const len = W * (0.012 + 0.014 * breath + aura.level * (0.05 + 0.04 * wave));
+    const hue = 185 + 80 * (0.5 + 0.5 * Math.sin(a * 2 + t / 2000));
+    c.strokeStyle = `hsla(${hue},95%,65%,${0.35 + 0.4 * breath + aura.level * 0.3})`; c.lineWidth = W * 0.006; c.lineCap = "round";
+    c.beginPath(); c.moveTo(C + Math.cos(a) * R, C + Math.sin(a) * R); c.lineTo(C + Math.cos(a) * (R + len), C + Math.sin(a) * (R + len)); c.stroke();
+  }
+  for (let k = 0; k < 3; k++) {                                        // segmented arcs turning at different speeds
+    const rr = W * (0.44 + k * 0.022), rot = t / (4000 + k * 2300) * (k % 2 ? -1 : 1) * 6.283;
+    c.strokeStyle = ["rgba(34,211,238,.55)", "rgba(245,166,35,.45)", "rgba(168,85,247,.45)"][k]; c.lineWidth = W * (0.004 - k * 0.0008);
+    for (let s = 0; s < 5 + k * 2; s++) { const a0 = rot + s * 6.283 / (5 + k * 2); c.beginPath(); c.arc(C, C, rr, a0, a0 + 0.55 - k * 0.12); c.stroke(); }
+  }
+  for (const p of aura.sparks) {                                       // orbiting sparks with a short tail
+    p.a += p.v * 0.016 * (1 + aura.level * 1.5); const rr = W * 0.5 * p.r;
+    for (let j = 0; j < 6; j++) { const a = p.a - p.v * j * 0.05, x = C + Math.cos(a) * rr, y = C + Math.sin(a) * rr;
+      c.fillStyle = `hsla(${p.h},100%,70%,${(0.7 - j * 0.11) * (0.6 + 0.4 * breath)})`; c.beginPath(); c.arc(x, y, W * 0.0045 * p.s * (1 - j * 0.13), 0, 6.283); c.fill(); }
+  }
+  c.globalCompositeOperation = "source-over";
+}
 function faceLoop(t) {
   const target = face.sourceLevel ? face.sourceLevel() : face.target;
   face.open += (target - face.open) * (target > face.open ? 0.55 : 0.3);   // opens fast, closes softly
@@ -1012,6 +1058,7 @@ function faceLoop(t) {
   const bt = face.blinkStart ? (t - face.blinkStart) / 160 : 9;           // 160 ms blink
   face.blink = bt < 1 ? bt : bt < 2 ? 2 - bt : 0;
   drawFace(face.open, face.blink, t);
+  drawAura(t);
   requestAnimationFrame(faceLoop);
 }
 faceImg.onload = () => requestAnimationFrame(faceLoop);
@@ -1087,7 +1134,7 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.3";
+const VERSION = "4.4";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 </body>
