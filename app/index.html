@@ -248,9 +248,9 @@ function settingsHTML() {
 function fillFacts() { const box = $("facts-box"); if (!box) return; box.querySelectorAll("li").forEach((li, i) => li.textContent = facts[i]);
   const s = $("stt-sel"); if (s) s.value = sttEngine;
   const ks = $("key-state"); if (ks) ks.textContent = aiKey ? (keyKind() === "gemini" ? "Gemini key saved" : "Pollinations key saved") : "none"; }
-let aiKey = localStorage.getItem("diyan_ai_key") || "";
-const keyKind = () => aiKey.startsWith("AIza") ? "gemini" : aiKey ? "pollinations" : "";
-function saveKey() { const v = ($("ai-key").value || "").trim(); if (!v) return;
+let aiKey = (localStorage.getItem("diyan_ai_key") || "").replace(/[\s"'`]/g, "");
+const keyKind = () => !aiKey ? "" : /^(sk_|pk_)/.test(aiKey) ? "pollinations" : "gemini";   // any other key is treated as Google AI Studio
+function saveKey() { const v = ($("ai-key").value || "").replace(/[\s"'`]/g, ""); if (!v) return;   // drop spaces, line breaks, quotes from the paste
   aiKey = v; localStorage.setItem("diyan_ai_key", v); $("ai-key").value = ""; fillFacts(); setStatus("AI key saved on this device."); }
 function clearKey() { aiKey = ""; localStorage.removeItem("diyan_ai_key"); fillFacts(); setStatus("AI key removed."); }
 function setStt(v) { sttEngine = v; localStorage.setItem("diyan_stt", v); setStatus("Speech input: " + v); }
@@ -349,7 +349,7 @@ async function askAI(text, label) {
         if (out) { const { text: reply, mem } = splitMem(out); if (reply) return { ok: true, text: reply, mem }; }
         last = "empty reply";
       } catch (e) { last = e.message; }
-      if (/40[13]/.test(last)) break;                  // bad key: no point retrying
+      if (/HTTP 40[0-3]/.test(last)) break;             // bad key or bad request: no point retrying
       await new Promise(r => setTimeout(r, 2000)); continue;
     }
     await waitFree(label);
@@ -368,12 +368,21 @@ async function askAI(text, label) {
 async function askGemini(messages) {
   const sys = messages[0].content;
   const contents = messages.slice(1).map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }));
-  const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent", {
-    method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": aiKey },
-    body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { temperature: 0.6, maxOutputTokens: 600 } }) });
-  if (!r.ok) throw new Error("HTTP " + r.status);
-  const d = await r.json();
-  return ((d.candidates && d.candidates[0] && d.candidates[0].content && d.candidates[0].content.parts) || []).map(p => p.text || "").join("").trim();
+  const body = JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { temperature: 0.6, maxOutputTokens: 600 } });
+  const base = "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent";
+  // Google accepts the key as a header or as ?key=; try the header first, then the query form.
+  const tries = [[base, { "Content-Type": "application/json", "x-goog-api-key": aiKey }],
+                 [base + "?key=" + encodeURIComponent(aiKey), { "Content-Type": "application/json" }]];
+  let err = "";
+  for (const [url, headers] of tries) {
+    const r = await fetch(url, { method: "POST", headers, body });
+    if (r.ok) { const d = await r.json();
+      return ((d.candidates && d.candidates[0] && d.candidates[0].content && d.candidates[0].content.parts) || []).map(p => p.text || "").join("").trim(); }
+    let msg = ""; try { const e = await r.json(); msg = (e.error && (e.error.message || e.error.status)) || ""; } catch {}
+    err = "HTTP " + r.status + (msg ? ": " + msg.replace(aiKey, "…").slice(0, 140) : "");
+    if (![401, 403].includes(r.status)) break;
+  }
+  throw new Error(err);
 }
 async function askPollinationsKey(messages) {
   const r = await fetch("https://gen.pollinations.ai/v1/chat/completions", {
