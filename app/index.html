@@ -157,7 +157,6 @@ let lang = LANGS.find(l => l.id === localStorage.getItem("diyan_lang")) || LANGS
 let history = [];            // [{role, content, at}]
 let facts = [];              // long-term memory: short facts about the user (mem0-style)
 let sttEngine = localStorage.getItem("diyan_stt") || "auto";   // auto | browser | whisper
-let sinceFacts = 0;
 let rec = null, listening = false;
 
 function localKey() { return "diyan_chats_v3_" + (user ? user.id : "guest"); }
@@ -300,65 +299,51 @@ async function saveFacts() {
     if (facts.length) await sb.from(TABLE).insert({ user_id: user.id, role: "memory", content: JSON.stringify(facts) });
   }
 }
-async function learnFacts() {
-  const recent = history.slice(-8).map(m => (m.role === "user" ? "User: " : "DIYAN: ") + m.content).join("\n");
-  const prompt = "Known facts about the user (JSON list): " + JSON.stringify(facts) + "\nRecent chat:\n" + recent +
-    "\nUpdate the list with durable facts the USER stated about themselves (name, family, work, likes, plans, preferences). " +
-    "Keep facts short, in English, max 20, drop ones the user corrected. Never store passwords, money details, health details or ID numbers. " +
-    "Reply with ONLY the JSON list.";
-  const out = await llm([{ role: "user", content: prompt }], 400);
-  const m = out && out.match(/\[[\s\S]*\]/);
-  if (!m) return;
-  try { const list = JSON.parse(m[0]).filter(x => typeof x === "string").slice(0, 20);
-        if (list.length || facts.length) { facts = list; await saveFacts(); } } catch {}
+// New facts arrive inside the normal reply (a hidden "##MEM:" line), so memory costs no extra AI call.
+const MEM_RULE = " After your reply, add one last line that starts with ##MEM: followed by a JSON list of new short facts (in English) that the USER " +
+  "just stated about themselves (name, family, work, likes, plans, preferences), or [] if none. Never include passwords, money details, health details or ID numbers.";
+function splitMem(out) {
+  const i = out.indexOf("##MEM"); if (i < 0) return { text: out.trim(), mem: [] };
+  let mem = []; const m = out.slice(i).match(/\[[\s\S]*?\]/);
+  try { if (m) mem = JSON.parse(m[0]).filter(x => typeof x === "string" && x.length < 120); } catch {}
+  return { text: out.slice(0, i).trim(), mem };
+}
+async function addFacts(list) {
+  const fresh = list.filter(f => !facts.some(x => x.toLowerCase() === f.toLowerCase()));
+  if (!fresh.length) return; facts = facts.concat(fresh).slice(-20); await saveFacts();
 }
 async function forgetFacts() { facts = []; await saveFacts(); openAccount(); setStatus("DIYAN forgot what it remembered about you."); }
 
-// Tanglish voice: write the reply in Tamil script so a Tamil voice can read it (IndicXlit's job, done by the AI here).
-async function toTamilScript(text) {
-  const out = await llm([{ role: "user", content: "Rewrite this Tanglish (Tamil in English letters) in Tamil script. Keep the meaning, output only the rewritten text:\n" + text }], 400);
-  return out && /[஀-௿]/.test(out) ? out : null;
+// ─── AI (free Pollinations, no key: 1 reply every 45 s per device) ─────────
+let nextFree = 0;                                   // time the free AI will take the next request
+const GAP = 46000;
+async function waitFree(label) {
+  while (Date.now() < nextFree) { label.textContent = "DIYAN is thinking… (free AI ready in " + Math.ceil((nextFree - Date.now()) / 1000) + " s)";
+    await new Promise(r => setTimeout(r, 1000)); }
+  label.textContent = "DIYAN is thinking…";
 }
-
-// Shared call to the free AI (Pollinations, no key) with model fallbacks.
-async function llm(messages, maxTokens = 300) {
-  const parse = raw => { raw = (raw || "").trim();
-    try { const d = JSON.parse(raw); return ((d.choices && d.choices[0].message.content) || d.content || "").trim(); }
-    catch { return raw; } };
-  for (const [i, model] of ["openai", "mistral", "openai-fast"].entries()) {
-    try {
-      if (i) await new Promise(r => setTimeout(r, 2500));
-      const r = await fetch("https://text.pollinations.ai/", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model, messages, temperature: 0.4, max_tokens: maxTokens }) });
-      if (!r.ok) { llm.last = "HTTP " + r.status; continue; }
-      const out = parse(await r.text()); if (out) return out;
-    } catch (e) { llm.last = e.message; }
-  }
-  return "";
-}
-
-// ─── AI (free, no key; same retries as the live DIYAN) ────────────────────
-async function askAI(text) {
+async function askAI(text, label) {
   const sys = PERSONA + " " + lang.reply + " If the user clearly writes in another of those languages, answer in that language instead." +
-    (facts.length ? " What you remember about the user (use only when relevant): " + facts.join("; ") + "." : "");
+    (facts.length ? " What you remember about the user (use only when relevant): " + facts.join("; ") + "." : "") + MEM_RULE;
   const messages = [{ role: "system", content: sys },
     ...history.slice(-CONTEXT * 2).map(m => ({ role: m.role, content: m.content })),
     { role: "user", content: text }];
   const parse = raw => { raw = (raw || "").trim();
     try { const d = JSON.parse(raw); return ((d.choices && d.choices[0].message.content) || d.content || "").trim(); }
     catch { return raw; } };
-  const wait = ms => new Promise(r => setTimeout(r, ms));
   let last = "";
-  for (const [i, model] of ["openai", "mistral", "openai-fast"].entries()) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await waitFree(label);
     try {
-      if (i) await wait(2500);
       const r = await fetch("https://text.pollinations.ai/", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model, messages, temperature: 0.6, max_tokens: 300 }) });
-      if (!r.ok) { last = "HTTP " + r.status; continue; }
-      const out = parse(await r.text()); if (out) return { ok: true, text: out };
-    } catch (e) { last = e.message; }
+        body: JSON.stringify({ model: "openai", messages, temperature: 0.6, max_tokens: 350 }) });
+      nextFree = Date.now() + GAP;
+      if (r.status === 402 || r.status === 429) { last = "free limit"; continue; }   // wait out the 45 s and try again
+      if (!r.ok) { last = "HTTP " + r.status; nextFree = Date.now() + 3000; continue; }
+      const out = parse(await r.text()); if (out) { const { text: reply, mem } = splitMem(out); if (reply) return { ok: true, text: reply, mem }; }
+    } catch (e) { last = e.message; nextFree = Date.now() + 3000; }
   }
-  return { ok: false, text: "The free AI is busy right now (" + last + "). Please try again in a few seconds." };
+  return { ok: false, text: "The free AI didn't answer (" + last + "). Please send your message again in a minute." };
 }
 
 async function handle(text) {
@@ -366,12 +351,12 @@ async function handle(text) {
   addBubble("user", text);
   const t = document.createElement("div"); t.className = "typing"; t.textContent = "DIYAN is thinking…"; $("chat").appendChild(t);
   $("chat").scrollTop = $("chat").scrollHeight;
-  const res = await askAI(text);
+  const res = await askAI(text, t);
   t.remove();
   addBubble("assistant", res.text, true, !res.ok);
   if (res.ok) { await remember("user", text); await remember("assistant", res.text); }
   speak(res.text);
-  if (res.ok && ++sinceFacts >= 3) { sinceFacts = 0; learnFacts(); }
+  if (res.ok && res.mem && res.mem.length) addFacts(res.mem);
 }
 function sendTyped() { const i = $("text"); const v = i.value; i.value = ""; handle(v); }
 $("text").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); sendTyped(); } });
@@ -390,9 +375,6 @@ async function speak(text) {
   if (!window.speechSynthesis || !text) return;
   speechSynthesis.cancel();
   let say = text, codes = lang.tts;
-  if (lang.id === "tg" && pickVoice(["ta-IN"])) {          // Tanglish -> Tamil script -> Tamil voice
-    const ta = await toTamilScript(text); if (ta) { say = ta; codes = ["ta-IN"]; }
-  }
   const u = new SpeechSynthesisUtterance(say); u.lang = codes[0]; u.rate = 0.95;
   const v = pickVoice(codes);
   if (v) u.voice = v; else if (!["en", "tg"].includes(lang.id)) setStatus("No " + lang.name + " voice on this device; showing text only. Microsoft Edge has free " + lang.name + " voices.");
