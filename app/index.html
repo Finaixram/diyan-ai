@@ -32,10 +32,9 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 @media (min-width:900px){.side{flex-direction:column;justify-content:flex-start;gap:18px;padding:28px 20px;border:1px solid var(--line);border-radius:var(--r)}}
 .face{position:relative;width:48px;height:48px;flex:none}
 @media (min-width:900px){.face{width:180px;height:180px}}
-.face img{width:100%;height:100%;border-radius:50%;object-fit:cover;border:2px solid var(--accent);box-shadow:0 0 18px #22d3ee55;transition:transform .12s}
-.face.talking img{animation:talk .3s ease-in-out infinite alternate}
-.face.word img{transform:scale(1.06);box-shadow:0 0 30px #22d3eeaa}
-@keyframes talk{from{transform:scale(1)}to{transform:scale(1.03)}}
+.face canvas{width:100%;height:100%;border-radius:50%;border:2px solid var(--accent);box-shadow:0 0 18px #22d3ee55;transition:box-shadow .2s}
+.face.talking canvas{box-shadow:0 0 30px #22d3eeaa}
+@media (max-width:899px){.face{transition:width .25s,height .25s}.face.talking{width:116px;height:116px}}
 .face .dot{position:absolute;right:2px;bottom:2px;width:12px;height:12px;border-radius:50%;background:var(--ok);border:2px solid var(--panel)}
 @media (min-width:900px){.face .dot{width:20px;height:20px;right:14px;bottom:14px}}
 .who{flex:1;min-width:0}
@@ -90,12 +89,16 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .btn.danger{background:none;border:1px solid #7f1d1d;color:#fecaca}
 .row{display:flex;flex-direction:column;gap:8px}
 .small{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.5}
+.facts{max-height:160px;overflow:auto;font-size:13px;line-height:1.5;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.facts li{margin-left:16px}
+.opt{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:14px}
+.opt select{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px}
 </style>
 </head>
 <body>
 <div class="app">
   <aside class="side">
-    <div class="face" id="face"><img src="avatar.jpg" alt="DIYAN"><span class="dot"></span></div>
+    <div class="face" id="face"><canvas id="facecv" width="320" height="320" aria-label="DIYAN"></canvas><span class="dot"></span></div>
     <div class="who"><h1>DIYAN</h1><p id="who-sub">Your personal AI</p></div>
     <div class="langs" id="langs-side"></div>
     <button class="acct" id="acct-btn" onclick="openAccount()">Sign in</button>
@@ -152,6 +155,9 @@ const $ = id => document.getElementById(id);
 let sb = null, user = null, cloudOK = false;
 let lang = LANGS.find(l => l.id === localStorage.getItem("diyan_lang")) || LANGS[1];
 let history = [];            // [{role, content, at}]
+let facts = [];              // long-term memory: short facts about the user (mem0-style)
+let sttEngine = localStorage.getItem("diyan_stt") || "auto";   // auto | browser | whisper
+let sinceFacts = 0;
 let rec = null, listening = false;
 
 function localKey() { return "diyan_chats_v3_" + (user ? user.id : "guest"); }
@@ -203,7 +209,10 @@ async function loadCloud() {
     .order("created_at", { ascending: false }).limit(KEEP_LOCAL);
   if (error) { console.warn("cloud memory off:", error.message); return; }   // table not set up yet
   cloudOK = true;
-  history = (data || []).reverse().map(r => ({ role: r.role, content: r.content, at: r.created_at }));
+  const rows = (data || []).reverse();
+  const mem = rows.filter(r => r.role === "memory").pop();
+  if (mem) { try { facts = JSON.parse(mem.content); } catch {} }
+  history = rows.filter(r => r.role !== "memory").map(r => ({ role: r.role, content: r.content, at: r.created_at }));
 }
 async function remember(role, content) {
   history.push({ role, content, at: new Date().toISOString() });
@@ -214,7 +223,7 @@ async function remember(role, content) {
   }
 }
 async function forgetAll() {
-  history = []; localStorage.removeItem(localKey());
+  history = []; localStorage.removeItem(localKey()); facts = []; localStorage.removeItem(factsKey());
   if (cloudOK) await sb.from(TABLE).delete().eq("user_id", user.id);
   drawChat(); closeSheet(); setStatus("Your chats were deleted.");
 }
@@ -226,14 +235,24 @@ function memNote() {
 
 // ─── ACCOUNT ───────────────────────────────────────────────────────────────
 function closeSheet() { $("sheet").classList.remove("open"); }
+function settingsHTML() {
+  const f = facts.length ? "<ul>" + facts.map(x => "<li></li>").join("") + "</ul>" : "Nothing yet. DIYAN learns as you chat.";
+  return `<div class="opt"><span>What DIYAN remembers</span><button class="acct" onclick="forgetFacts()">Forget</button></div>
+    <div class="facts" id="facts-box">${f}</div>
+    <div class="opt"><span>Speech input</span><select id="stt-sel" onchange="setStt(this.value)">
+      <option value="auto">Auto</option><option value="browser">Browser (fast)</option><option value="whisper">Whisper (works offline)</option></select></div>`;
+}
+function fillFacts() { const box = $("facts-box"); if (!box) return; box.querySelectorAll("li").forEach((li, i) => li.textContent = facts[i]);
+  const s = $("stt-sel"); if (s) s.value = sttEngine; }
+function setStt(v) { sttEngine = v; localStorage.setItem("diyan_stt", v); setStatus("Speech input: " + v); }
 function openAccount() {
   const card = $("sheet-card");
   if (!sb) {
-    card.innerHTML = '<h2>Sign-in unavailable</h2><p>The sign-in service didn\'t load. Check your connection and reload.</p><button class="btn ghost" onclick="closeSheet()">Close</button>';
+    card.innerHTML = '<h2>Sign-in unavailable</h2><p>The sign-in service didn\'t load. Check your connection and reload.</p><button class="btn ghost" onclick="closeSheet()">Close</button>' + settingsHTML();
   } else if (user) {
     card.innerHTML = `<h2>Your account</h2><p>Signed in as <b></b>.<br>${cloudOK ? "Your chats are private to you and synced." : "Chats are saved on this device."}</p>
       <div class="row"><button class="btn ghost" onclick="signOut()">Sign out</button>
-      <button class="btn danger" onclick="forgetAll()">Delete all my chats</button></div>`;
+      <button class="btn danger" onclick="forgetAll()">Delete all my chats</button></div>` + settingsHTML();
     card.querySelector("b").textContent = user.email || "you";
   } else {
     card.innerHTML = `<h2>Sign in to DIYAN</h2><p>Enter your email. We'll send you a sign-in link, so there's no password to remember.</p>
@@ -241,8 +260,9 @@ function openAccount() {
       <div class="row"><button class="btn" onclick="sendLink()">Send sign-in link</button>
       <button class="btn ghost" onclick="closeSheet()">Keep using as guest</button>
       <button class="btn danger" onclick="forgetAll()">Delete chats on this device</button></div>
-      <p class="small">Your chats are only ever visible to you.</p>`;
+      <p class="small">Your chats are only ever visible to you.</p>` + settingsHTML();
   }
+  fillFacts();
   $("sheet").classList.add("open");
 }
 async function sendLink() {
@@ -265,14 +285,62 @@ async function onAuth(session) {
   $("acct-btn").textContent = user ? "Account" : "Sign in";
   $("acct-btn").classList.toggle("on", !!user);
   $("who-sub").textContent = user ? (user.email || "Signed in") : "Your personal AI";
-  loadLocal();
+  loadLocal(); loadFacts();
   if (user) await loadCloud();
   memNote(); drawChat();
 }
 
+// ─── LONG-TERM MEMORY (mem0-style: small facts, private to the user) ───────
+function factsKey() { return "diyan_facts_v1_" + (user ? user.id : "guest"); }
+function loadFacts() { try { facts = JSON.parse(localStorage.getItem(factsKey()) || "[]"); } catch { facts = []; } }
+async function saveFacts() {
+  localStorage.setItem(factsKey(), JSON.stringify(facts));
+  if (cloudOK) {   // one 'memory' row per user, replaced each time
+    await sb.from(TABLE).delete().eq("user_id", user.id).eq("role", "memory");
+    if (facts.length) await sb.from(TABLE).insert({ user_id: user.id, role: "memory", content: JSON.stringify(facts) });
+  }
+}
+async function learnFacts() {
+  const recent = history.slice(-8).map(m => (m.role === "user" ? "User: " : "DIYAN: ") + m.content).join("\n");
+  const prompt = "Known facts about the user (JSON list): " + JSON.stringify(facts) + "\nRecent chat:\n" + recent +
+    "\nUpdate the list with durable facts the USER stated about themselves (name, family, work, likes, plans, preferences). " +
+    "Keep facts short, in English, max 20, drop ones the user corrected. Never store passwords, money details, health details or ID numbers. " +
+    "Reply with ONLY the JSON list.";
+  const out = await llm([{ role: "user", content: prompt }], 400);
+  const m = out && out.match(/\[[\s\S]*\]/);
+  if (!m) return;
+  try { const list = JSON.parse(m[0]).filter(x => typeof x === "string").slice(0, 20);
+        if (list.length || facts.length) { facts = list; await saveFacts(); } } catch {}
+}
+async function forgetFacts() { facts = []; await saveFacts(); openAccount(); setStatus("DIYAN forgot what it remembered about you."); }
+
+// Tanglish voice: write the reply in Tamil script so a Tamil voice can read it (IndicXlit's job, done by the AI here).
+async function toTamilScript(text) {
+  const out = await llm([{ role: "user", content: "Rewrite this Tanglish (Tamil in English letters) in Tamil script. Keep the meaning, output only the rewritten text:\n" + text }], 400);
+  return out && /[஀-௿]/.test(out) ? out : null;
+}
+
+// Shared call to the free AI (Pollinations, no key) with model fallbacks.
+async function llm(messages, maxTokens = 300) {
+  const parse = raw => { raw = (raw || "").trim();
+    try { const d = JSON.parse(raw); return ((d.choices && d.choices[0].message.content) || d.content || "").trim(); }
+    catch { return raw; } };
+  for (const [i, model] of ["openai", "mistral", "openai-fast"].entries()) {
+    try {
+      if (i) await new Promise(r => setTimeout(r, 2500));
+      const r = await fetch("https://text.pollinations.ai/", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model, messages, temperature: 0.4, max_tokens: maxTokens }) });
+      if (!r.ok) { llm.last = "HTTP " + r.status; continue; }
+      const out = parse(await r.text()); if (out) return out;
+    } catch (e) { llm.last = e.message; }
+  }
+  return "";
+}
+
 // ─── AI (free, no key; same retries as the live DIYAN) ────────────────────
 async function askAI(text) {
-  const sys = PERSONA + " " + lang.reply + " If the user clearly writes in another of those languages, answer in that language instead.";
+  const sys = PERSONA + " " + lang.reply + " If the user clearly writes in another of those languages, answer in that language instead." +
+    (facts.length ? " What you remember about the user (use only when relevant): " + facts.join("; ") + "." : "");
   const messages = [{ role: "system", content: sys },
     ...history.slice(-CONTEXT * 2).map(m => ({ role: m.role, content: m.content })),
     { role: "user", content: text }];
@@ -303,27 +371,92 @@ async function handle(text) {
   addBubble("assistant", res.text, true, !res.ok);
   if (res.ok) { await remember("user", text); await remember("assistant", res.text); }
   speak(res.text);
+  if (res.ok && ++sinceFacts >= 3) { sinceFacts = 0; learnFacts(); }
 }
 function sendTyped() { const i = $("text"); const v = i.value; i.value = ""; handle(v); }
 $("text").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); sendTyped(); } });
 
 // ─── VOICE ────────────────────────────────────────────────────────────────
-function speak(text) {
-  if (!window.speechSynthesis) return;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text); u.lang = lang.tts[0]; u.rate = 0.95;
+function pickVoice(codes) {
   const voices = speechSynthesis.getVoices();
-  const v = lang.tts.map(code => voices.find(x => x.lang.replace("_", "-").toLowerCase().startsWith(code.toLowerCase()))).find(Boolean);
-  if (v) u.voice = v; else if (!["en", "tg"].includes(lang.id)) setStatus("No " + lang.name + " voice on this device; showing text only.");
-  const face = $("face");
-  u.onstart = () => face.classList.add("talking");
-  u.onboundary = () => { face.classList.add("word"); setTimeout(() => face.classList.remove("word"), 140); };
-  u.onend = u.onerror = () => face.classList.remove("talking", "word");
+  const rank = v => (/natural|online|neural/i.test(v.name) ? 0 : /google/i.test(v.name) ? 1 : 2);
+  for (const code of codes) {
+    const list = voices.filter(x => x.lang.replace("_", "-").toLowerCase().startsWith(code.toLowerCase())).sort((a, b) => rank(a) - rank(b));
+    if (list.length) return list[0];
+  }
+  return null;
+}
+async function speak(text) {
+  if (!window.speechSynthesis || !text) return;
+  speechSynthesis.cancel();
+  let say = text, codes = lang.tts;
+  if (lang.id === "tg" && pickVoice(["ta-IN"])) {          // Tanglish -> Tamil script -> Tamil voice
+    const ta = await toTamilScript(text); if (ta) { say = ta; codes = ["ta-IN"]; }
+  }
+  const u = new SpeechSynthesisUtterance(say); u.lang = codes[0]; u.rate = 0.95;
+  const v = pickVoice(codes);
+  if (v) u.voice = v; else if (!["en", "tg"].includes(lang.id)) setStatus("No " + lang.name + " voice on this device; showing text only. Microsoft Edge has free " + lang.name + " voices.");
+  const face = $("face"); let gotBoundary = false;
+  u.onstart = () => { face.classList.add("talking"); lipStart(say, u.rate, () => gotBoundary); };
+  u.onboundary = ev => { gotBoundary = true; lipWord(say.substr(ev.charIndex, ev.charLength || 8), u.rate); };
+  u.onend = u.onerror = () => { face.classList.remove("talking"); lipStop(); };
   speechSynthesis.speak(u);
 }
+
+// ─── LIP-SYNC FACE (2D: the jaw opens on vowels, closes on m/b/p, following the spoken words) ──
+const faceImg = new Image(); faceImg.src = "avatar.jpg"; faceImg.onload = () => drawFace(0);
+const MOUTH = { y: 248, cx: 162, half: 52, chin: 306 };
+const faceOff = document.createElement("canvas"); faceOff.width = faceOff.height = 320;      // in avatar.jpg pixels (320x320)
+let lipQueue = [], lipOpen = 0, lipTimer = null, lipFallback = null;
+function drawFace(open) {
+  const cv = $("facecv"); if (!cv || !faceImg.complete) return; const c = cv.getContext("2d");
+  c.clearRect(0, 0, 320, 320); c.drawImage(faceImg, 0, 0, 320, 320);
+  if (open <= 0.02) return;
+  const dy = 14 * open, top = MOUTH.y, cx = MOUTH.cx, half = MOUTH.half;
+  // inner mouth and upper teeth, in the gap the jaw opens
+  c.save(); c.beginPath(); c.ellipse(cx, top + dy / 2, half * (0.72 + 0.1 * open), dy / 2 + 1.5, 0, 0, Math.PI * 2); c.clip();
+  const g = c.createLinearGradient(0, top, 0, top + dy + 3); g.addColorStop(0, "#2a070b"); g.addColorStop(1, "#6e1f2a");
+  c.fillStyle = g; c.fillRect(0, top - 4, 320, dy + 8);
+  c.fillStyle = "rgba(245,240,232,.7)"; c.fillRect(cx - half * 0.4, top - 2, half * 0.8, Math.min(4, 1.5 + dy * 0.2));
+  c.restore();
+  // lower lip and chin move down, faded at the edges so there is no seam
+  const o = faceOff.getContext("2d"); o.globalCompositeOperation = "source-over"; o.clearRect(0, 0, 320, 320);
+  o.drawImage(faceImg, 0, top + 1, 320, MOUTH.chin - top, 0, top + 1 + dy, 320, MOUTH.chin - top);
+  o.globalCompositeOperation = "destination-in";
+  const rg = o.createRadialGradient(cx, top + dy + 18, 8, cx, top + dy + 18, 72);
+  rg.addColorStop(0, "#000"); rg.addColorStop(0.68, "#000"); rg.addColorStop(1, "rgba(0,0,0,0)");
+  o.fillStyle = rg; o.fillRect(0, 0, 320, 320);
+  c.drawImage(faceOff, 0, 0);
+}
+function shapeOf(ch) {
+  ch = ch.toLowerCase();
+  if ("mbpமபம".includes(ch)) return 0;
+  if ("aoāáàåöஆஅஓஒാഅആഓഒاأآوعاआओऔ".includes(ch)) return 1;
+  if ("eiuyēīūஇஈஉஊஎஏஐഇഈഉഊഎഏഐيیईउऊएऐ".includes(ch)) return 0.55;
+  if (/\s|[.,!?،।]/.test(ch)) return 0.05;
+  return 0.3;
+}
+function lipWord(word, rate) {
+  const step = 70 / (rate || 1);
+  lipQueue = [...(word || "")].map(shapeOf).concat([0.1]).map(v => ({ v, ms: step }));
+}
+function lipStart(text, rate, hasBoundary) {
+  lipStop(); lipQueue = [];
+  const tick = () => {
+    const next = lipQueue.shift(); const target = next ? next.v : 0;
+    lipOpen += (target - lipOpen) * 0.6; drawFace(lipOpen);
+    lipTimer = setTimeout(tick, next ? next.ms : 60);
+  };
+  tick();
+  // Voices that send no word timings: follow the text at speaking pace.
+  lipFallback = setTimeout(() => { if (!hasBoundary()) lipWord(text, rate * 0.8); }, 600);
+}
+function lipStop() { clearTimeout(lipTimer); clearTimeout(lipFallback); lipQueue = []; lipOpen = 0; drawFace(0); }
+
 function toggleMic() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  if (!SR) { setStatus("Voice input needs Chrome or Edge. You can still type."); return; }
+  const useWhisper = sttEngine === "whisper" || (sttEngine === "auto" && !SR);
+  if (useWhisper) return toggleWhisper();
   if (listening && rec) { rec.stop(); return; }
   speechSynthesis && speechSynthesis.cancel();
   rec = new SR(); rec.lang = lang.sr; rec.interimResults = false; rec.maxAlternatives = 1;
@@ -334,8 +467,39 @@ function toggleMic() {
   rec.start();
 }
 
+// ─── WHISPER SPEECH-IN (open-source model running in the browser; works without Google's speech service) ──
+const WHISPER_LANG = { hi: "hindi", en: "english", ta: "tamil", ml: "malayalam", ar: "arabic", tg: "english" };
+let whisper = null, mediaRec = null, chunks = [];
+async function loadWhisper() {
+  if (whisper) return whisper;
+  setStatus("Loading Whisper speech model (first time only, about 80 MB)…");
+  const { pipeline } = await import("https://cdn.jsdelivr.net/npm/@huggingface/transformers@3");
+  whisper = await pipeline("automatic-speech-recognition", "Xenova/whisper-base", { dtype: "q8" });
+  return whisper;
+}
+async function toggleWhisper() {
+  if (mediaRec && mediaRec.state === "recording") { mediaRec.stop(); return; }
+  try {
+    const asr = await loadWhisper();
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    chunks = []; mediaRec = new MediaRecorder(stream);
+    mediaRec.ondataavailable = e => chunks.push(e.data);
+    mediaRec.onstart = () => { $("mic").classList.add("live"); setStatus("Listening with Whisper (" + lang.name + "), tap again to stop…"); };
+    mediaRec.onstop = async () => {
+      $("mic").classList.remove("live"); stream.getTracks().forEach(t => t.stop());
+      setStatus("Understanding…");
+      const buf = await new Blob(chunks).arrayBuffer();
+      const ctx = new AudioContext({ sampleRate: 16000 });
+      const audio = (await ctx.decodeAudioData(buf)).getChannelData(0);
+      const out = await asr(audio, { language: WHISPER_LANG[lang.id], task: "transcribe" });
+      setStatus(""); handle((out && out.text) || "");
+    };
+    mediaRec.start();
+  } catch (e) { setStatus("Whisper couldn't start: " + e.message); }
+}
+
 // ─── START ────────────────────────────────────────────────────────────────
-drawLangs(); loadLocal(); memNote(); drawChat();
+drawLangs(); loadLocal(); loadFacts(); memNote(); drawChat(); drawFace(0);
 try {
   sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, detectSessionInUrl: true, flowType: "pkce" } });
   sb.auth.getSession().then(({ data }) => onAuth(data.session));

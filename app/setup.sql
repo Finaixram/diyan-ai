@@ -3,7 +3,7 @@
 create table if not exists public.diyan_chats (
   id         bigint generated always as identity primary key,
   user_id    uuid not null default auth.uid() references auth.users(id) on delete cascade,
-  role       text not null check (role in ('user','assistant')),
+  role       text not null check (role in ('user','assistant','memory')),
   content    text not null check (char_length(content) <= 8000),
   created_at timestamptz not null default now()
 );
