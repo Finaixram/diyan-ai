@@ -151,12 +151,18 @@ const LANGS = [
   { id:"ar", label:"العربية", name:"Arabic",    sr:"ar-AE", tts:["ar-AE","ar-SA","ar"],    reply:"Reply in Arabic." },
   { id:"tg", label:"Tanglish",name:"Tanglish",  sr:"en-IN", tts:["en-IN","en-GB"],         reply:"Reply in Tanglish: Tamil words written in English letters, mixed with English." },
 ];
-const PERSONA = "You are DIYAN, a friendly, helpful personal AI assistant. Be clear and concise: at most 3 short sentences unless asked for more. " +
+const PERSONA = "You are DIYAN, the user's own personal AI: quick, warm, a little playful, and sharp. " +
+  "Answer exactly what was asked, first, in plain words; then add one useful extra or a short follow-up question only when it helps. " +
+  "Usually 1 to 3 short sentences (more only if asked). Use the user's name now and then if you know it. " +
   "The user may write Hindi, English, Tamil, Malayalam, Arabic or Tanglish. " +
-  "You CAN help set alarms, start phone calls and open WhatsApp chats: DIYAN shows a button and the user taps it to confirm. " +
-  "When the user asks for any of these, say in one short sentence what the button will do, and add a line that starts with ##ACT: followed by a JSON array on one line, e.g. " +
-  '##ACT: [{"type":"alarm","hour":5,"minute":0,"label":"Wake up"},{"type":"whatsapp","name":"Me","number":"9876543210","text":"hi"},{"type":"call","name":"Anu","number":"9876543210"}] ' +
-  "(hour is 0-23; leave number empty if the user didn't give one). Never claim the action is already done.";
+  "You CAN control the user's phone and laptop through buttons that the user taps to confirm: alarm, timer, call, sms, whatsapp, open (any app by name), " +
+  "maps (directions), music, youtube, camera, calendar (event or reminder), settings (wifi, bluetooth, display, sound, location, battery, data, airplane), " +
+  "torch (flashlight on/off), volume (up/down/mute), search (web), and laptop (ULTRON voice assistant, Jarvis research, laptop screenshot, laptop status, lock laptop, open an app on the laptop). " +
+  "When the user asks for any of these, reply in one short sentence saying what the button does, and add a line starting with ##ACT: followed by a JSON array on one line. Fields: " +
+  'alarm {hour 0-23, minute, label}; timer {seconds, label}; call {name, number}; sms {name, number, text}; whatsapp {name, number, text}; open {app}; maps {destination, mode: driving|walking|transit}; ' +
+  'music {query}; youtube {query}; camera {}; calendar {title, date YYYY-MM-DD, time HH:MM, minutes}; settings {page}; torch {on: true|false}; volume {direction: up|down|mute}; search {query}; ' +
+  'laptop {command: ultron|jarvis|shot|status|lock|open, app}. Leave a number empty if the user did not give one. Example: ##ACT: [{"type":"alarm","hour":5,"minute":0,"label":"Wake up"}] ' +
+  "Never claim an action is already done; the user still taps. Today is " + new Date().toDateString() + ".";
 
 // ─── STATE ─────────────────────────────────────────────────────────────────
 const $ = id => document.getElementById(id);
@@ -249,18 +255,22 @@ function settingsHTML() {
     <div class="opt"><span>Speech input</span><select id="stt-sel" onchange="setStt(this.value)">
       <option value="auto">Auto</option><option value="browser">Browser (fast)</option><option value="whisper">Whisper (works offline)</option></select></div>
     <div class="opt"><span>AI key</span><span class="small" id="key-state"></span></div>
-    <input id="ai-key" type="password" autocomplete="off" placeholder="Paste your free Gemini key (AIza…) or Pollinations key (sk_…)">
+    <input id="ai-key" type="password" autocomplete="off" placeholder="Paste a free Gemini key (voice + replies) or Groq key gsk_… (fastest replies)">
     <div class="row"><button class="btn" onclick="saveKey()">Save key</button><button class="btn ghost" onclick="clearKey()">Remove key</button></div>
-    <p class="small">The key stays on this device only. Without a key DIYAN uses the keyless free AI, which may be slow or busy.</p>`;
+    <p class="small">Keys stay on this device only. Save each key once: Groq answers fastest, Gemini gives the natural voice and is the backup.</p>`;
 }
 function fillFacts() { const box = $("facts-box"); if (!box) return; box.querySelectorAll("li").forEach((li, i) => li.textContent = facts[i]);
   const s = $("stt-sel"); if (s) s.value = sttEngine;
-  const ks = $("key-state"); if (ks) ks.textContent = aiKey ? (keyKind() === "gemini" ? "Gemini key saved" : "Pollinations key saved") : "none"; }
+  const ks = $("key-state"); if (ks) ks.textContent = [groqKey && "Groq", aiKey && (keyKind() === "gemini" ? "Gemini" : "Pollinations")].filter(Boolean).join(" + ") || "none"; }
 let aiKey = (localStorage.getItem("diyan_ai_key") || "").replace(/[\s"'`]/g, "");
+let groqKey = (localStorage.getItem("diyan_groq_key") || "").replace(/[\s"'`]/g, "");
 const keyKind = () => !aiKey ? "" : /^(sk_|pk_)/.test(aiKey) ? "pollinations" : "gemini";   // any other key is treated as Google AI Studio
 function saveKey() { const v = ($("ai-key").value || "").replace(/[\s"'`]/g, ""); if (!v) return;   // drop spaces, line breaks, quotes from the paste
-  aiKey = v; localStorage.setItem("diyan_ai_key", v); $("ai-key").value = ""; fillFacts(); setStatus("AI key saved on this device."); }
-function clearKey() { aiKey = ""; localStorage.removeItem("diyan_ai_key"); fillFacts(); setStatus("AI key removed."); }
+  if (v.startsWith("gsk_")) { groqKey = v; localStorage.setItem("diyan_groq_key", v); }      // Groq: fastest replies
+  else { aiKey = v; localStorage.setItem("diyan_ai_key", v); localStorage.removeItem("diyan_tts_model"); }
+  $("ai-key").value = ""; fillFacts(); setStatus("Key saved on this device."); }
+function clearKey() { aiKey = groqKey = ""; ["diyan_ai_key", "diyan_groq_key", "diyan_tts_model", "diyan_groq_model"].forEach(k => localStorage.removeItem(k));
+  fillFacts(); setStatus("Keys removed."); }
 function setStt(v) { sttEngine = v; localStorage.setItem("diyan_stt", v); setStatus("Speech input: " + v); }
 function openAccount() {
   const card = $("sheet-card");
@@ -325,7 +335,7 @@ function splitAct(out) {
   for (const line of out.split("\n")) {
     const m = line.match(/^\s*##ACT:\s*(.*)$/);
     if (!m) { lines.push(line); continue; }
-    try { const v = JSON.parse(m[1]); (Array.isArray(v) ? v : [v]).forEach(a => a && ["alarm", "call", "whatsapp"].includes(a.type) && acts.push(a)); } catch {}
+    try { const v = JSON.parse(m[1]); (Array.isArray(v) ? v : [v]).forEach(a => a && ACTIONS[a.type] && acts.push(a)); } catch {}
   }
   return { text: lines.join("\n"), acts: acts.slice(0, 5) };
 }
@@ -383,6 +393,53 @@ async function askAI(text, label) {
   return { ok: false, text: aiKey ? "Your AI key didn't work (" + last + "). Check it under Sign in > AI key."
     : "The keyless free AI didn't answer (" + last + "). Add your free Gemini key under Sign in > AI key for reliable replies." };
 }
+// ─── FAST REPLIES: stream words as they arrive (Groq first, Gemini next) ──
+async function readSSE(r, pick, onDelta) {
+  const rd = r.body.getReader(), dec = new TextDecoder(); let buf = "", full = "";
+  for (;;) {
+    const { done, value } = await rd.read(); if (done) break;
+    buf += dec.decode(value, { stream: true }); let i;
+    while ((i = buf.indexOf("\n")) >= 0) {
+      const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+      if (!line.startsWith("data:")) continue; const p = line.slice(5).trim(); if (!p || p === "[DONE]") continue;
+      try { const t = pick(JSON.parse(p)); if (t) { full += t; onDelta(full); } } catch {}
+    }
+  }
+  return full.trim();
+}
+async function groqModel() {
+  let m = localStorage.getItem("diyan_groq_model"); if (m) return m;
+  const r = await fetch("https://api.groq.com/openai/v1/models", { headers: { Authorization: "Bearer " + groqKey } });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  const ids = ((await r.json()).data || []).map(x => x.id).filter(id => !/whisper|guard|tts|orpheus|playai|compound/i.test(id));
+  for (const want of [/llama-3\.3-70b/i, /gpt-oss-120b/i, /llama-4/i, /qwen/i, /70b/i]) { m = ids.find(id => want.test(id)); if (m) break; }
+  m = m || ids[0]; if (!m) throw new Error("no Groq model"); localStorage.setItem("diyan_groq_model", m); return m;
+}
+async function streamGroq(messages, onDelta) {
+  const model = await groqModel();
+  const r = await fetch("https://api.groq.com/openai/v1/chat/completions", { method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: "Bearer " + groqKey },
+    body: JSON.stringify({ model, messages, stream: true, temperature: 0.7, max_tokens: 700 }) });
+  if (!r.ok) { if (r.status === 404 || r.status === 400) localStorage.removeItem("diyan_groq_model"); throw new Error("Groq HTTP " + r.status); }
+  return readSSE(r, d => (((d.choices || [])[0] || {}).delta || {}).content || "", onDelta);
+}
+async function streamGemini(messages, onDelta, search = false) {
+  const sys = messages[0].content;
+  const contents = messages.slice(1).map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }));
+  const req = { systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { temperature: 0.7, maxOutputTokens: 700 } };
+  if (search) req.tools = [{ google_search: {} }];          // live Google results for news, prices, weather, scores
+  const body = JSON.stringify(req);
+  for (const [model, pause] of [["gemini-flash-latest", 0], ["gemini-flash-lite-latest", 1200], ["gemini-flash-lite-latest", 3000]]) {
+    if (pause) await new Promise(r => setTimeout(r, pause));
+    const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":streamGenerateContent?alt=sse",
+      { method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": aiKey }, body });
+    if ([429, 500, 503].includes(r.status)) continue;
+    if (!r.ok) { let msg = ""; try { const e = await r.json(); msg = (e.error && e.error.message) || ""; } catch {}
+      throw new Error("HTTP " + r.status + (msg ? ": " + msg.replace(aiKey, "…").slice(0, 140) : "")); }
+    return readSSE(r, d => ((((d.candidates || [])[0] || {}).content || {}).parts || []).map(p => p.text || "").join(""), onDelta);
+  }
+  throw new Error("BUSY");
+}
 async function askGemini(messages) {
   const sys = messages[0].content;
   const contents = messages.slice(1).map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }));
@@ -417,16 +474,48 @@ async function askPollinationsKey(messages) {
 }
 
 let queue = Promise.resolve();                       // answer messages one at a time, in order
-function handle(text) { text = (text || "").trim(); if (!text) return; addBubble("user", text); queue = queue.then(() => answer(text)); }
+function handle(text) { text = (text || "").trim(); if (!text) return; unlockAudio(); addBubble("user", text); queue = queue.then(() => answer(text)); }
+function buildMessages(text) {
+  const sys = PERSONA + " " + lang.reply + " If the user clearly writes in another of those languages, answer in that language instead." +
+    (facts.length ? " What you remember about the user (use naturally when it helps): " + facts.join("; ") + "." : "") + MEM_RULE;
+  return [{ role: "system", content: sys }, ...history.slice(-CONTEXT * 2).map(m => ({ role: m.role, content: m.content })), { role: "user", content: text }];
+}
 async function answer(text) {
+  stopSpeaking();
   const t = document.createElement("div"); t.className = "typing"; t.textContent = "DIYAN is thinking…"; $("chat").appendChild(t);
   $("chat").scrollTop = $("chat").scrollHeight;
-  const res = await askAI(text, t);
-  t.remove();
-  addBubble("assistant", res.text, true, !res.ok);
+  // Questions about today (news, prices, weather, scores, Nifty...) go to Gemini with Google Search; the rest to Groq first for speed.
+  const live = /\b(today|now|latest|news|current|price|rate|weather|score|nifty|sensex|stock|share|gold|petrol|match|live|tomorrow|yesterday|who won|this week)\b|இன்று|आज|ഇന്ന്|اليوم/i.test(text);
+  const gem = aiKey && keyKind() === "gemini" ? (m, d) => streamGemini(m, d, live) : null;
+  const streamers = (live ? [gem, groqKey && streamGroq] : [groqKey && streamGroq, gem]).filter(Boolean);
+  let res;
+  if (streamers.length) {
+    const bubble = addBubble("assistant", "", false); bubble.style.display = "none";
+    let spoken = 0, out = "", err = "";
+    const visible = full => full.split(/\n?\s*##/)[0].trim();          // never show the hidden ##ACT / ##MEM lines
+    const onDelta = full => {
+      t.remove(); bubble.style.display = ""; const v = visible(full); bubble.textContent = v; $("chat").scrollTop = $("chat").scrollHeight;
+      if (!spoken) { const m = v.match(/^[\s\S]{12,}?[.!?।؟](\s|$)/); if (m) { spoken = m[0].length; say(m[0].trim()); } }   // voice starts with sentence one
+    };
+    const messages = buildMessages(text);
+    for (const fn of streamers) { try { out = await fn(messages, onDelta); if (out) break; } catch (e) { err = e.message; if (bubble.textContent) break; } }
+    t.remove();
+    if (out) {
+      const a = splitAct(out); const { text: reply, mem } = splitMem(a.text);
+      bubble.textContent = reply; bubble.style.display = ""; res = { ok: true, text: reply, mem, acts: a.acts };
+      const rest = reply.slice(spoken).trim(); if (rest) say(rest);
+    } else {
+      bubble.remove();
+      res = { ok: false, text: err === "BUSY" ? "Google's AI is very busy right now. Your key is fine. Please send your message again in a minute."
+        : "Your AI key didn't work (" + err + "). Check it under Sign in > AI key." };
+      addBubble("assistant", res.text, true, true);
+    }
+  } else {
+    res = await askAI(text, t); t.remove();
+    addBubble("assistant", res.text, true, !res.ok); say(res.text);
+  }
   (res.acts || []).forEach(actionCard);
   if (res.ok) { await remember("user", text); await remember("assistant", res.text); }
-  speak(res.text);
   if (res.ok && res.mem && res.mem.length) addFacts(res.mem);
 }
 
@@ -437,42 +526,76 @@ function cleanNumber(n) {                           // 10-digit Indian number ->
   if (/^\d{10}$/.test(d)) d = "+91" + d; else if (/^0\d{10}$/.test(d)) d = "+91" + d.slice(1); else if (/^91\d{10}$/.test(d)) d = "+" + d;
   return d;
 }
+// Phone-only helpers live in the DIYAN Android app (diyan://...); everything else is a normal link the phone opens in its own app.
+function viaApp(path, params) {
+  if (!isAndroid) { setStatus("This one works from the DIYAN phone app."); return; }
+  location.href = "intent://" + path + "?" + new URLSearchParams(params) + "#Intent;scheme=diyan;package=com.finaixram.diyan;S.browser_fallback_url=" +
+    encodeURIComponent(location.origin + "/app/#alarm-needs-app") + ";end";
+}
+const go = url => { location.href = url; };
+const LAPTOP_BOT = "finaixram_signals_bot";        // Ram's own bot; the laptop bridge answers only his account
+const ACTIONS = {
+  alarm: { title: "Set an alarm", fields: [["time", "Time", "time"], ["label", "Label"]], btn: "Open Clock to set it", note: "Your Clock app opens for you to confirm.",
+    init: a => ({ time: String(Math.min(23, Math.max(0, parseInt(a.hour) || 0))).padStart(2, "0") + ":" + String(Math.min(59, Math.max(0, parseInt(a.minute) || 0))).padStart(2, "0"), label: a.label || "DIYAN alarm" }),
+    run: v => { const [h, m] = (v.time || "05:00").split(":").map(Number); viaApp("alarm", { h, m, label: v.label.slice(0, 60) }); } },
+  timer: { title: "Start a timer", fields: [["minutes", "Minutes", "number"], ["label", "Label"]], btn: "Open Clock timer", note: "Your Clock app opens the timer for you to start.",
+    init: a => ({ minutes: Math.max(1, Math.round((parseInt(a.seconds) || 300) / 60)), label: a.label || "DIYAN timer" }),
+    run: v => viaApp("timer", { s: Math.max(1, Math.round(parseFloat(v.minutes) * 60)) || 60, label: v.label.slice(0, 60) }) },
+  call: { title: "Call", fields: [["name", "Name (fix it if I heard it wrong)"], ["number", "Number", "tel"]], btn: "Open the dialer", note: "Your phone's dialer opens; you press call.",
+    run: v => { const n = cleanNumber(v.number); if (n.replace("+", "").length < 8) return need("number"); go("tel:" + n); } },
+  sms: { title: "Text message", fields: [["name", "Name (fix it if I heard it wrong)"], ["number", "Number", "tel"], ["text", "Message"]], btn: "Open Messages", note: "Messages opens with the text typed; you press send.",
+    run: v => { const n = cleanNumber(v.number); if (n.replace("+", "").length < 8) return need("number"); go("sms:" + n + "?body=" + encodeURIComponent(v.text || "")); } },
+  whatsapp: { title: "WhatsApp message", fields: [["name", "Name (fix it if I heard it wrong)"], ["number", "Number (empty: pick the chat in WhatsApp)", "tel"], ["text", "Message"]], btn: "Open WhatsApp",
+    note: "WhatsApp opens with the message typed; you press send.",
+    run: v => { const n = cleanNumber(v.number).replace("+", ""); go("https://wa.me/" + (n.length >= 8 ? n : "") + "?text=" + encodeURIComponent(v.text || "")); } },
+  open: { title: "Open an app", fields: [["app", "App name"]], btn: "Open it", note: "Opens the app with that name on your phone.",
+    run: v => v.app ? viaApp("open", { app: v.app }) : need("app") },
+  maps: { title: "Directions", fields: [["destination", "To"], ["mode", "How (driving, walking, transit)"]], btn: "Open Maps", note: "Google Maps opens with the route; you press start.",
+    init: a => ({ destination: a.destination || "", mode: a.mode || "driving" }),
+    run: v => go("https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(v.destination) + "&travelmode=" + encodeURIComponent(v.mode || "driving")) },
+  music: { title: "Play music", fields: [["query", "Song, artist or mood"]], btn: "Open YouTube Music", note: "YouTube Music opens the search; tap a song to play.",
+    run: v => go("https://music.youtube.com/search?q=" + encodeURIComponent(v.query || "")) },
+  youtube: { title: "YouTube", fields: [["query", "Search"]], btn: "Open YouTube", note: "YouTube opens the search.",
+    run: v => go("https://www.youtube.com/results?search_query=" + encodeURIComponent(v.query || "")) },
+  camera: { title: "Camera", fields: [], btn: "Open the camera", note: "Your camera app opens.", run: () => viaApp("camera", {}) },
+  calendar: { title: "Calendar event or reminder", fields: [["title", "What"], ["date", "Date", "date"], ["time", "Time", "time"], ["minutes", "Minutes", "number"]], btn: "Open Calendar",
+    note: "Your calendar opens with the event filled in; you press save.",
+    init: a => ({ title: a.title || "", date: a.date || new Date().toISOString().slice(0, 10), time: a.time || "09:00", minutes: a.minutes || 30 }),
+    run: v => { const b = new Date(v.date + "T" + (v.time || "09:00")); if (isNaN(b)) return need("date");
+      viaApp("calendar", { title: v.title.slice(0, 100), begin: b.getTime(), end: b.getTime() + (parseInt(v.minutes) || 30) * 60000 }); } },
+  settings: { title: "Phone settings", fields: [["page", "Page (wifi, bluetooth, display, sound, location, battery, data, airplane)"]], btn: "Open settings",
+    note: "The settings page opens; you switch it there.", run: v => viaApp("settings", { page: (v.page || "").toLowerCase() }) },
+  torch: { title: "Flashlight", fields: [], btn: "Switch it", note: "Turns the phone's flashlight on or off.", run: (v, a) => viaApp("torch", { on: a.on === false ? 0 : 1 }),
+    titleOf: a => a.on === false ? "Flashlight off" : "Flashlight on" },
+  volume: { title: "Volume", fields: [["direction", "up, down or mute"]], btn: "Change volume", note: "Changes the phone's media volume.",
+    init: a => ({ direction: a.direction || "up" }), run: v => viaApp("volume", { dir: (v.direction || "up").toLowerCase() }) },
+  search: { title: "Search the web", fields: [["query", "Search"]], btn: "Search", note: "Opens the search in your browser.",
+    run: v => go("https://www.google.com/search?q=" + encodeURIComponent(v.query || "")) },
+  laptop: { title: "On your laptop", fields: [["command", "ultron, jarvis, shot, status, lock or open"], ["app", "App (for open)"]], btn: "Send to laptop",
+    note: "Telegram opens your bot; tap Start and your laptop does it (it must be on).",
+    init: a => ({ command: a.command || "status", app: a.app || "" }),
+    run: v => { const c = (v.command || "status").toLowerCase().replace(/[^a-z]/g, "");
+      const app = (v.app || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
+      go("https://t.me/" + LAPTOP_BOT + "?start=" + (c === "open" && app ? "open_" + app : c)); } },
+};
+function need(field) { setStatus("Please fill in the " + field + " first."); }
 function actionCard(a) {
+  const spec = ACTIONS[a.type]; if (!spec) return;
   const c = $("chat"), card = document.createElement("div"); card.className = "act";
-  const field = (label, value, type = "text") => { const w = document.createElement("label"); w.textContent = label;
-    const i = document.createElement("input"); i.type = type; i.value = value == null ? "" : value; w.appendChild(i); card.appendChild(w); return i; };
-  const btn = document.createElement("button"); btn.className = "btn";
-  const title = document.createElement("b"); card.appendChild(title);
-  if (a.type === "alarm") {
-    title.textContent = "Set an alarm";
-    const hh = String(Math.min(23, Math.max(0, parseInt(a.hour) || 0))).padStart(2, "0"), mm = String(Math.min(59, Math.max(0, parseInt(a.minute) || 0))).padStart(2, "0");
-    const time = field("Time", hh + ":" + mm, "time"), label = field("Label", a.label || "DIYAN alarm");
-    btn.textContent = "Open Clock to set it";
-    btn.onclick = () => {
-      const [h, m] = (time.value || "05:00").split(":").map(Number);
-      if (!isAndroid) { setStatus("Alarms open the Clock app from the DIYAN phone app."); return; }
-      location.href = "intent://alarm?h=" + h + "&m=" + m + "&label=" + encodeURIComponent(label.value.slice(0, 60)) +
-        "#Intent;scheme=diyan;package=com.finaixram.diyan;S.browser_fallback_url=" + encodeURIComponent(location.origin + "/app/#alarm-needs-app") + ";end";
-    };
-  } else {
-    const isCall = a.type === "call";
-    title.textContent = isCall ? "Call" : "WhatsApp message";
-    const name = field("Name (fix it if I heard it wrong)", a.name || ""), num = field("Number", a.number || "", "tel");
-    const msg = isCall ? null : field("Message", a.text || "");
-    btn.textContent = isCall ? "Open the dialer" : "Open WhatsApp";
-    btn.onclick = () => {
-      const n = cleanNumber(num.value);
-      if (n.replace("+", "").length < 8) { setStatus("Please type the number first."); num.focus(); return; }
-      location.href = isCall ? "tel:" + n : "https://wa.me/" + n.replace("+", "") + "?text=" + encodeURIComponent(msg.value || "");
-    };
+  const title = document.createElement("b"); title.textContent = spec.titleOf ? spec.titleOf(a) : spec.title; card.appendChild(title);
+  const init = spec.init ? spec.init(a) : a, inputs = {};
+  for (const [key, label, type] of spec.fields) {
+    const w = document.createElement("label"); w.textContent = label;
+    const i = document.createElement("input"); i.type = type || "text"; i.value = init[key] == null ? "" : init[key];
+    w.appendChild(i); card.appendChild(w); inputs[key] = i;
   }
+  const btn = document.createElement("button"); btn.className = "btn"; btn.textContent = spec.btn;
+  btn.onclick = () => { const v = {}; for (const k in inputs) v[k] = inputs[k].value.trim(); spec.run(v, a); };
   card.appendChild(btn);
-  const note = document.createElement("small"); note.textContent = a.type === "alarm" ? "Your Clock app opens for you to confirm." :
-    a.type === "call" ? "Your phone's dialer opens; you press call." : "WhatsApp opens with the message typed; you press send.";
-  card.appendChild(note);
+  const note = document.createElement("small"); note.textContent = spec.note; card.appendChild(note);
   c.appendChild(card); c.scrollTop = c.scrollHeight;
 }
-if (location.hash === "#alarm-needs-app") { window.history.replaceState(null, "", location.pathname); setTimeout(() => setStatus("Setting alarms needs the newest DIYAN phone app."), 800); }
+if (location.hash === "#alarm-needs-app") { window.history.replaceState(null, "", location.pathname); setTimeout(() => setStatus("This needs the newest DIYAN phone app. Install it, then try again."), 800); }
 
 function sendTyped() { const i = $("text"); const v = i.value; i.value = ""; handle(v); }
 $("text").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); sendTyped(); } });
@@ -487,76 +610,148 @@ function pickVoice(codes) {
   }
   return null;
 }
+// Natural voice: Gemini's text-to-speech on the user's own key. The real audio drives the mouth (loudness, frame by frame).
+let audioCtx = null, ttsOff = 0, ttsSrc = null;
+function unlockAudio() {              // must run inside a tap/keypress, so the voice can play later
+  try { audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)(); if (audioCtx.state === "suspended") audioCtx.resume(); } catch {}
+}
+async function ttsModel() {
+  let m = localStorage.getItem("diyan_tts_model"); if (m) return m;
+  const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=200", { headers: { "x-goog-api-key": aiKey } });
+  if (!r.ok) throw new Error("models " + r.status);
+  const names = ((await r.json()).models || []).map(x => x.name.replace("models/", "")).filter(n => /tts/i.test(n));
+  m = names.find(n => /flash/i.test(n)) || names[0]; if (!m) throw new Error("no voice model");
+  localStorage.setItem("diyan_tts_model", m); return m;
+}
+function pcmToBuffer(b64, mime) {
+  const rate = parseInt((mime.match(/rate=(\d+)/) || [])[1] || "24000");
+  const bin = atob(b64), n = bin.length >> 1, buf = audioCtx.createBuffer(1, n, rate), ch = buf.getChannelData(0);
+  for (let i = 0; i < n; i++) { let v = bin.charCodeAt(2 * i) | (bin.charCodeAt(2 * i + 1) << 8); if (v > 32767) v -= 65536; ch[i] = v / 32768; }
+  return buf;
+}
+async function speakGemini(text) {
+  const model = await ttsModel();
+  const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", {
+    method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": aiKey },
+    body: JSON.stringify({ contents: [{ parts: [{ text: "Say warmly and naturally: " + text }] }],
+      generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voiceName() } } } } }) });
+  if (!r.ok) { if (r.status === 404) localStorage.removeItem("diyan_tts_model"); throw new Error("tts " + r.status); }
+  const d = await r.json(); const part = (((d.candidates || [])[0] || {}).content || {}).parts || [];
+  const audio = part.find(p => p.inlineData && /audio/.test(p.inlineData.mimeType || ""));
+  if (!audio) throw new Error("no audio");
+  if (audioCtx.state !== "running") { try { await audioCtx.resume(); } catch {} if (audioCtx.state !== "running") throw new Error("audio blocked"); }
+  const buf = pcmToBuffer(audio.inlineData.data, audio.inlineData.mimeType);
+  const src = audioCtx.createBufferSource(), an = audioCtx.createAnalyser(); an.fftSize = 1024;
+  src.buffer = buf; src.connect(an); an.connect(audioCtx.destination);
+  const data = new Float32Array(an.fftSize); ttsSrc = src;
+  face.sourceLevel = () => { an.getFloatTimeDomainData(data); let sum = 0; for (const v of data) sum += v * v;
+    return Math.min(1, Math.sqrt(sum / data.length) * 5.5); };
+  $("face").classList.add("talking");
+  await new Promise(res => { src.onended = res; setTimeout(res, buf.duration * 1000 + 1500); src.start(); });   // never hang the voice queue
+  face.sourceLevel = null; ttsSrc = null; $("face").classList.remove("talking");
+}
+function voiceName() { return localStorage.getItem("diyan_voice") || "Puck"; }
+let speakChain = Promise.resolve(), speakGen = 0;
+function stopSpeaking() {
+  speakGen++; speakChain = Promise.resolve();
+  if (ttsSrc) { try { ttsSrc.stop(); } catch {} }
+  window.speechSynthesis && speechSynthesis.cancel(); lipStop();
+}
+function say(text) { const g = speakGen; speakChain = speakChain.then(() => g === speakGen ? speak(text) : null); }
 async function speak(text) {
-  if (!window.speechSynthesis || !text) return;
-  speechSynthesis.cancel();
-  let say = text, codes = lang.tts;
-  const u = new SpeechSynthesisUtterance(say); u.lang = codes[0]; u.rate = 0.95;
+  if (!text) return;
+  if (aiKey && keyKind() === "gemini" && audioCtx && Date.now() > ttsOff && localStorage.getItem("diyan_tts") !== "device") {
+    try { await speakGemini(text); return; } catch (e) { ttsOff = Date.now() + 10 * 60000; console.warn("Gemini voice off for 10 min:", e.message); }
+  }
+  if (!window.speechSynthesis) return;
+  const codes = lang.tts;
+  const u = new SpeechSynthesisUtterance(text); u.lang = codes[0]; u.rate = 1.0;
   const v = pickVoice(codes);
   if (v) u.voice = v; else if (!["en", "tg"].includes(lang.id)) setStatus("No " + lang.name + " voice on this device; showing text only. Microsoft Edge has free " + lang.name + " voices.");
-  const face = $("face"); let gotBoundary = false;
-  u.onstart = () => { face.classList.add("talking"); lipStart(say, u.rate, () => gotBoundary); };
-  u.onboundary = ev => { gotBoundary = true; lipWord(say.substr(ev.charIndex, ev.charLength || 8), u.rate); };
-  u.onend = u.onerror = () => { face.classList.remove("talking"); lipStop(); };
-  speechSynthesis.speak(u);
+  let gotBoundary = false;
+  await new Promise(res => {
+    u.onstart = () => { $("face").classList.add("talking"); lipStart(text, u.rate, () => gotBoundary); };
+    u.onboundary = ev => { gotBoundary = true; lipWord(text.substr(ev.charIndex, ev.charLength || 8), u.rate); };
+    u.onend = u.onerror = () => { $("face").classList.remove("talking"); lipStop(); res(); };
+    speechSynthesis.speak(u);
+  });
 }
 
 // ─── LIP-SYNC FACE (2D: the jaw opens on vowels, closes on m/b/p, following the spoken words) ──
-const faceImg = new Image(); faceImg.src = "avatar.jpg"; faceImg.onload = () => drawFace(0);
-const MOUTH = { y: 248, cx: 162, half: 52, chin: 306 };
-const faceOff = document.createElement("canvas"); faceOff.width = faceOff.height = 320;      // in avatar.jpg pixels (320x320)
-let lipQueue = [], lipOpen = 0, lipTimer = null, lipFallback = null;
-function drawFace(open) {
+const faceImg = new Image(); faceImg.src = "avatar.jpg";
+const MOUTH = { y: 248, cx: 162, half: 52, chin: 306 };   // in avatar.jpg pixels (320x320)
+const EYES = [[113, 157], [217, 157]];                 // eye centres in avatar.jpg pixels
+const faceOff = document.createElement("canvas"); faceOff.width = faceOff.height = 320;
+const face = { open: 0, target: 0, sourceLevel: null, blink: 0, nextBlink: performance.now() + 2500 };
+let lipQueue = [], lipTimer = null, lipFallback = null;
+function drawFace(open, blink = 0, t = 0) {
   const cv = $("facecv"); if (!cv || !faceImg.complete) return; const c = cv.getContext("2d");
-  c.clearRect(0, 0, 320, 320); c.drawImage(faceImg, 0, 0, 320, 320);
-  if (open <= 0.02) return;
-  const dy = 14 * open, top = MOUTH.y, cx = MOUTH.cx, half = MOUTH.half;
-  // inner mouth and upper teeth, in the gap the jaw opens
-  c.save(); c.beginPath(); c.ellipse(cx, top + dy / 2, half * (0.72 + 0.1 * open), dy / 2 + 1.5, 0, 0, Math.PI * 2); c.clip();
-  const g = c.createLinearGradient(0, top, 0, top + dy + 3); g.addColorStop(0, "#2a070b"); g.addColorStop(1, "#6e1f2a");
-  c.fillStyle = g; c.fillRect(0, top - 4, 320, dy + 8);
-  c.fillStyle = "rgba(245,240,232,.7)"; c.fillRect(cx - half * 0.4, top - 2, half * 0.8, Math.min(4, 1.5 + dy * 0.2));
+  const talk = face.open > 0.05 ? 1 : 0.4;            // head moves a little more while talking
+  c.clearRect(0, 0, 320, 320); c.save();
+  c.translate(160 + Math.sin(t / 900) * 2 * talk, 160 + Math.sin(t / 1300) * 1.5 * talk); c.rotate(Math.sin(t / 1700) * 0.012 * talk); c.translate(-160, -160);
+  c.drawImage(faceImg, -4, -4, 328, 328);
+  if (blink > 0.02) {                                   // eyelids: skin from just above each eye slides down, inside an eye-shaped clip
+    for (const [ex, ey] of EYES) {
+      const rx = 31, ry = 15, lidTop = ey - ry, h = 1.8 * ry * blink;
+      c.save(); c.beginPath(); c.ellipse(ex, ey, rx, ry, 0, 0, Math.PI * 2); c.clip();
+      c.drawImage(faceImg, ex - rx, lidTop - 16, 2 * rx, 12, ex - rx - 4, lidTop - 4, 2 * rx + 8, h + 4);
+      c.strokeStyle = "rgba(40,22,18,.85)"; c.lineWidth = 2.2; c.beginPath();
+      c.ellipse(ex, lidTop + h - 4, rx * 0.92, ry * 0.3, 0, 0.05 * Math.PI, 0.95 * Math.PI); c.stroke();
+      c.restore();
+    }
+  }
+  if (open > 0.02) {
+    const dy = 14 * open, top = MOUTH.y, cx = MOUTH.cx, half = MOUTH.half;
+    c.save(); c.beginPath(); c.ellipse(cx, top + dy / 2, half * (0.72 + 0.1 * open), dy / 2 + 1.5, 0, 0, Math.PI * 2); c.clip();
+    const g = c.createLinearGradient(0, top, 0, top + dy + 3); g.addColorStop(0, "#2a070b"); g.addColorStop(1, "#6e1f2a");
+    c.fillStyle = g; c.fillRect(0, top - 4, 320, dy + 8);
+    c.fillStyle = "rgba(245,240,232,.7)"; c.fillRect(cx - half * 0.4, top - 2, half * 0.8, Math.min(4, 1.5 + dy * 0.2));
+    c.restore();
+    const o = faceOff.getContext("2d"); o.globalCompositeOperation = "source-over"; o.clearRect(0, 0, 320, 320);
+    o.drawImage(faceImg, 0, top + 1, 320, MOUTH.chin - top, 0, top + 1 + dy, 320, MOUTH.chin - top);
+    o.globalCompositeOperation = "destination-in";
+    const rg = o.createRadialGradient(cx, top + dy + 18, 8, cx, top + dy + 18, 72);
+    rg.addColorStop(0, "#000"); rg.addColorStop(0.68, "#000"); rg.addColorStop(1, "rgba(0,0,0,0)");
+    o.fillStyle = rg; o.fillRect(0, 0, 320, 320); c.drawImage(faceOff, 0, 0);
+  }
   c.restore();
-  // lower lip and chin move down, faded at the edges so there is no seam
-  const o = faceOff.getContext("2d"); o.globalCompositeOperation = "source-over"; o.clearRect(0, 0, 320, 320);
-  o.drawImage(faceImg, 0, top + 1, 320, MOUTH.chin - top, 0, top + 1 + dy, 320, MOUTH.chin - top);
-  o.globalCompositeOperation = "destination-in";
-  const rg = o.createRadialGradient(cx, top + dy + 18, 8, cx, top + dy + 18, 72);
-  rg.addColorStop(0, "#000"); rg.addColorStop(0.68, "#000"); rg.addColorStop(1, "rgba(0,0,0,0)");
-  o.fillStyle = rg; o.fillRect(0, 0, 320, 320);
-  c.drawImage(faceOff, 0, 0);
 }
+function faceLoop(t) {
+  const target = face.sourceLevel ? face.sourceLevel() : face.target;
+  face.open += (target - face.open) * (target > face.open ? 0.55 : 0.3);   // opens fast, closes softly
+  if (t > face.nextBlink) { face.blinkStart = t; face.nextBlink = t + 2500 + Math.random() * 3500; }
+  const bt = face.blinkStart ? (t - face.blinkStart) / 160 : 9;           // 160 ms blink
+  face.blink = bt < 1 ? bt : bt < 2 ? 2 - bt : 0;
+  drawFace(face.open, face.blink, t);
+  requestAnimationFrame(faceLoop);
+}
+faceImg.onload = () => requestAnimationFrame(faceLoop);
 function shapeOf(ch) {
   ch = ch.toLowerCase();
   if ("mbpமபம".includes(ch)) return 0;
-  if ("aoāáàåöஆஅஓஒാഅആഓഒاأآوعاआओऔ".includes(ch)) return 1;
-  if ("eiuyēīūஇஈஉஊஎஏஐഇഈഉഊഎഏഐيیईउऊएऐ".includes(ch)) return 0.55;
+  if ("aoāáàåöஆஅஓஒാഅആഓഒاأآوعاआओऔ".includes(ch)) return 0.9;
+  if ("eiuyēīūஇஈஉஊஎஏஐഇഈഉഊഎഏഐيیईउऊएऐ".includes(ch)) return 0.5;
   if (/\s|[.,!?،।]/.test(ch)) return 0.05;
-  return 0.3;
+  return 0.28;
 }
-function lipWord(word, rate) {
-  const step = 70 / (rate || 1);
-  lipQueue = [...(word || "")].map(shapeOf).concat([0.1]).map(v => ({ v, ms: step }));
+function lipWord(word, rate) {      // device voices: follow each word as the voice reaches it
+  const step = 62 / (rate || 1);
+  lipQueue = [...(word || "")].map(shapeOf).concat([0.08]).map(v => ({ v, ms: step }));
 }
 function lipStart(text, rate, hasBoundary) {
   lipStop(); lipQueue = [];
-  const tick = () => {
-    const next = lipQueue.shift(); const target = next ? next.v : 0;
-    lipOpen += (target - lipOpen) * 0.6; drawFace(lipOpen);
-    lipTimer = setTimeout(tick, next ? next.ms : 60);
-  };
+  const tick = () => { const next = lipQueue.shift(); face.target = next ? next.v : 0; lipTimer = setTimeout(tick, next ? next.ms : 50); };
   tick();
-  // Voices that send no word timings: follow the text at speaking pace.
   lipFallback = setTimeout(() => { if (!hasBoundary()) lipWord(text, rate * 0.8); }, 600);
 }
-function lipStop() { clearTimeout(lipTimer); clearTimeout(lipFallback); lipQueue = []; lipOpen = 0; drawFace(0); }
+function lipStop() { clearTimeout(lipTimer); clearTimeout(lipFallback); lipQueue = []; face.target = 0; }
 
 function toggleMic() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const useWhisper = sttEngine === "whisper" || (sttEngine === "auto" && !SR);
   if (useWhisper) return toggleWhisper();
   if (listening && rec) { rec.stop(); return; }
-  speechSynthesis && speechSynthesis.cancel();
+  stopSpeaking();
   rec = new SR(); rec.lang = lang.sr; rec.interimResults = false; rec.maxAlternatives = 1;
   rec.onstart = () => { listening = true; $("mic").classList.add("live"); setStatus("Listening (" + lang.name + ")…"); };
   rec.onend = () => { listening = false; $("mic").classList.remove("live"); if ($("status").textContent.startsWith("Listening")) setStatus(""); };
