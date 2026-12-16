@@ -64,6 +64,10 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .msg.me{align-self:flex-end;background:var(--me);border-bottom-right-radius:6px}
 .msg.ai{align-self:flex-start;background:var(--panel2);border:1px solid var(--line);border-bottom-left-radius:6px}
 .msg.ai.err{border-color:#7f1d1d;color:#fecaca}
+.act{align-self:flex-start;max-width:86%;background:var(--panel2);border:1px solid var(--accent);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.act label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+.act input{background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:15px}
+.act small{color:var(--muted);font-size:12px}
 .typing{align-self:flex-start;color:var(--muted);font-size:13px;padding:4px 8px}
 .bar{display:flex;align-items:center;gap:8px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--panel)}
 @media (min-width:900px){.bar{border-radius:0 0 var(--r) var(--r)}}
@@ -148,7 +152,11 @@ const LANGS = [
   { id:"tg", label:"Tanglish",name:"Tanglish",  sr:"en-IN", tts:["en-IN","en-GB"],         reply:"Reply in Tanglish: Tamil words written in English letters, mixed with English." },
 ];
 const PERSONA = "You are DIYAN, a friendly, helpful personal AI assistant. Be clear and concise: at most 3 short sentences unless asked for more. " +
-  "The user may write Hindi, English, Tamil, Malayalam, Arabic or Tanglish.";
+  "The user may write Hindi, English, Tamil, Malayalam, Arabic or Tanglish. " +
+  "You CAN help set alarms, start phone calls and open WhatsApp chats: DIYAN shows a button and the user taps it to confirm. " +
+  "When the user asks for any of these, say in one short sentence what the button will do, and add a line that starts with ##ACT: followed by a JSON array on one line, e.g. " +
+  '##ACT: [{"type":"alarm","hour":5,"minute":0,"label":"Wake up"},{"type":"whatsapp","name":"Me","number":"9876543210","text":"hi"},{"type":"call","name":"Anu","number":"9876543210"}] ' +
+  "(hour is 0-23; leave number empty if the user didn't give one). Never claim the action is already done.";
 
 // ─── STATE ─────────────────────────────────────────────────────────────────
 const $ = id => document.getElementById(id);
@@ -311,7 +319,16 @@ async function saveFacts() {
 }
 // New facts arrive inside the normal reply (a hidden "##MEM:" line), so memory costs no extra AI call.
 const MEM_RULE = " After your reply, add one last line that starts with ##MEM: followed by a JSON list of new short facts (in English) that the USER " +
-  "just stated about themselves (name, family, work, likes, plans, preferences), or [] if none. Never include passwords, money details, health details or ID numbers.";
+  "just stated about themselves (name, family, work, likes, plans, preferences), or [] if none. Never include passwords, phone numbers, money details, health details or ID numbers.";
+function splitAct(out) {
+  const acts = []; const lines = [];
+  for (const line of out.split("\n")) {
+    const m = line.match(/^\s*##ACT:\s*(.*)$/);
+    if (!m) { lines.push(line); continue; }
+    try { const v = JSON.parse(m[1]); (Array.isArray(v) ? v : [v]).forEach(a => a && ["alarm", "call", "whatsapp"].includes(a.type) && acts.push(a)); } catch {}
+  }
+  return { text: lines.join("\n"), acts: acts.slice(0, 5) };
+}
 function splitMem(out) {
   const i = out.indexOf("##MEM"); if (i < 0) return { text: out.trim(), mem: [] };
   let mem = []; const m = out.slice(i).match(/\[[\s\S]*?\]/);
@@ -346,10 +363,10 @@ async function askAI(text, label) {
     if (aiKey) {                                       // the user's own key: no 45 s wait
       try {
         const out = keyKind() === "gemini" ? await askGemini(messages) : await askPollinationsKey(messages);
-        if (out) { const { text: reply, mem } = splitMem(out); if (reply) return { ok: true, text: reply, mem }; }
+        if (out) { const a = splitAct(out); const { text: reply, mem } = splitMem(a.text); if (reply) return { ok: true, text: reply, mem, acts: a.acts }; }
         last = "empty reply";
       } catch (e) { last = e.message; }
-      if (/HTTP 40[0-3]/.test(last)) break;             // bad key or bad request: no point retrying
+      if (/HTTP 40[0-3]/.test(last) || last === "BUSY") break;   // bad key, or Google busy after its own retries
       await new Promise(r => setTimeout(r, 2000)); continue;
     }
     await waitFree(label);
@@ -359,28 +376,35 @@ async function askAI(text, label) {
       nextFree = Date.now() + GAP;
       if (r.status === 402 || r.status === 429) { last = "free limit"; continue; }   // wait out the 45 s and try again
       if (!r.ok) { last = "HTTP " + r.status; nextFree = Date.now() + 3000; continue; }
-      const out = parse(await r.text()); if (out) { const { text: reply, mem } = splitMem(out); if (reply) return { ok: true, text: reply, mem }; }
+      const out = parse(await r.text()); if (out) { const a = splitAct(out); const { text: reply, mem } = splitMem(a.text); if (reply) return { ok: true, text: reply, mem, acts: a.acts }; }
     } catch (e) { last = e.message; nextFree = Date.now() + 3000; }
   }
+  if (last === "BUSY") return { ok: false, text: "Google's AI is very busy right now. Your key is fine. Please send your message again in a minute." };
   return { ok: false, text: aiKey ? "Your AI key didn't work (" + last + "). Check it under Sign in > AI key."
     : "The keyless free AI didn't answer (" + last + "). Add your free Gemini key under Sign in > AI key for reliable replies." };
 }
 async function askGemini(messages) {
   const sys = messages[0].content;
   const contents = messages.slice(1).map(m => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.content }] }));
-  const body = JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { temperature: 0.6, maxOutputTokens: 600 } });
-  const base = "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent";
-  // Google accepts the key as a header or as ?key=; try the header first, then the query form.
-  const tries = [[base, { "Content-Type": "application/json", "x-goog-api-key": aiKey }],
-                 [base + "?key=" + encodeURIComponent(aiKey), { "Content-Type": "application/json" }]];
+  const body = JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents, generationConfig: { temperature: 0.6, maxOutputTokens: 700 } });
+  const wait = ms => new Promise(r => setTimeout(r, ms));
   let err = "";
-  for (const [url, headers] of tries) {
-    const r = await fetch(url, { method: "POST", headers, body });
-    if (r.ok) { const d = await r.json();
-      return ((d.candidates && d.candidates[0] && d.candidates[0].content && d.candidates[0].content.parts) || []).map(p => p.text || "").join("").trim(); }
-    let msg = ""; try { const e = await r.json(); msg = (e.error && (e.error.message || e.error.status)) || ""; } catch {}
-    err = "HTTP " + r.status + (msg ? ": " + msg.replace(aiKey, "…").slice(0, 140) : "");
-    if (![401, 403].includes(r.status)) break;
+  // Google is sometimes overloaded (503/429/500): wait and retry, then switch to the lighter model on the same key.
+  for (const [model, pause] of [["gemini-flash-latest", 0], ["gemini-flash-latest", 1500], ["gemini-flash-lite-latest", 2500], ["gemini-flash-lite-latest", 4000]]) {
+    if (pause) await wait(pause);
+    const base = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent";
+    let busy = false;
+    for (const [url, headers] of [[base, { "Content-Type": "application/json", "x-goog-api-key": aiKey }],
+                                  [base + "?key=" + encodeURIComponent(aiKey), { "Content-Type": "application/json" }]]) {
+      const r = await fetch(url, { method: "POST", headers, body });
+      if (r.ok) { const d = await r.json();
+        return ((d.candidates && d.candidates[0] && d.candidates[0].content && d.candidates[0].content.parts) || []).map(p => p.text || "").join("").trim(); }
+      let msg = ""; try { const e = await r.json(); msg = (e.error && (e.error.message || e.error.status)) || ""; } catch {}
+      if ([429, 500, 503].includes(r.status)) { busy = true; err = "BUSY"; break; }
+      err = "HTTP " + r.status + (msg ? ": " + msg.replace(aiKey, "…").slice(0, 140) : "");
+      if (![401, 403].includes(r.status)) throw new Error(err);
+    }
+    if (!busy) throw new Error(err);
   }
   throw new Error(err);
 }
@@ -392,18 +416,64 @@ async function askPollinationsKey(messages) {
   const d = await r.json(); return ((d.choices && d.choices[0].message.content) || "").trim();
 }
 
-async function handle(text) {
-  text = (text || "").trim(); if (!text) return;
-  addBubble("user", text);
+let queue = Promise.resolve();                       // answer messages one at a time, in order
+function handle(text) { text = (text || "").trim(); if (!text) return; addBubble("user", text); queue = queue.then(() => answer(text)); }
+async function answer(text) {
   const t = document.createElement("div"); t.className = "typing"; t.textContent = "DIYAN is thinking…"; $("chat").appendChild(t);
   $("chat").scrollTop = $("chat").scrollHeight;
   const res = await askAI(text, t);
   t.remove();
   addBubble("assistant", res.text, true, !res.ok);
+  (res.acts || []).forEach(actionCard);
   if (res.ok) { await remember("user", text); await remember("assistant", res.text); }
   speak(res.text);
   if (res.ok && res.mem && res.mem.length) addFacts(res.mem);
 }
+
+// ─── PHONE ACTIONS: DIYAN prepares, the user checks the details and taps ──
+const isAndroid = /Android/i.test(navigator.userAgent);
+function cleanNumber(n) {                           // 10-digit Indian number -> +91; keeps other country codes
+  let d = String(n || "").replace(/[^\d+]/g, "");
+  if (/^\d{10}$/.test(d)) d = "+91" + d; else if (/^0\d{10}$/.test(d)) d = "+91" + d.slice(1); else if (/^91\d{10}$/.test(d)) d = "+" + d;
+  return d;
+}
+function actionCard(a) {
+  const c = $("chat"), card = document.createElement("div"); card.className = "act";
+  const field = (label, value, type = "text") => { const w = document.createElement("label"); w.textContent = label;
+    const i = document.createElement("input"); i.type = type; i.value = value == null ? "" : value; w.appendChild(i); card.appendChild(w); return i; };
+  const btn = document.createElement("button"); btn.className = "btn";
+  const title = document.createElement("b"); card.appendChild(title);
+  if (a.type === "alarm") {
+    title.textContent = "Set an alarm";
+    const hh = String(Math.min(23, Math.max(0, parseInt(a.hour) || 0))).padStart(2, "0"), mm = String(Math.min(59, Math.max(0, parseInt(a.minute) || 0))).padStart(2, "0");
+    const time = field("Time", hh + ":" + mm, "time"), label = field("Label", a.label || "DIYAN alarm");
+    btn.textContent = "Open Clock to set it";
+    btn.onclick = () => {
+      const [h, m] = (time.value || "05:00").split(":").map(Number);
+      if (!isAndroid) { setStatus("Alarms open the Clock app from the DIYAN phone app."); return; }
+      location.href = "intent://alarm?h=" + h + "&m=" + m + "&label=" + encodeURIComponent(label.value.slice(0, 60)) +
+        "#Intent;scheme=diyan;package=com.finaixram.diyan;S.browser_fallback_url=" + encodeURIComponent(location.origin + "/app/#alarm-needs-app") + ";end";
+    };
+  } else {
+    const isCall = a.type === "call";
+    title.textContent = isCall ? "Call" : "WhatsApp message";
+    const name = field("Name (fix it if I heard it wrong)", a.name || ""), num = field("Number", a.number || "", "tel");
+    const msg = isCall ? null : field("Message", a.text || "");
+    btn.textContent = isCall ? "Open the dialer" : "Open WhatsApp";
+    btn.onclick = () => {
+      const n = cleanNumber(num.value);
+      if (n.replace("+", "").length < 8) { setStatus("Please type the number first."); num.focus(); return; }
+      location.href = isCall ? "tel:" + n : "https://wa.me/" + n.replace("+", "") + "?text=" + encodeURIComponent(msg.value || "");
+    };
+  }
+  card.appendChild(btn);
+  const note = document.createElement("small"); note.textContent = a.type === "alarm" ? "Your Clock app opens for you to confirm." :
+    a.type === "call" ? "Your phone's dialer opens; you press call." : "WhatsApp opens with the message typed; you press send.";
+  card.appendChild(note);
+  c.appendChild(card); c.scrollTop = c.scrollHeight;
+}
+if (location.hash === "#alarm-needs-app") { window.history.replaceState(null, "", location.pathname); setTimeout(() => setStatus("Setting alarms needs the newest DIYAN phone app."), 800); }
+
 function sendTyped() { const i = $("text"); const v = i.value; i.value = ""; handle(v); }
 $("text").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); sendTyped(); } });
 
