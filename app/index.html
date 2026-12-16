@@ -258,7 +258,7 @@ function settingsHTML() {
     <input id="ai-key" type="password" autocomplete="off" placeholder="Paste a free Gemini key (voice + replies) or Groq key gsk_… (fastest replies)">
     <div class="row"><button class="btn" onclick="saveKey()">Save key</button><button class="btn ghost" onclick="clearKey()">Remove key</button></div>
     <p class="small">Keys stay on this device only. Save each key once: Groq answers fastest, Gemini gives the natural voice and is the backup.</p>
-    <p class="small">DIYAN version ${VERSION}</p>`;
+    <p class="small">DIYAN version ${VERSION} · ${inApp() ? "running in the DIYAN phone app" : "running in the browser (alarms need the DIYAN phone app)"}</p>`;
 }
 function fillFacts() { const box = $("facts-box"); if (!box) return; box.querySelectorAll("li").forEach((li, i) => li.textContent = facts[i]);
   const s = $("stt-sel"); if (s) s.value = sttEngine;
@@ -634,27 +634,34 @@ function cleanNumber(n) {                           // 10-digit Indian number ->
   return d;
 }
 // Phone-only helpers live in the DIYAN Android app (diyan://...); everything else is a normal link the phone opens in its own app.
-function viaApp(path, params) {
-  if (!isAndroid) { setStatus("This one works from the DIYAN phone app."); return; }
+// Inside the DIYAN phone app, Chrome opens the page with the app as referrer; remember that for this session.
+if (/^android-app:\/\/com\.finaixram\.diyan/.test(document.referrer)) sessionStorage.setItem("diyan_in_app", "1");
+const inApp = () => sessionStorage.getItem("diyan_in_app") === "1";
+// Native phone actions go through the DIYAN app (diyan://...). webUrl is what to open when the app isn't there.
+function viaApp(path, params, webUrl) {
+  if (!isAndroid) { webUrl ? go(webUrl) : setStatus("This one works from the DIYAN phone app."); return; }
+  const fallback = webUrl || location.origin + "/app/#needs-app";
   location.href = "intent://" + path + "?" + new URLSearchParams(params) + "#Intent;scheme=diyan;package=com.finaixram.diyan;S.browser_fallback_url=" +
-    encodeURIComponent(location.origin + "/app/#alarm-needs-app") + ";end";
+    encodeURIComponent(fallback) + ";end";
 }
 const go = url => { location.href = url; };
 const LAPTOP_BOT = "finaixram_signals_bot";        // Ram's own bot; the laptop bridge answers only his account
 const ACTIONS = {
-  alarm: { title: "Set an alarm", fields: [["time", "Time", "time"], ["label", "Label"]], btn: "Open Clock to set it", note: "Your Clock app opens for you to confirm.",
+  alarm: { title: "Set an alarm", fields: [["time", "Time", "time"], ["label", "Label"]], btn: "Set alarm", note: "Sets the alarm in your Clock app. You can turn it off there.",
     init: a => ({ time: String(Math.min(23, Math.max(0, parseInt(a.hour) || 0))).padStart(2, "0") + ":" + String(Math.min(59, Math.max(0, parseInt(a.minute) || 0))).padStart(2, "0"), label: a.label || "DIYAN alarm" }),
     run: v => { const [h, m] = (v.time || "05:00").split(":").map(Number); viaApp("alarm", { h, m, label: v.label.slice(0, 60) }); } },
-  timer: { title: "Start a timer", fields: [["minutes", "Minutes", "number"], ["label", "Label"]], btn: "Open Clock timer", note: "Your Clock app opens the timer for you to start.",
+  timer: { title: "Start a timer", fields: [["minutes", "Minutes", "number"], ["label", "Label"]], btn: "Start timer", note: "Starts the timer in your Clock app.",
     init: a => ({ minutes: Math.max(1, Math.round((parseInt(a.seconds) || 300) / 60)), label: a.label || "DIYAN timer" }),
     run: v => viaApp("timer", { s: Math.max(1, Math.round(parseFloat(v.minutes) * 60)) || 60, label: v.label.slice(0, 60) }) },
   call: { title: "Call", fields: [["name", "Name (fix it if I heard it wrong)"], ["number", "Number", "tel"]], btn: "Open the dialer", note: "Your phone's dialer opens; you press call.",
-    run: v => { const n = cleanNumber(v.number); if (n.replace("+", "").length < 8) return need("number"); go("tel:" + n); } },
+    run: v => { const n = cleanNumber(v.number); if (n.replace("+", "").length < 8) return need("number"); viaApp("call", { number: n }, "tel:" + n); } },
   sms: { title: "Text message", fields: [["name", "Name (fix it if I heard it wrong)"], ["number", "Number", "tel"], ["text", "Message"]], btn: "Open Messages", note: "Messages opens with the text typed; you press send.",
-    run: v => { const n = cleanNumber(v.number); if (n.replace("+", "").length < 8) return need("number"); go("sms:" + n + "?body=" + encodeURIComponent(v.text || "")); } },
+    run: v => { const n = cleanNumber(v.number); if (n.replace("+", "").length < 8) return need("number");
+      viaApp("sms", { number: n, text: v.text || "" }, "sms:" + n + "?body=" + encodeURIComponent(v.text || "")); } },
   whatsapp: { title: "WhatsApp message", fields: [["name", "Name (fix it if I heard it wrong)"], ["number", "Number (empty: pick the chat in WhatsApp)", "tel"], ["text", "Message"]], btn: "Open WhatsApp",
     note: "WhatsApp opens with the message typed; you press send.",
-    run: v => { const n = cleanNumber(v.number).replace("+", ""); go("https://wa.me/" + (n.length >= 8 ? n : "") + "?text=" + encodeURIComponent(v.text || "")); } },
+    run: v => { const n = cleanNumber(v.number).replace("+", ""), phone = n.length >= 8 ? n : "";
+      viaApp("whatsapp", { phone, text: v.text || "" }, "https://wa.me/" + phone + "?text=" + encodeURIComponent(v.text || "")); } },
   open: { title: "Open an app", fields: [["app", "App name"]], btn: "Open it", note: "Opens the app with that name on your phone.",
     run: v => v.app ? viaApp("open", { app: v.app }) : need("app") },
   maps: { title: "Directions", fields: [["destination", "To"], ["mode", "How (driving, walking, transit)"]], btn: "Open Maps", note: "Google Maps opens with the route; you press start.",
@@ -702,7 +709,8 @@ function actionCard(a) {
   const note = document.createElement("small"); note.textContent = spec.note; card.appendChild(note);
   c.appendChild(card); c.scrollTop = c.scrollHeight;
 }
-if (location.hash === "#alarm-needs-app") { window.history.replaceState(null, "", location.pathname); setTimeout(() => setStatus("This needs the newest DIYAN phone app. Install it, then try again."), 800); }
+if (/^#(alarm-)?needs-app$/.test(location.hash)) { window.history.replaceState(null, "", location.pathname);
+  setTimeout(() => addBubble("assistant", "This button needs the newest DIYAN phone app (3.0.4). Remove the old DIYAN app first, without keeping its data, then install the new one and open DIYAN from its icon.", true, true), 800); }
 
 function sendTyped() { const i = $("text"); const v = i.value; i.value = ""; handle(v); }
 $("text").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); sendTyped(); } });
@@ -905,7 +913,7 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.1";
+const VERSION = "4.2";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 </body>
