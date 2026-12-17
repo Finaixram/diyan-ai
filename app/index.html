@@ -228,11 +228,11 @@ const PERSONA = "You are DIYAN, the user's own personal AI: quick, warm, a littl
   "The user may write Hindi, English, Tamil, Malayalam, Arabic or Tanglish. " +
   "You CAN control the user's phone and laptop through buttons that the user taps to confirm: alarm, timer, call, sms, whatsapp, open (any app by name), " +
   "maps (directions), music, youtube, camera, calendar (event or reminder), settings (wifi, bluetooth, display, sound, location, battery, data, airplane), " +
-  "torch (flashlight on/off), volume (up/down/mute), search (web), and laptop (ULTRON voice assistant, Jarvis research, laptop screenshot, laptop status, lock laptop, open an app on the laptop). " +
+  "torch (flashlight on/off), volume (up/down/mute), search (web), and laptop (ULTRON voice assistant, Jarvis research, laptop screenshot, laptop status, lock laptop, open an app on the laptop, and freefall: any other job on the laptop screen, which Freefall does by looking at the screen and clicking). " +
   "When the user asks for any of these, reply in one short sentence saying what the button does, and add a line starting with ##ACT: followed by a JSON array on one line. Fields: " +
   'alarm {hour 0-23, minute, label}; timer {seconds, label}; call {name, number}; sms {name, number, text}; whatsapp {name, number, text}; open {app}; maps {destination, mode: driving|walking|transit}; ' +
   'music {query}; youtube {query}; camera {}; calendar {title, date YYYY-MM-DD, time HH:MM, minutes}; settings {page}; torch {on: true|false}; volume {direction: up|down|mute}; search {query}; ' +
-  'laptop {command: ultron|jarvis|shot|status|lock|open, app}. Leave a number empty if the user did not give one. Example: ##ACT: [{"type":"alarm","hour":5,"minute":0,"label":"Wake up"}] ' +
+  'laptop {command: ultron|jarvis|shot|status|lock|open|freefall, app, task (for freefall: the job in the user\'s words)}. Leave a number empty if the user did not give one. Example: ##ACT: [{"type":"alarm","hour":5,"minute":0,"label":"Wake up"}] ' +
   "Never claim an action is already done; the user still taps. Today is " + new Date().toDateString() + ".";
 
 // ─── STATE ─────────────────────────────────────────────────────────────────
@@ -679,11 +679,16 @@ function parseCommand(seg) {
     const n2 = relationOf(name) || name;
     if (n2 || number) return { type: "call", name: n2, number };
   }
-  if (/\b(laptop|computer|pc|ultron|jarvis)\b|லேப்டாப்|लैपटॉप|ലാപ്ടോപ്|حاسوب/i.test(t)) {
-    const app = (t.match(/open\s+(?:the\s+)?([a-z][\w .-]{1,24}?)(?:\s+(?:on|in)\s+(?:my\s+)?(?:laptop|computer|pc))?$/i) || [])[1] || "";
-    const command = /ultron/i.test(t) ? "ultron" : /jarvis|research/i.test(t) ? "jarvis" : /screen\s?shot|\bshot\b|screen/i.test(t) ? "shot"
-      : /\block\b/i.test(t) ? "lock" : app ? "open" : /status|battery|on\b|running/i.test(t) ? "status" : "status";
-    return { type: "laptop", command, app: command === "open" ? app.replace(/\s+(on|in)\s+.*$/i, "") : "" };
+  if (/\b(laptop|computer|pc|ultron|jarvis|free\s?fall)\b|லேப்டாப்|लैपटॉप|ലാപ്ടോപ്|حاسوب/i.test(t)) {
+    let app = (t.match(/open\s+(?:the\s+)?([a-z][\w .-]{1,24}?)(?:\s+(?:on|in)\s+(?:my\s+)?(?:laptop|computer|pc))?$/i) || [])[1] || "";
+    if (/^(pannu|pannunga|karo|kar|cheyyu|panna|please)$/i.test(app)) app = "";
+    const task = laptopTask(t);
+    const asksStatus = /\bstatus\b|battery|\bis\s+(?:my\s+)?(?:laptop|computer|pc)\s+(?:on|running|awake)\b|\brunning\b/i.test(t) && task.split(/\s+/).length <= 5;
+    const command = /free\s?fall/i.test(t) && task ? "freefall" : /ultron/i.test(t) ? "ultron" : /jarvis|research/i.test(t) ? "jarvis"
+      : /screen\s?shot|\bshot\b|screen/i.test(t) && task.split(/\s+/).length <= 3 ? "shot"
+      : /\block\b/i.test(t) && task.split(/\s+/).length <= 3 ? "lock" : app && !/\b(and|then|search|type|write)\b/i.test(app) ? "open"
+      : !asksStatus && task.split(/\s+/).length >= 2 ? "freefall" : "status";
+    return { type: "laptop", command, app: command === "open" ? app.replace(/\s+(on|in)\s+.*$/i, "") : "", task: command === "freefall" ? task : "" };
   }
   if (KW.torch.test(t) && /\bon\b|\boff\b|switch|turn|light|போடு|அணை|जला|बंद|ഓൺ|ഓഫ്/i.test(t)) return { type: "torch", on: !/\boff\b|அணை|बंद|ഓഫ്|أطف/i.test(t) };
   if (KW.volume.test(t) && /up|down|mute|increase|decrease|full|low|high|silent|கூட்டு|குறை|बढ़ा|कम|കൂട്ട|കുറ/i.test(t)) return { type: "volume", direction: /down|low|குறை|कम|കുറ|خفض/i.test(t) ? "down" : /mute|silent|மியூட்|म्यूट|മ്യൂട്ട്/i.test(t) ? "mute" : "up" };
@@ -693,6 +698,20 @@ function parseCommand(seg) {
   if ((m = t.match(KW.music))) return { type: "music", query: (m[1] || m[2] || "").trim() };
   if ((m = t.match(KW.open))) { const app = (m[1] || m[2] || "").trim(); if (app && !/^(the|it|this|that)$/i.test(app)) return { type: "open", app }; }
   return null;
+}
+// The job itself, with "on my laptop", "freefall" and politeness taken off: "on my laptop open chrome and search weather" -> "open chrome and search weather".
+function laptopTask(t) {
+  return t.replace(/\b(hey\s+)?diyan\b[,:]?/ig, " ").replace(/\b(please|pls|plz)\b/ig, " ")
+    .replace(/\b(?:use|ask|tell|with|using|via|by)\s+free\s?fall\s*(?:to)?\b/ig, " ").replace(/\bfree\s?fall\b[,:]?/ig, " ")
+    .replace(/\b(?:on|in|from|at|of)\s+(?:my\s+|the\s+)?(?:laptop|computer|pc)\b/ig, " ")
+    .replace(/^\s*(?:my\s+)?(?:laptop|computer|pc)(?:\s+(?:la|le|il|lo|mein|me|par|pe))?\b[,:]?/i, " ")
+    .replace(/லேப்டாப்(?:ல|ில்)?|लैपटॉप\s*(?:पर|में)?|ലാപ്ടോപ്പിൽ|ലാപ്ടോപ്|على\s+الحاسوب|حاسوب/g, " ")
+    .replace(/\s+/g, " ").replace(/^[\s,.:;-]+|[\s,.:;-]+$/g, "").slice(0, 300);
+}
+// Telegram start links take at most 64 of A-Z a-z 0-9 _ -: short jobs travel inside the link, long ones are copied for pasting.
+function ffStartParam(task) {
+  const b = btoa(String.fromCharCode(...new TextEncoder().encode(task))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return b.length <= 61 ? "ff_" + b : "ff";
 }
 const DOING_REPLY = { en: "On it.", tg: "Seri, pannuren!", ta: "செய்கிறேன்.", hi: "अभी करता हूँ।", ml: "ഇപ്പോൾ ചെയ്യാം.", ar: "حالاً." };
 const DONE_REPLY = { en: "Ready. Tap the button below to confirm.", tg: "Ready! Keezha irukka button-a tap pannunga.", ta: "தயார். கீழே உள்ள பொத்தானை அழுத்துங்கள்.",
@@ -861,11 +880,17 @@ const ACTIONS = {
     init: a => ({ direction: a.direction || "up" }), run: v => viaApp("volume", { dir: (v.direction || "up").toLowerCase() }) },
   search: { title: "Search the web", fields: [["query", "Search"]], btn: "Search", note: "Opens the search in your browser.",
     run: v => go("https://www.google.com/search?q=" + encodeURIComponent(v.query || "")) },
-  laptop: { title: "On your laptop", fields: [["command", "ultron, jarvis, shot, status, lock or open"], ["app", "App (for open)"]], btn: "Send to laptop",
-    note: "Telegram opens your bot; tap Start and your laptop does it (it must be on).",
-    init: a => ({ command: a.command || "status", app: a.app || "" }),
+  laptop: { title: "On your laptop", fields: [["command", "ultron, jarvis, shot, status, lock, open or freefall"], ["app", "App (for open)"], ["task", "Job for Freefall (it looks at the screen and clicks)"]],
+    btn: "Send to laptop",
+    note: "Telegram opens your bot; tap Start and your laptop does it (it must be on). Freefall jobs: Esc twice on the laptop stops it; it never sends, deletes or pays.",
+    titleOf: a => a.command === "freefall" ? "Freefall on your laptop" : "On your laptop",
+    init: a => ({ command: a.command || (a.task ? "freefall" : "status"), app: a.app || "", task: a.task || "" }),
     run: v => { const c = (v.command || "status").toLowerCase().replace(/[^a-z]/g, "");
       const app = (v.app || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
+      if (c === "freefall") { const task = (v.task || "").trim().slice(0, 300); if (!task) return need("task");
+        const sp = ffStartParam(task);
+        if (sp === "ff") { try { navigator.clipboard.writeText(task); } catch (e) {} setStatus("Job copied. Tap Start in Telegram, then paste it."); }
+        return go("https://t.me/" + LAPTOP_BOT + "?start=" + sp); }
       go("https://t.me/" + LAPTOP_BOT + "?start=" + (c === "open" && app ? "open_" + app : c)); } },
 };
 function need(field) { setStatus("Please fill in the " + field + " first."); }
@@ -1134,7 +1159,7 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.4";
+const VERSION = "4.5";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 </body>
