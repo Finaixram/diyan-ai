@@ -486,6 +486,19 @@ async function readSSE(r, pick, onDelta) {
   }
   return full.trim();
 }
+// DIYAN brain on Vercel (Dec 18): the keys live there, sent by Ram's own GitHub workflow, so no key box is needed.
+// Answers only Ram's signed-in account; anyone else falls back to their own key box.
+async function streamBrain(messages, onDelta, live) {
+  const s = sb && (await sb.auth.getSession()).data.session;
+  if (!s) throw new Error("not signed in");
+  const r = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + s.access_token },
+    body: JSON.stringify({ messages, live }) });
+  if (!r.ok) throw new Error("Brain HTTP " + r.status);
+  let err = "";
+  const out = await readSSE(r, d => { if (d.error) { err = d.error; return ""; } return d.t || ""; }, onDelta);
+  if (!out && err) throw new Error(err);
+  return out;
+}
 async function groqModel() {
   let m = localStorage.getItem("diyan_groq_model"); if (m) return m;
   const r = await fetch("https://api.groq.com/openai/v1/models", { headers: { Authorization: "Bearer " + groqKey } });
@@ -753,7 +766,8 @@ async function answer(text) {
   // Questions about today (news, prices, weather, scores, Nifty...) go to Gemini with Google Search; the rest to Groq first for speed.
   const live = /\b(today|now|latest|news|current|price|rate|weather|score|nifty|sensex|stock|share|gold|petrol|match|live|tomorrow|yesterday|who won|this week)\b|இன்று|आज|ഇന്ന്|اليوم/i.test(text);
   const gem = aiKey && keyKind() === "gemini" ? (m, d) => streamGemini(m, d, live) : null;
-  const named = live ? [["gemini", gem], ["groq", groqKey && streamGroq]] : [["groq", groqKey && streamGroq], ["gemini", gem]];
+  const brain = user ? (m, d) => streamBrain(m, d, live) : null;
+  const named = [["brain", brain]].concat(live ? [["gemini", gem], ["groq", groqKey && streamGroq]] : [["groq", groqKey && streamGroq], ["gemini", gem]]);
   const streamers = named.filter(x => x[1]).sort((a, b) => resting(a[0]) - resting(b[0])).map(([n, fn]) => async (m, d) => {
     try { const out = await fn(m, d); if (out) wake(n); return out; } catch (e) { tire(n, e.message); throw e; } });
   let res;
@@ -1159,7 +1173,7 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.5";
+const VERSION = "4.6";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 </body>
