@@ -1,1 +1,8 @@
-<!DOCTYPE html><html><head><meta http-equiv="refresh" content="0;url=diyan_hud.html"><title>DIYAN AI</title></head><body><a href="diyan_hud.html">→ DIYAN AI</a></body></html>
+<!DOCTYPE html><html><head><title>DIYAN AI</title>
+<script>
+// A sign-in link that lands on the site root (Supabase's Site URL) is passed on to the app, which finishes the sign-in.
+var q = location.search + location.hash;
+location.replace(/[?&#](code|access_token|token_hash|error_description)=/.test(q) ? "app/" + q : "diyan_hud.html");
+</script>
+<noscript><meta http-equiv="refresh" content="0;url=diyan_hud.html"></noscript></head>
+<body><a href="diyan_hud.html">→ DIYAN AI</a></body></html>
