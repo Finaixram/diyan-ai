@@ -1035,11 +1035,20 @@ async function speakGemini(text) {
   const src = audioCtx.createBufferSource(), an = audioCtx.createAnalyser(); an.fftSize = 1024;
   src.buffer = buf; src.connect(an); an.connect(audioCtx.destination);
   const data = new Float32Array(an.fftSize); ttsSrc = src;
-  face.sourceLevel = () => { an.getFloatTimeDomainData(data); let sum = 0; for (const v of data) sum += v * v;
-    return Math.min(1, Math.sqrt(sum / data.length) * 5.5); };
+  const freq = new Float32Array(an.frequencyBinCount), hz = audioCtx.sampleRate / an.fftSize;
+  const band = (lo, hi) => { let s = 0, n = 0; for (let i = Math.floor(lo / hz); i <= Math.min(freq.length - 1, Math.ceil(hi / hz)); i++) { s += Math.pow(10, freq[i] / 10); n++; } return s / Math.max(1, n); };
+  // the voice's own sound decides the shape: loudness opens the jaw, 1st vs 2nd formant energy picks spread (e, i)
+  // or round (o, u), strong hiss (s, sh, f) narrows the mouth, near-silence closes the lips
+  face.sourceVis = () => { an.getFloatTimeDomainData(data); an.getFloatFrequencyData(freq);
+    let sum = 0; for (const v of data) sum += v * v; const lvl = Math.min(1, Math.sqrt(sum / data.length) * 5.5);
+    const f1 = band(250, 900), f2 = band(1100, 2800), hiss = band(4000, 8000);
+    let wide = Math.max(-1, Math.min(1, (Math.log10((f2 + 1e-12) / (f1 + 1e-12)) + 1.0) * 1.1)), jaw = lvl;
+    if (hiss > f1 * 0.6) { jaw *= 0.35; wide = 0.55; }
+    return lvl < 0.04 ? [0, wide * 0.3, 0.25] : [jaw, wide, 0]; };
+  face.sourceLevel = () => 0;
   $("face").classList.add("talking");
   await new Promise(res => { src.onended = res; setTimeout(res, buf.duration * 1000 + 1500); src.start(); });   // never hang the voice queue
-  face.sourceLevel = null; ttsSrc = null; $("face").classList.remove("talking");
+  face.sourceLevel = null; face.sourceVis = null; face.tv = [0, 0, 0]; ttsSrc = null; $("face").classList.remove("talking");
 }
 function voiceName() { return localStorage.getItem("diyan_voice") || "Puck"; }
 let speakChain = Promise.resolve(), speakGen = 0;
@@ -1073,11 +1082,33 @@ const faceImg = new Image(); faceImg.src = "avatar.jpg";
 const MOUTH = { y: 248, cx: 162, half: 52, chin: 306 };   // in avatar.jpg pixels (320x320)
 const EYES = [[113, 157], [217, 157]];                 // eye centres in avatar.jpg pixels
 const faceOff = document.createElement("canvas"); faceOff.width = faceOff.height = 320;
-const face = { open: 0, target: 0, sourceLevel: null, blink: 0, nextBlink: performance.now() + 2500 };
+const face = { open: 0, target: 0, sourceLevel: null, sourceVis: null, blink: 0, nextBlink: performance.now() + 2500,
+  jaw: 0, wide: 0, press: 0, vj: 0, tv: [0, 0, 0] };
+// v4.9 natural lip-sync (Ram: "opening like robot", "black inside his mouth"): each sound gets a mouth shape (viseme)
+// with jaw opening, lip width (spread for e/i, round for o/u) and lip press (m/b/p). Shapes blend into the next sound
+// and move with spring-like easing, so the mouth flows instead of snapping open and shut.
+const VIS = { sil: [0, 0, 0], PP: [0, 0, 1], FF: [0.12, 0.25, 0], DD: [0.26, 0.25, 0], KK: [0.34, 0.1, 0], CH: [0.22, -0.55, 0],
+  SS: [0.1, 0.6, 0], RR: [0.24, -0.45, 0], AA: [0.85, 0.25, 0], EE: [0.45, 0.65, 0], IH: [0.3, 0.8, 0], OH: [0.62, -0.65, 0], UU: [0.28, -0.9, 0] };
+function visOf(ch) {
+  ch = ch.toLowerCase();
+  if (/\s|[.,!?;:،।-]/.test(ch)) return "sil";
+  if ("mbpமபभबपمبپ".includes(ch)) return "PP";
+  if ("fvफवفوڤ".includes(ch)) return ch === "و" ? "UU" : "FF";
+  if ("aāáàåआअாഅആاأآعaा".includes(ch)) return "AA";
+  if ("oōóöओऔோொஓஒോഓഒ".includes(ch)) return "OH";
+  if ("uūúउऊுூஉஊുൂഉഊ".includes(ch) || ch === "w") return "UU";
+  if ("eēéएऐெேஎஏைെേഎഏ".includes(ch)) return "EE";
+  if ("iīíyइईிீஇஈിീഇഈيی".includes(ch)) return "IH";
+  if ("szसज़سزصش".includes(ch)) return "SS";
+  if ("jचछजझசஜ".includes(ch)) return "CH";
+  if ("rरரறരറر".includes(ch)) return "RR";
+  if ("kgcqxhकखगघहகஹകഗخغقكه".includes(ch)) return "KK";
+  return "DD";
+}
 let lipQueue = [], lipTimer = null, lipFallback = null;
 function drawFace(open, blink = 0, t = 0) {
   const cv = $("facecv"); if (!cv || !faceImg.complete) return; const c = cv.getContext("2d");
-  const talk = face.open > 0.05 ? 1 : 0.4;            // head moves a little more while talking
+  const talk = face.jaw > 0.05 ? 1 : 0.4;            // head moves a little more while talking
   c.clearRect(0, 0, 320, 320); c.save();
   c.translate(160 + Math.sin(t / 900) * 2 * talk, 160 + Math.sin(t / 1300) * 1.5 * talk); c.rotate(Math.sin(t / 1700) * 0.012 * talk); c.translate(-160, -160);
   c.drawImage(faceImg, -4, -4, 328, 328);
@@ -1091,21 +1122,60 @@ function drawFace(open, blink = 0, t = 0) {
       c.restore();
     }
   }
-  if (open > 0.02) {
-    const dy = 14 * open, top = MOUTH.y, cx = MOUTH.cx, half = MOUTH.half;
-    c.save(); c.beginPath(); c.ellipse(cx, top + dy / 2, half * (0.72 + 0.1 * open), dy / 2 + 1.5, 0, 0, Math.PI * 2); c.clip();
-    const g = c.createLinearGradient(0, top, 0, top + dy + 3); g.addColorStop(0, "#2a070b"); g.addColorStop(1, "#6e1f2a");
-    c.fillStyle = g; c.fillRect(0, top - 4, 320, dy + 8);
-    c.fillStyle = "rgba(245,240,232,.7)"; c.fillRect(cx - half * 0.4, top - 2, half * 0.8, Math.min(4, 1.5 + dy * 0.2));
-    c.restore();
-    const o = faceOff.getContext("2d"); o.globalCompositeOperation = "source-over"; o.clearRect(0, 0, 320, 320);
-    o.drawImage(faceImg, 0, top + 1, 320, MOUTH.chin - top, 0, top + 1 + dy, 320, MOUTH.chin - top);
-    o.globalCompositeOperation = "destination-in";
-    const rg = o.createRadialGradient(cx, top + dy + 18, 8, cx, top + dy + 18, 72);
-    rg.addColorStop(0, "#000"); rg.addColorStop(0.68, "#000"); rg.addColorStop(1, "rgba(0,0,0,0)");
-    o.fillStyle = rg; o.fillRect(0, 0, 320, 320); c.drawImage(faceOff, 0, 0);
-  }
+  drawMouth(c, face.jaw, face.wide, face.press);
   c.restore();
+}
+function drawMouth(c, jaw, wide, press) {
+  const top = MOUTH.y, cx = MOUTH.cx, half = MOUTH.half, o = faceOff.getContext("2d");
+  // lips: spread or pucker the lip area sideways, and squeeze it a little on m/b/p
+  const wf = 1 + 0.13 * wide, vf = 1 - 0.07 * press;
+  if (Math.abs(wf - 1) > 0.01 || press > 0.02) {
+    o.globalCompositeOperation = "source-over"; o.clearRect(0, 0, 320, 320);
+    const sw = 150, sh = 40, sx = cx - sw / 2, sy = top - 18;
+    o.drawImage(faceImg, sx, sy, sw, sh, cx - sw * wf / 2, sy + sh * (1 - vf) / 2, sw * wf, sh * vf);
+    o.globalCompositeOperation = "destination-in";
+    const lg = o.createRadialGradient(cx, top, 6, cx, top, 66); lg.addColorStop(0, "#000"); lg.addColorStop(0.6, "#000"); lg.addColorStop(1, "rgba(0,0,0,0)");
+    o.fillStyle = lg; o.fillRect(0, 0, 320, 320); c.drawImage(faceOff, 0, 0);
+  }
+  if (press > 0.05) {                                   // pressed lips: a soft darker seam
+    c.strokeStyle = `rgba(95,40,38,${0.45 * press})`; c.lineWidth = 2; c.beginPath();
+    c.moveTo(cx - half * 0.62 * wf, top + 1); c.quadraticCurveTo(cx, top + 3, cx + half * 0.62 * wf, top + 1); c.stroke();
+  }
+  if (jaw < 0.02) return;
+  const dy = 13 * jaw, hw = half * (0.6 + 0.2 * wide) * (1 - 0.1 * press), round = Math.max(0, -wide);
+  const L = cx - hw, Rr = cx + hw, mid = top + dy * 0.5;
+  const shape = () => { c.beginPath(); c.moveTo(L, mid);
+    c.bezierCurveTo(L + hw * (0.25 - 0.15 * round), top - dy * 0.12, Rr - hw * (0.25 - 0.15 * round), top - dy * 0.12, Rr, mid);
+    c.bezierCurveTo(Rr - hw * (0.2 - 0.12 * round), top + dy * 1.12, L + hw * (0.2 - 0.12 * round), top + dy * 1.12, L, mid); c.closePath(); };
+  c.save(); shape(); c.clip();
+  // inside of the mouth: warm dark red, lighter towards the lips, never a black hole
+  const ig = c.createRadialGradient(cx, mid + dy * 0.1, 1, cx, mid, hw * 1.05);
+  ig.addColorStop(0, "#5b2328"); ig.addColorStop(0.65, "#7a3237"); ig.addColorStop(1, "#9a4a4c");
+  c.fillStyle = ig; c.fillRect(L - 4, top - dy, hw * 2 + 8, dy * 3 + 8);
+  if (jaw > 0.22) {                                     // tongue resting low
+    c.fillStyle = `rgba(196,104,110,${Math.min(0.85, jaw)})`; c.beginPath();
+    c.ellipse(cx, top + dy * 0.98, hw * 0.62, dy * 0.38, 0, 0, Math.PI * 2); c.fill(); }
+  const tH = Math.min(5.5, 1.2 + dy * 0.32) * (0.75 + 0.35 * Math.max(0, wide));   // upper teeth under the lip
+  const tg = c.createLinearGradient(0, top - dy * 0.1, 0, top - dy * 0.1 + tH + 2); tg.addColorStop(0, "rgba(250,246,238,.92)"); tg.addColorStop(1, "rgba(225,214,204,.7)");
+  c.fillStyle = tg; c.beginPath(); c.ellipse(cx, top - dy * 0.1, hw * 0.78, tH, 0, 0, Math.PI); c.fill();
+  if (wide > 0.3 && jaw < 0.55) {                       // lower teeth peek on wide sounds
+    c.fillStyle = "rgba(235,226,216,.55)"; c.beginPath(); c.ellipse(cx, top + dy * 1.02, hw * 0.6, Math.min(3, dy * 0.18), 0, Math.PI, 0); c.fill(); }
+  const sg = c.createLinearGradient(0, top - dy * 0.1, 0, top + dy * 0.5); sg.addColorStop(0, "rgba(40,12,14,.35)"); sg.addColorStop(1, "rgba(40,12,14,0)");
+  c.fillStyle = sg; c.fillRect(L - 4, top - dy, hw * 2 + 8, dy * 1.6);   // soft shadow under the upper lip
+  c.restore();
+  // jaw: the chin and lower lip move down with the opening, feathered into the cheeks
+  o.globalCompositeOperation = "source-over"; o.clearRect(0, 0, 320, 320);
+  o.drawImage(faceImg, 0, top + 1, 320, MOUTH.chin - top, 0, top + 1 + dy * 0.92, 320, MOUTH.chin - top);
+  o.globalCompositeOperation = "destination-in";
+  const rg = o.createRadialGradient(cx, top + dy + 18, 8, cx, top + dy + 18, 74);
+  rg.addColorStop(0, "#000"); rg.addColorStop(0.66, "#000"); rg.addColorStop(1, "rgba(0,0,0,0)");
+  o.fillStyle = rg; o.fillRect(0, 0, 320, 320);
+  o.globalCompositeOperation = "destination-out"; shapeO(o); o.fill();      // keep the mouth opening visible
+  c.drawImage(faceOff, 0, 0);
+  c.strokeStyle = "rgba(120,52,52,.35)"; c.lineWidth = 1.4; shape(); c.stroke();          // soft lip line
+  function shapeO(x) { x.beginPath(); x.moveTo(L, mid);
+    x.bezierCurveTo(L + hw * 0.25, top - dy * 0.12, Rr - hw * 0.25, top - dy * 0.12, Rr, mid);
+    x.bezierCurveTo(Rr - hw * 0.2, top + dy * 0.9, L + hw * 0.2, top + dy * 0.9, L, mid); x.closePath(); }
 }
 // Around the face: a ring of light bars that breathe when idle and dance with the voice, orbiting sparks, turning arcs.
 const aura = { level: 0, sparks: Array.from({ length: 26 }, (_, i) => ({ a: Math.random() * 6.283, r: 0.80 + Math.random() * 0.17,
@@ -1254,8 +1324,11 @@ function drawCGI2(c, W, C, R, t, breath) {
   c.restore();
 }
 function faceLoop(t) {
-  const target = face.sourceLevel ? face.sourceLevel() : face.target;
-  face.open += (target - face.open) * (target > face.open ? 0.55 : 0.3);   // opens fast, closes softly
+  const tv = face.sourceVis ? face.sourceVis() : face.tv;
+  // jaw: a soft spring (slight overshoot feels alive); width and press ease more slowly, like real lips
+  face.vj = face.vj * 0.55 + (tv[0] - face.jaw) * 0.38; face.jaw = Math.max(0, Math.min(1.05, face.jaw + face.vj));
+  face.wide += (tv[1] - face.wide) * 0.22; face.press += (tv[2] - face.press) * (tv[2] > face.press ? 0.5 : 0.25);
+  face.open = face.jaw;
   if (t > face.nextBlink) { face.blinkStart = t; face.nextBlink = t + 2500 + Math.random() * 3500; }
   const bt = face.blinkStart ? (t - face.blinkStart) / 160 : 9;           // 160 ms blink
   face.blink = bt < 1 ? bt : bt < 2 ? 2 - bt : 0;
@@ -1264,25 +1337,21 @@ function faceLoop(t) {
   requestAnimationFrame(faceLoop);
 }
 faceImg.onload = () => requestAnimationFrame(faceLoop);
-function shapeOf(ch) {
-  ch = ch.toLowerCase();
-  if ("mbpமபம".includes(ch)) return 0;
-  if ("aoāáàåöஆஅஓஒാഅആഓഒاأآوعاआओऔ".includes(ch)) return 0.9;
-  if ("eiuyēīūஇஈஉஊஎஏஐഇഈഉഊഎഏഐيیईउऊएऐ".includes(ch)) return 0.5;
-  if (/\s|[.,!?،।]/.test(ch)) return 0.05;
-  return 0.28;
-}
 function lipWord(word, rate) {      // device voices: follow each word as the voice reaches it
-  const step = 62 / (rate || 1);
-  lipQueue = [...(word || "")].map(shapeOf).concat([0.08]).map(v => ({ v, ms: step }));
+  const k = 1 / (rate || 1), seq = [...(word || "")].map(visOf).filter((v, i, arr) => i === 0 || v !== arr[i - 1] || v === "sil");
+  lipQueue = seq.concat(["sil"]).map((v, i, arr) => ({ v, next: arr[i + 1] || "sil", ms: (["AA", "EE", "IH", "OH", "UU"].includes(v) ? 95 : v === "sil" ? 60 : 58) * k }));
 }
 function lipStart(text, rate, hasBoundary) {
   lipStop(); lipQueue = [];
-  const tick = () => { const next = lipQueue.shift(); face.target = next ? next.v : 0; lipTimer = setTimeout(tick, next ? next.ms : 50); };
+  const tick = () => { const n = lipQueue.shift();
+    if (n) { const a = VIS[n.v], b = VIS[n.next];        // blend into the coming sound (co-articulation); m/b/p always close fully
+      face.tv = n.v === "PP" ? a.slice() : [a[0] * 0.75 + b[0] * 0.25, a[1] * 0.7 + b[1] * 0.3, a[2]]; }
+    else face.tv = [0, face.tv[1] * 0.5, 0];
+    lipTimer = setTimeout(tick, n ? n.ms : 50); };
   tick();
   lipFallback = setTimeout(() => { if (!hasBoundary()) lipWord(text, rate * 0.8); }, 600);
 }
-function lipStop() { clearTimeout(lipTimer); clearTimeout(lipFallback); lipQueue = []; face.target = 0; }
+function lipStop() { clearTimeout(lipTimer); clearTimeout(lipFallback); lipQueue = []; face.target = 0; face.tv = [0, 0, 0]; }
 
 function toggleMic() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
