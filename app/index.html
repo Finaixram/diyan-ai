@@ -1507,7 +1507,7 @@ function voiceName() { return localStorage.getItem("diyan_voice") || "Puck"; }  
 // Dec 18, Ram on the first samples: "squeeze sound", "he is boy", "pronounce need little correct": no pitch squeeze, a natural
 // five-year-old boy, and the name said the Tamil way (Dhi-yaan).
 const BABY_STYLE = "Speak as a happy, confident little boy about five years old: a natural boy's voice, bright and playful, not squeaky, not a girl. " +
-  "Say the name Diyan as 'Dhi-yaan' (the Tamil name தியான்). Read: ";
+  "The name Diyan is the Tamil name தியான்: say it 'Dhi-yaan', a soft Tamil 'dh' with a SHORT 'i' as in 'did', then 'yaan'. Never 'Dee-yan', never 'Day-an'. Read: ";
 const BABY_RATE = 1.0;
 function babyVoice() { return localStorage.getItem("diyan_babyvoice") !== "off"; }
 let speakChain = Promise.resolve(), speakGen = 0;
