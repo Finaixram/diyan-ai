@@ -1187,13 +1187,13 @@ function warpMouth(jaw, wide, press) {
     const top = ys - U, bot = ys + L;
     for (let y = 0; y < h; y++) {
       const o = (y * w + x) * 4, near = Math.exp(-Math.pow((y - ys) / 16, 2));
-      const wf = 1 + 0.12 * wide * near, sxx = cx + (x - cx) / wf;           // spread / pucker the lips sideways
+      const wf = 1 + 0.08 * wide * near * Math.exp(-Math.pow((x - cx) / 60, 2)), sxx = cx + (x - cx) / wf;           // spread / pucker the lips sideways
       if (y < top) {                                                       // above: upper lip lifts, fading out towards the nose
-        const dd = top - y; let sy = Math.min(y + U * Math.exp(-Math.pow(dd / 14, 2)), ys - 2.5);   // keep the lip's own colour at its edge, skin above stretches gently
+        const dd = top - y; let sy = y + (U - Math.min(2.5, U)) * Math.exp(-Math.pow(dd / 14, 2));   // keep the lip's own colour at its edge, skin above stretches gently
         if (press > 0.02 && dd < 14) sy = ys + (sy - ys) * (1 + 0.15 * press);
         sample(sxx, sy, o);
       } else if (y > bot) {                                                // below: lower lip and chin drop, fading towards the neck
-        const dd = y - bot; let sy = Math.max(y - (G * 0.64 * Math.exp(-Math.pow(dd / 13, 2)) + jd * 0.5 * Math.exp(-Math.pow(dd / 48, 2))), ys + 2.5);
+        const dd = y - bot; const lo = G * 0.64; let sy = y - ((lo - Math.min(2.5, lo)) * Math.exp(-Math.pow(dd / 13, 2)) + jd * 0.5 * Math.exp(-Math.pow(dd / 48, 2)));
         if (press > 0.02 && dd < 14) sy = ys + (sy - ys) * (1 + 0.15 * press);
         sample(sxx, sy, o);
       } else if (bot - top < 1.6) {                                        // corners: lips still touch, keep the photo as it is
