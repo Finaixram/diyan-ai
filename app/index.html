@@ -1524,86 +1524,35 @@ function drawFace(open, blink = 0, t = 0) {
     warpMouth(face.jaw, face.wide, face.press); const { x0, y0, w, h } = WARP, m = 328 / 320;
     c.drawImage(warpPatch(), -4 + x0 * m, -4 + y0 * m, w * m, h * m);
   }
-  if (blink > 0.01) drawLids(c, hi, hs, blink);
+  drawBlink(c);
   if (faceMask) { c.globalCompositeOperation = "destination-in"; c.drawImage(faceMask, -4, -4, 328, 328); c.globalCompositeOperation = "source-over"; }
   c.restore();
 }
-// v4.14 natural blink (Ram, Dec 18: "diyan eye close not natural, rectify it"). Each eye is traced from the photo
-// (corners, lash line, lower lid, crease). The upper lid is skin from above the eye that slides down along the eye's own
-// curve: shaded like a rounded lid, crease shadow on top, dark lash line and lashes on its edge, a soft shadow on the eye
-// below, and the lower lid lifts a little. Timing is a real blink: quick close (~90 ms), a short hold, slower open.
-const LIDS = [   // in avatar.jpg pixels: outer corner, inner corner, lash-line top, lower lid, crease height above lash line
-  { o: [69, 155], i: [134, 160], top: [108, 146], low: [108, 165], crease: 7 },
-  { o: [258, 155], i: [196, 161], top: [225, 145], low: [226, 166], crease: 7 }];
-const qc = (a, b, mid) => [2 * mid[0] - (a[0] + b[0]) / 2, 2 * mid[1] - (a[1] + b[1]) / 2];   // control point through mid
-const qp = (a, cp, b, u) => [(1 - u) * (1 - u) * a[0] + 2 * u * (1 - u) * cp[0] + u * u * b[0], (1 - u) * (1 - u) * a[1] + 2 * u * (1 - u) * cp[1] + u * u * b[1]];
-// v4.14b real-photo eyelid (Ram, Dec 18: "Not releastic, make it releastic this eye movemtn and color and skin details
-// match with original"). Nothing is painted: per eye, the skin tone comes from the photo's own lid and brow skin (hairs
-// lifted out, then smoothed), the pores come from the photo's own cheek skin, and the photo's own upper lashes hang from the
-// closing edge. Each frame of a blink, the skin is pulled down column by column along the eye's real curve, darkening a
-// little towards the edge like a rounded lid, and blended into the untouched photo above. Built once, drawn only mid-blink.
-const lidKit = [];
-function lidPrep(hi) {
-  const hs = hi.naturalWidth / 320; lidKit.length = 0;
-  const grab = (x, y, w, h) => { const cv = document.createElement("canvas"); cv.width = w; cv.height = h; const cx = cv.getContext("2d", { willReadFrequently: true });
-    cx.drawImage(hi, x, y, w, h, 0, 0, w, h); return { cv, cx, d: cx.getImageData(0, 0, w, h).data }; };
-  const blurOf = (src, w, h, px) => { const cv = document.createElement("canvas"); cv.width = w; cv.height = h; const cx = cv.getContext("2d", { willReadFrequently: true });
-    cx.filter = `blur(${px}px)`; cx.drawImage(src, 0, 0); return cx.getImageData(0, 0, w, h).data; };
-  const morph = (d, w, h, r, useMax) => { const out = new Uint8ClampedArray(d), tmp = new Uint8ClampedArray(d);
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let ch = 0; ch < 3; ch++) { let v = useMax ? 0 : 255;
-      for (let k = -r; k <= r; k++) { const xx = Math.min(w - 1, Math.max(0, x + k)), q = d[(y * w + xx) * 4 + ch]; v = useMax ? Math.max(v, q) : Math.min(v, q); } tmp[(y * w + x) * 4 + ch] = v; }
-    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) for (let ch = 0; ch < 3; ch++) { let v = useMax ? 0 : 255;
-      for (let k = -r; k <= r; k++) { const yy = Math.min(h - 1, Math.max(0, y + k)), q = tmp[(yy * w + x) * 4 + ch]; v = useMax ? Math.max(v, q) : Math.min(v, q); } out[(y * w + x) * 4 + ch] = v; }
-    return out; };
-  const L0 = LIDS[0], cheekX = Math.round((L0.o[0] + L0.i[0]) / 2), cheekY = 190;   // left cheek: plain skin, no cyber cracks
-  for (const L of LIDS) {
-    const x0 = Math.floor(Math.min(L.o[0], L.i[0]) - 4), x1 = Math.ceil(Math.max(L.o[0], L.i[0]) + 4), y0 = Math.floor(L.top[1] - 22), y1 = Math.ceil(L.low[1] + 8);
-    const W = Math.round((x1 - x0) * hs), H = Math.round((y1 - y0) * hs), reg = grab(Math.round(x0 * hs), Math.round(y0 * hs), W, H);
-    let cl = morph(reg.d, W, H, 5, true); cl = morph(cl, W, H, 5, false);             // lift hairs out (closing)
-    const clc = document.createElement("canvas"); clc.width = W; clc.height = H; const ic = clc.getContext("2d"); ic.putImageData(new ImageData(cl, W, H), 0, 0);
-    const base = blurOf(clc, W, H, 4);
-    const ch = grab(Math.round((cheekX - (x1 - x0) / 2) * hs), Math.round(cheekY * hs), W, H), chb = blurOf(ch.cv, W, H, 3);
-    const det = new Float32Array(W * H * 3), mirror = L !== L0;
-    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const sx = mirror ? W - 1 - x : x;
-      for (let c = 0; c < 3; c++) det[(y * W + x) * 3 + c] = ch.d[(y * W + sx) * 4 + c] - chb[(y * W + sx) * 4 + c]; }
-    const out = document.createElement("canvas"); out.width = W; out.height = H;
-    lidKit.push({ L, x0, y0, x1, y1, W, H, hs, orig: reg.d, base, det, out, octx: out.getContext("2d"), img: out.getContext("2d").createImageData(W, H) });
-  }
+// v4.14c real blink (Ram, Dec 18: "Still able to see difference between original and this one. Rework on it."). DIYAN's face
+// photo is frame 85 of his own 1080p face video, and that video has a real blink in it (frames 16-40). Those 27 frames were
+// lined up with the photo (affine match on brows, nose and cheeks), colour-matched to it, and cut to the eyes only, with a soft
+// oval edge that fades into the untouched photo. A blink plays them in order at the video's own pace (slightly quickened).
+const BLINK = { n: 27, fw: 460, fh: 120, frames: null, fd: 1000 / 24 / 1.2,
+  box: [-4 + 150 * 328 / 960, -4 + 370 * 328 / 960, 690 * 328 / 960, 180 * 328 / 960] };
+function blinkPrep() {
+  const img = new Image(), mask = new Image(); let left = 2;
+  const done = () => { if (--left) return; const fr = [];
+    for (let k = 0; k < BLINK.n; k++) { const cv = document.createElement("canvas"); cv.width = BLINK.fw; cv.height = BLINK.fh; const x = cv.getContext("2d");
+      x.drawImage(mask, 0, 0); x.globalCompositeOperation = "source-in"; x.drawImage(img, 0, k * BLINK.fh, BLINK.fw, BLINK.fh, 0, 0, BLINK.fw, BLINK.fh); fr.push(cv); }
+    BLINK.frames = fr; };
+  img.onload = mask.onload = done; img.src = "blink.jpg"; mask.src = "blink-mask.png";
 }
-function drawLids(c, hi, hs, b) {
-  if (!lidKit.length) return;
-  const e = b * b * (3 - 2 * b), SKIN = 12, LASH = 5;
-  for (const K of lidKit) {
-    const { L, x0, y0, W, H, orig, base, det, img } = K, s = K.hs, o = L.o, i = L.i, cT = qc(o, i, L.top), cL = qc(o, i, L.low), D = img.data;
-    D.set(orig);
-    const yAt = (cp, x) => { let lo = 0, hi2 = 1; const inc = i[0] > o[0];
-      for (let n = 0; n < 22; n++) { const m = (lo + hi2) / 2; if ((qp(o, cp, i, m)[0] < x) === inc) lo = m; else hi2 = m; } return qp(o, cp, i, (lo + hi2) / 2)[1]; };
-    const xa = Math.min(o[0], i[0]), xb = Math.max(o[0], i[0]);
-    for (let X = Math.ceil((xa - x0) * s); X < Math.floor((xb - x0) * s); X++) {
-      const x = x0 + X / s, ly = yAt(cT, x), lo = yAt(cL, x) - 1.4 * e, ey = ly + (lo + 0.4 - ly) * e, top = ly - SKIN;
-      if (ey - ly < 0.15) continue;
-      const corner = Math.min(1, Math.min(x - xa, xb - x) / 6);                        // ease in at the eye corners
-      const s0 = (top - y0) * s, s1 = (ly - 3 - y0) * s, d0 = Math.round((top - y0) * s), d1 = Math.round((ey - y0) * s), n = d1 - d0;
-      for (let k = 0; k < n; k++) {
-        const t = k / n, sy = Math.min(H - 1, Math.max(0, Math.round(s0 + (s1 - s0) * t))), dy = d0 + k, di = (dy * W + X) * 4, si = (sy * W + X) * 4;
-        const shade = 1 - 0.2 * Math.pow(Math.max(0, (t - 0.6) / 0.4), 1.5), w = Math.min(1, t / 0.25);
-        for (let ch = 0; ch < 3; ch++) { const v = (base[si + ch] + det[(dy * W + X) * 3 + ch]) * shade; D[di + ch] = orig[di + ch] * (1 - w) + v * w; }
-      }
-      const ln = Math.round(LASH * s * (0.55 + 0.45 * e)), la = Math.min(1, e * 1.4), ls0 = (ly - LASH + 0.8 - y0) * s, ls1 = (ly + 1 - y0) * s, yy = Math.round((ey + 0.2 - y0) * s);
-      for (let k = 0; k < ln && yy + k < H; k++) {                                        // the photo's lashes, flipped
-        const sy = Math.round(ls1 - (ls1 - ls0) * k / ln), si = (sy * W + X) * 4, di = ((yy + k) * W + X) * 4;
-        const lum = orig[si] * 0.3 + orig[si + 1] * 0.59 + orig[si + 2] * 0.11, dk = Math.min(1, Math.max(0, (150 - lum) / 90)) * la * corner;
-        for (let ch = 0; ch < 3; ch++) D[di + ch] = D[di + ch] * (1 - dk) + orig[si + ch] * dk;
-      }
-    }
-    K.octx.putImageData(img, 0, 0);
-    c.drawImage(K.out, x0, y0, K.x1 - x0, K.y1 - y0);
-  }
+function drawBlink(c) {
+  const F = BLINK.frames; if (!F || face.blinkIdx == null || face.blinkIdx < 0) return;
+  const i = Math.floor(face.blinkIdx), fr = face.blinkIdx - i, [x, y, w, h] = BLINK.box, a = face.blinkAlpha;
+  c.globalAlpha = a; c.drawImage(F[i], x, y, w, h);
+  if (fr > 0.02 && i + 1 < F.length) { c.globalAlpha = a * fr; c.drawImage(F[i + 1], x, y, w, h); }
+  c.globalAlpha = 1;
 }
 // v4.9 round 5 (Ram: "Inside the circle I see some dark around diyan face make it disappear only diyan face"): a soft
 // alpha mask keeps the face (an oval core, plus bright skin just outside it) and lets the dark hair and backdrop go clear.
 let faceMask = null;
-const BLINK_HOLD = parseFloat((location.search.match(/[?&]blinkhold=([\d.]+)/) || [])[1] ?? -1);   // preview only: freeze the eyelids (0-1)
+const BLINK_HOLD = parseFloat((location.search.match(/[?&]blinkhold=([\d.]+)/) || [])[1] ?? -1);   // preview only: show that point of the blink (0-1)
 function buildFaceMask() {
   const S = 320, src = document.createElement("canvas"); src.width = src.height = S;
   const sc = src.getContext("2d", { willReadFrequently: true }); sc.drawImage(faceImg, 0, 0, S, S);
@@ -1650,7 +1599,7 @@ function warpBaseFrom() {                       // the mouth area of the HD phot
   warpCtx.imageSmoothingQuality = "high"; warpCtx.drawImage(src, 0, 0, 320 * WS, 320 * WS);
   warpBase = warpCtx.getImageData(x0 * WS, y0 * WS, w * WS, h * WS); warpOut = warpCtx.createImageData(w * WS, h * WS);
 }
-faceHi.onload = () => { if (warpReady) warpBaseFrom(); setTimeout(() => { try { lidPrep(faceHi); } catch (e) { console.warn("lid prep off:", e); } }, 400); };
+faceHi.onload = () => { if (warpReady) warpBaseFrom(); setTimeout(blinkPrep, 300); };
 function warpPatch() {
   const { x0, y0, w, h } = WARP; patchCtx.globalCompositeOperation = "source-over"; patchCtx.clearRect(0, 0, patchCv.width, patchCv.height);
   patchCtx.drawImage(warpCv, x0 * WS, y0 * WS, w * WS, h * WS, 0, 0, w * WS, h * WS);
@@ -1948,11 +1897,13 @@ function faceLoop(t) {
   face.vj = face.vj * 0.55 + (tv[0] - face.jaw) * 0.38; face.jaw = Math.max(0, Math.min(1.05, face.jaw + face.vj));
   face.wide += (tv[1] - face.wide) * 0.22; face.press += (tv[2] - face.press) * (tv[2] > face.press ? 0.5 : 0.25);
   face.open = face.jaw;
-  if (t > face.nextBlink) { face.blinkStart = t;                              // every 2-6 s, now and then a double blink
-    face.nextBlink = t + (Math.random() < 0.15 ? 420 : 2200 + Math.random() * 3800); }
-  const bt = face.blinkStart ? t - face.blinkStart : 1e9;                     // close 90 ms (ease-in), hold 40 ms, open 190 ms (ease-out)
-  face.blink = bt < 90 ? Math.pow(bt / 90, 1.6) : bt < 130 ? 1 : bt < 320 ? 1 - Math.pow((bt - 130) / 190, 0.75) : 0;
-  if (BLINK_HOLD >= 0) face.blink = BLINK_HOLD;
+  if (t > face.nextBlink && BLINK.frames) { face.blinkStart = t;             // every 2.5-6 s, now and then a second blink
+    face.nextBlink = t + (Math.random() < 0.12 ? 1000 : 2600 + Math.random() * 3600); }
+  const pos = face.blinkStart ? (t - face.blinkStart) / BLINK.fd : 1e9, last = BLINK.n - 1;
+  face.blinkIdx = pos < last ? pos : -1;                                      // the real frames, in order
+  face.blinkAlpha = Math.min(1, pos / 1.5, (last - pos) / 3);                 // ease in from and back into the still photo
+  if (BLINK_HOLD >= 0) { face.blinkIdx = BLINK_HOLD * last; face.blinkAlpha = 1; }
+  face.blink = 0;
   drawFace(face.open, face.blink, t);
   drawAura(t); drawBG(t);
   requestAnimationFrame(faceLoop);
