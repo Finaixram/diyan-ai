@@ -1,0 +1,19 @@
+# Copies the avatar-motion artifact of the run named in tools/avatar_motion/run_id.txt to the avatar-files branch (for review).
+name: avatar-fetch
+on:
+  push:
+    branches: [avatar-motion]
+    paths: ["tools/avatar_motion/run_id.txt"]
+permissions: { contents: write, actions: read }
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: r
+        run: echo "id=$(cat tools/avatar_motion/run_id.txt)" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v4
+        with: { run-id: "${{ steps.r.outputs.id }}", github-token: "${{ github.token }}", name: avatar-motion, path: files }
+      - run: |
+          cd files && git init -q -b avatar-files && git add . && git -c user.name=bot -c user.email=bot@x commit -qm files
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" avatar-files
