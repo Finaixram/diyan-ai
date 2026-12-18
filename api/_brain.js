@@ -22,7 +22,7 @@ const EXTRA = { TELEGRAM_BOT_TOKEN: /^\d{5,15}:[A-Za-z0-9_-]{30,60}$/, TELEGRAM_
   // Dec 18 ("Why depend on laptop"): the app id may come from the pipeline's client_secret.json; its type sets the return page.
   DIYAN_DRIVE_CLIENT_TYPE: /^(installed|web)$/,
   // optional: a YouTube Data API key makes "play <song>" search YouTube directly (else Gemini + Google Search finds it)
-  DIYAN_YT_API_KEY: /^AIza[0-9A-Za-z_-]{30,45}$/
+  DIYAN_YT_API_KEY: /^AIza[0-9A-Za-z_-]{30,45}$/,
   // Dec 18 (Ram stuck at the copy-the-address step twice): DIYAN's own Google "web" app, added once from the Account sheet,
   // so Allow returns straight to DIYAN. Kept apart from the pipeline's app (the daily keys job would overwrite it otherwise),
   // and the refresh token remembers which app made it.
