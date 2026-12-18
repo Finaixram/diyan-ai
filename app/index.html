@@ -1409,22 +1409,35 @@ function drawFace(open, blink = 0, t = 0) {
     warpMouth(face.jaw, face.wide, face.press); const { x0, y0, w, h } = WARP, m = 328 / 320;
     c.drawImage(warpPatch(), -4 + x0 * m, -4 + y0 * m, w * m, h * m);
   }
-  if (blink > 0.02) {                                   // eyelids: skin from just above each eye slides down, inside an eye-shaped clip
-    for (const [ex, ey] of EYES) {
-      const rx = 31, ry = 15, lidTop = ey - ry, h = 1.8 * ry * blink;
-      c.save(); c.beginPath(); c.ellipse(ex, ey, rx, ry, 0, 0, Math.PI * 2); c.clip();
-      c.drawImage(hi, (ex - rx) * hs, (lidTop - 16) * hs, 2 * rx * hs, 12 * hs, ex - rx - 4, lidTop - 4, 2 * rx + 8, h + 4);
-      c.strokeStyle = "rgba(40,22,18,.85)"; c.lineWidth = 2.2; c.beginPath();
-      c.ellipse(ex, lidTop + h - 4, rx * 0.92, ry * 0.3, 0, 0.05 * Math.PI, 0.95 * Math.PI); c.stroke();
-      c.restore();
-    }
-  }
+  drawBlink(c);
   if (faceMask) { c.globalCompositeOperation = "destination-in"; c.drawImage(faceMask, -4, -4, 328, 328); c.globalCompositeOperation = "source-over"; }
   c.restore();
+}
+// v4.14c real blink (Ram, Dec 18: "Still able to see difference between original and this one. Rework on it."). DIYAN's face
+// photo is frame 85 of his own 1080p face video, and that video has a real blink in it (frames 16-40). Those 27 frames were
+// lined up with the photo (affine match on brows, nose and cheeks), colour-matched to it, and cut to the eyes only, with a soft
+// oval edge that fades into the untouched photo. A blink plays them in order at the video's own pace (slightly quickened).
+const BLINK = { n: 27, fw: 460, fh: 120, frames: null, fd: 1000 / 24 / 1.2,
+  box: [-4 + 150 * 328 / 960, -4 + 370 * 328 / 960, 690 * 328 / 960, 180 * 328 / 960] };
+function blinkPrep() {
+  const img = new Image(), mask = new Image(); let left = 2;
+  const done = () => { if (--left) return; const fr = [];
+    for (let k = 0; k < BLINK.n; k++) { const cv = document.createElement("canvas"); cv.width = BLINK.fw; cv.height = BLINK.fh; const x = cv.getContext("2d");
+      x.drawImage(mask, 0, 0); x.globalCompositeOperation = "source-in"; x.drawImage(img, 0, k * BLINK.fh, BLINK.fw, BLINK.fh, 0, 0, BLINK.fw, BLINK.fh); fr.push(cv); }
+    BLINK.frames = fr; };
+  img.onload = mask.onload = done; img.src = "blink.jpg"; mask.src = "blink-mask.png";
+}
+function drawBlink(c) {
+  const F = BLINK.frames; if (!F || face.blinkIdx == null || face.blinkIdx < 0) return;
+  const i = Math.floor(face.blinkIdx), fr = face.blinkIdx - i, [x, y, w, h] = BLINK.box, a = face.blinkAlpha;
+  c.globalAlpha = a; c.drawImage(F[i], x, y, w, h);
+  if (fr > 0.02 && i + 1 < F.length) { c.globalAlpha = a * fr; c.drawImage(F[i + 1], x, y, w, h); }
+  c.globalAlpha = 1;
 }
 // v4.9 round 5 (Ram: "Inside the circle I see some dark around diyan face make it disappear only diyan face"): a soft
 // alpha mask keeps the face (an oval core, plus bright skin just outside it) and lets the dark hair and backdrop go clear.
 let faceMask = null;
+const BLINK_HOLD = parseFloat((location.search.match(/[?&]blinkhold=([\d.]+)/) || [])[1] ?? -1);   // preview only: show that point of the blink (0-1)
 function buildFaceMask() {
   const S = 320, src = document.createElement("canvas"); src.width = src.height = S;
   const sc = src.getContext("2d", { willReadFrequently: true }); sc.drawImage(faceImg, 0, 0, S, S);
@@ -1471,7 +1484,7 @@ function warpBaseFrom() {                       // the mouth area of the HD phot
   warpCtx.imageSmoothingQuality = "high"; warpCtx.drawImage(src, 0, 0, 320 * WS, 320 * WS);
   warpBase = warpCtx.getImageData(x0 * WS, y0 * WS, w * WS, h * WS); warpOut = warpCtx.createImageData(w * WS, h * WS);
 }
-faceHi.onload = () => { if (warpReady) warpBaseFrom(); };
+faceHi.onload = () => { if (warpReady) warpBaseFrom(); setTimeout(blinkPrep, 300); };
 function warpPatch() {
   const { x0, y0, w, h } = WARP; patchCtx.globalCompositeOperation = "source-over"; patchCtx.clearRect(0, 0, patchCv.width, patchCv.height);
   patchCtx.drawImage(warpCv, x0 * WS, y0 * WS, w * WS, h * WS, 0, 0, w * WS, h * WS);
@@ -1769,9 +1782,16 @@ function faceLoop(t) {
   face.vj = face.vj * 0.55 + (tv[0] - face.jaw) * 0.38; face.jaw = Math.max(0, Math.min(1.05, face.jaw + face.vj));
   face.wide += (tv[1] - face.wide) * 0.22; face.press += (tv[2] - face.press) * (tv[2] > face.press ? 0.5 : 0.25);
   face.open = face.jaw;
-  if (t > face.nextBlink) { face.blinkStart = t; face.nextBlink = t + 2500 + Math.random() * 3500; }
-  const bt = face.blinkStart ? (t - face.blinkStart) / 160 : 9;           // 160 ms blink
-  face.blink = bt < 1 ? bt : bt < 2 ? 2 - bt : 0;
+  const last = BLINK.n - 1;
+  if (t > face.nextBlink && BLINK.frames) { face.blinkStart = t;             // Ram, Dec 18: "Make it blink twice": every blink is
+    face.secondAt = t + last * BLINK.fd + 90;                                 // a double blink, the second just after the first
+    face.nextBlink = face.secondAt + last * BLINK.fd + 3000 + Math.random() * 3000; }   // repeats for as long as DIYAN is open, talking or not: 3-6 s apart
+  if (face.secondAt && t >= face.secondAt) { face.blinkStart = face.secondAt; face.secondAt = 0; }
+  const pos = face.blinkStart ? (t - face.blinkStart) / BLINK.fd : 1e9;
+  face.blinkIdx = pos < last ? pos : -1;                                      // the real frames, in order
+  face.blinkAlpha = Math.min(1, pos / 1.5, (last - pos) / 3);                 // ease in from and back into the still photo
+  if (BLINK_HOLD >= 0) { face.blinkIdx = BLINK_HOLD * last; face.blinkAlpha = 1; }
+  face.blink = 0;
   drawFace(face.open, face.blink, t);
   drawAura(t); drawBG(t);
   requestAnimationFrame(faceLoop);
@@ -1859,7 +1879,7 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.13";
+const VERSION = "4.14";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 </body>
