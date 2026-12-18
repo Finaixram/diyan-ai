@@ -189,6 +189,13 @@ body::before{background:radial-gradient(38% 30% at 18% 12%,#06b6d4cc,transparent
 .bar input:focus{box-shadow:0 0 0 1px rgba(34,211,238,.7),0 0 18px rgba(34,211,238,.35)!important}
 .main{box-shadow:inset 0 0 60px rgba(34,211,238,.06)}
 @media (prefers-reduced-motion:reduce){.msg::before,.msg::after,.bar::before{animation:none}}
+/* v4.9 see-through window (Ram: "Diyan windows make in transparent with same color theme"): panels keep the cyan/violet
+   glass tint but let the effects show through; text keeps a shadow so it stays readable */
+.side,.main > .langs,.bar{background:linear-gradient(135deg,rgba(34,211,238,.06),rgba(99,102,241,.05))!important;-webkit-backdrop-filter:blur(6px) saturate(150%);backdrop-filter:blur(6px) saturate(150%)}
+.main{background:transparent!important}
+@media (min-width:900px){.main{background:linear-gradient(135deg,rgba(34,211,238,.04),rgba(99,102,241,.04))!important;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}}
+.chat,.who h1,.who p,.chip{text-shadow:0 1px 6px rgba(0,0,0,.65)}
+body::after{opacity:.6}
 #bgfx{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
 @media (prefers-reduced-motion:reduce){#bgfx{display:none}}
 </style>
@@ -1182,25 +1189,39 @@ function warpMouth(jaw, wide, press) {
       const o = (y * w + x) * 4, near = Math.exp(-Math.pow((y - ys) / 16, 2));
       const wf = 1 + 0.12 * wide * near, sxx = cx + (x - cx) / wf;           // spread / pucker the lips sideways
       if (y < top) {                                                       // above: upper lip lifts, fading out towards the nose
-        const dd = top - y; let sy = y + U * Math.exp(-Math.pow(dd / 9, 2));
+        const dd = top - y; let sy = Math.min(y + U * Math.exp(-Math.pow(dd / 14, 2)), ys - 2.5);   // keep the lip's own colour at its edge, skin above stretches gently
         if (press > 0.02 && dd < 14) sy = ys + (sy - ys) * (1 + 0.15 * press);
         sample(sxx, sy, o);
       } else if (y > bot) {                                                // below: lower lip and chin drop, fading towards the neck
-        const dd = y - bot; let sy = y - (G * 0.64 * Math.exp(-Math.pow(dd / 13, 2)) + jd * 0.5 * Math.exp(-Math.pow(dd / 48, 2)) + jd * 0.5 * Math.exp(-Math.pow(dd / 80, 2)) * 0);
+        const dd = y - bot; let sy = Math.max(y - (G * 0.64 * Math.exp(-Math.pow(dd / 13, 2)) + jd * 0.5 * Math.exp(-Math.pow(dd / 48, 2))), ys + 2.5);
         if (press > 0.02 && dd < 14) sy = ys + (sy - ys) * (1 + 0.15 * press);
         sample(sxx, sy, o);
+      } else if (bot - top < 1.6) {                                        // corners: lips still touch, keep the photo as it is
+        sample(sxx, y, o);
       } else {                                                             // the opening: warm red inside, never black
         const t = (y - top) / Math.max(0.5, bot - top), e = Math.min(t, 1 - t) * 2, edge = Math.min(1, Math.abs(u) > 0.7 ? (1 - Math.abs(u)) / 0.3 : 1);
         let r = 138 - 66 * Math.pow(e, 0.6), g = 58 - 30 * Math.pow(e, 0.6), b = 62 - 28 * Math.pow(e, 0.6);
         if (t < 0.22 && G > 9) { const a = (1 - t / 0.22) * 0.28 * edge; r += (196 - r) * a; g += (170 - g) * a; b += (160 - b) * a; }   // faint hint of teeth (Ram: no white line)
         if (t > 0.7 && G > 9) { const a = Math.min(1, (t - 0.7) / 0.2) * 0.45; r += (170 - r) * a; g += (88 - g) * a; b += (96 - b) * a; }  // tongue
         if (t < 0.45) { const sh = 0.25 * (1 - t / 0.45); r *= 1 - sh; g *= 1 - sh; b *= 1 - sh; }   // soft shadow under the upper lip
-        const cov = Math.min(1, y - top + 0.5, bot - y + 0.5);              // soft edge against the lips
-        sample(sxx, ys, o); out[o] += (r - out[o]) * cov; out[o + 1] += (g - out[o + 1]) * cov; out[o + 2] += (b - out[o + 2]) * cov;
+        const ein = Math.min(y - top, bot - y);                              // distance from the nearest lip edge
+        sample(sxx, y - top < bot - y ? ys - 3 : ys + 3, o);                  // lip colour just outside this edge
+        const lr = out[o], lgc = out[o + 1], lb = out[o + 2], k = Math.min(1, Math.max(0, (ein - 0.5) / 2.5));   // inner lip edge: lip colour, slightly darker
+        r = lr * 0.78 * (1 - k) + r * k; g = lgc * 0.72 * (1 - k) + g * k; b = lb * 0.72 * (1 - k) + b * k;
+        const cov = Math.min(1, ein + 0.5); out[o] += (r - out[o]) * cov; out[o + 1] += (g - out[o + 1]) * cov; out[o + 2] += (b - out[o + 2]) * cov;
       }
     }
   }
   warpCtx.putImageData(warpOut, x0, y0);
+  if (jaw > 0.05) {                                                        // realism: a soft sheen on the lower lip, a faint crease above the upper lip
+    const lx = x0 + cx, ly = y0 + seam[cx | 0] + gap * 0.64 + 5;
+    const sh = warpCtx.createRadialGradient(lx, ly, 1, lx, ly, ow * 0.7); sh.addColorStop(0, `rgba(255,225,215,${0.16 * jaw})`); sh.addColorStop(1, "rgba(255,225,215,0)");
+    warpCtx.save(); warpCtx.scale(1, 0.35); warpCtx.translate(0, ly / 0.35 - ly);
+    warpCtx.fillStyle = sh; warpCtx.beginPath(); warpCtx.arc(lx, ly, ow * 0.7, 0, 6.283); warpCtx.fill(); warpCtx.restore();
+    const uy = y0 + seam[cx | 0] - gap * 0.36 - 9, cr = warpCtx.createLinearGradient(0, uy - 6, 0, uy + 4);
+    cr.addColorStop(0, "rgba(70,35,30,0)"); cr.addColorStop(0.6, `rgba(70,35,30,${0.10 * jaw})`); cr.addColorStop(1, "rgba(70,35,30,0)");
+    warpCtx.fillStyle = cr; warpCtx.fillRect(x0 + cx - ow * 0.8, uy - 6, ow * 1.6, 10);
+  }
   return warpCv;
 }
 // Around the face: a ring of light bars that breathe when idle and dance with the voice, orbiting sparks, turning arcs.
@@ -1250,12 +1271,14 @@ function boltPts(C, R, a, b) { const pts = [];
   return pts; }
 function drawCGI(c, W, C, R, t, breath) {
   const lv = aura.level, pulse = 0.85 + 0.45 * breath + lv * 0.7;
-  // 1. god rays: soft beams of light turning slowly behind everything
-  c.save(); c.translate(C, C); c.rotate(t / 14000);
-  for (let i = 0; i < 16; i++) { c.rotate(6.283 / 16);
-    const OUT = aura.out || W * 0.5, g = c.createLinearGradient(R * 0.9, 0, OUT, 0); g.addColorStop(0, `rgba(165,243,252,${0.28 * pulse})`); g.addColorStop(1, "rgba(103,232,249,0)");
-    c.fillStyle = g; c.beginPath(); c.moveTo(R * 0.9, -W * 0.006); c.lineTo(OUT, -OUT * 0.09); c.lineTo(OUT, OUT * 0.09); c.lineTo(R * 0.9, W * 0.006); c.fill(); }
-  c.restore();
+  // 1. light: a full soft glow from the face out to the edges, with fine rays woven through it (no separate spokes)
+  const OUT = aura.out || W * 0.5;
+  const bloom = c.createRadialGradient(C, C, R * 0.9, C, C, OUT);
+  bloom.addColorStop(0, `rgba(103,232,249,${0.34 * pulse})`); bloom.addColorStop(0.35, `rgba(99,102,241,${0.18 * pulse})`); bloom.addColorStop(1, "rgba(99,102,241,0)");
+  c.fillStyle = bloom; c.beginPath(); c.arc(C, C, OUT, 0, 6.283); c.fill();
+  if (c.createConicGradient) { const cg = c.createConicGradient(t / 16000, C, C);
+    for (let i = 0; i <= 48; i++) { const v = 0.5 + 0.5 * Math.sin(i * 2.7) * Math.sin(i * 1.3 + t / 3000); cg.addColorStop(i / 48, `rgba(186,240,255,${(0.04 + 0.12 * v) * pulse})`); }
+    c.fillStyle = cg; c.beginPath(); c.arc(C, C, OUT, 0, 6.283); c.arc(C, C, R * 0.95, 0, 6.283, true); c.fill("evenodd"); }
   // 2. plasma halo: a strong double bloom hugging the face edge
   const g = c.createRadialGradient(C, C, R * 0.84, C, C, R * 1.4);
   g.addColorStop(0, "rgba(34,211,238,0)"); g.addColorStop(0.14, `rgba(224,250,255,${0.5 * pulse})`); g.addColorStop(0.28, `rgba(34,211,238,${0.45 * pulse})`);
@@ -1369,12 +1392,29 @@ function drawBG(t) {
   const c = cv.getContext("2d"), W = bg.W, H = bg.H, k = bg.k, lv = aura.level, br = 0.5 + 0.5 * Math.sin(t / 670);
   c.clearRect(0, 0, W, H); c.globalCompositeOperation = "lighter";
   const fr = $("face").getBoundingClientRect(), fx = (fr.left + fr.width / 2) * k, fy = (fr.top + fr.height / 2) * k;
-  // light beams fanning out from the face across the whole screen
-  c.save(); c.translate(fx, fy); c.rotate(t / 26000);
-  for (let i = 0; i < 10; i++) { c.rotate(6.283 / 10); const L = Math.hypot(W, H);
-    const g = c.createLinearGradient(0, 0, L, 0); g.addColorStop(0, `rgba(103,232,249,${0.10 + 0.06 * br + lv * 0.08})`); g.addColorStop(1, "rgba(103,232,249,0)");
-    c.fillStyle = g; c.beginPath(); c.moveTo(0, 0); c.lineTo(L, -L * 0.06); c.lineTo(L, L * 0.06); c.fill(); }
-  c.restore();
+  // light filling the whole screen from DIYAN's face: a wide glow plus fine woven rays, fading with distance
+  const L = Math.hypot(W, H), gl = c.createRadialGradient(fx, fy, 0, fx, fy, L * 0.7);
+  gl.addColorStop(0, `rgba(103,232,249,${0.22 + 0.08 * br + lv * 0.1})`); gl.addColorStop(0.4, `rgba(129,140,248,${0.10 + lv * 0.06})`); gl.addColorStop(1, "rgba(99,102,241,0)");
+  c.fillStyle = gl; c.fillRect(0, 0, W, H);
+  if (c.createConicGradient) { const cg = c.createConicGradient(t / 30000, fx, fy);
+    for (let i = 0; i <= 60; i++) { const v = 0.5 + 0.5 * Math.sin(i * 3.1) * Math.sin(i * 0.9 + t / 4000); cg.addColorStop(i / 60, `rgba(165,243,252,${0.02 + 0.07 * v})`); }
+    c.fillStyle = cg; c.beginPath(); c.arc(fx, fy, L * 0.8, 0, 6.283); c.fill(); }
+  // chat box CGI: a holographic grid that drifts, circuit traces with travelling light, a scan sweep and HUD brackets
+  const chatEl = $("chat"); if (chatEl) { const r = chatEl.getBoundingClientRect(), cx0 = r.left * k, cy0 = r.top * k, cw = r.width * k, ch = r.height * k;
+    c.save(); c.beginPath(); c.rect(cx0, cy0, cw, ch); c.clip();
+    const gs = 34 * k, off = (t / 60) % gs; c.strokeStyle = "rgba(34,211,238,.07)"; c.lineWidth = k;
+    for (let x = cx0 - off; x < cx0 + cw; x += gs) { c.beginPath(); c.moveTo(x, cy0); c.lineTo(x + ch * 0.15, cy0 + ch); c.stroke(); }
+    for (let y = cy0 + ((t / 90) % gs); y < cy0 + ch; y += gs) { c.beginPath(); c.moveTo(cx0, y); c.lineTo(cx0 + cw, y); c.stroke(); }
+    for (let i = 0; i < 5; i++) { const yy = cy0 + ch * (0.12 + i * 0.19), xs = cx0 + cw * (i % 2 ? 0.55 : 0.05), xe = xs + cw * 0.4;   // circuit traces
+      c.strokeStyle = "rgba(125,211,252,.16)"; c.beginPath(); c.moveTo(xs, yy); c.lineTo(xs + cw * 0.15, yy); c.lineTo(xs + cw * 0.2, yy + 18 * k); c.lineTo(xe, yy + 18 * k); c.stroke();
+      const p = ((t / 2200 + i * 0.3) % 1), px = p < 0.4 ? xs + p / 0.4 * cw * 0.15 : xs + cw * 0.2 + (p - 0.4) / 0.6 * (xe - xs - cw * 0.2), py = p < 0.4 ? yy : yy + 18 * k;
+      const pg = c.createRadialGradient(px, py, 0, px, py, 10 * k); pg.addColorStop(0, "rgba(207,250,254,.9)"); pg.addColorStop(1, "rgba(34,211,238,0)"); c.fillStyle = pg; c.fillRect(px - 10 * k, py - 10 * k, 20 * k, 20 * k); }
+    const sy = cy0 + ((t / 3200) % 1) * ch, sg = c.createLinearGradient(0, sy - 40 * k, 0, sy + 40 * k);
+    sg.addColorStop(0, "rgba(34,211,238,0)"); sg.addColorStop(0.5, "rgba(165,243,252,.10)"); sg.addColorStop(1, "rgba(34,211,238,0)"); c.fillStyle = sg; c.fillRect(cx0, sy - 40 * k, cw, 80 * k);
+    c.strokeStyle = "rgba(34,211,238,.55)"; c.lineWidth = 2 * k; const bl = 22 * k, m = 8 * k;
+    [[cx0 + m, cy0 + m, 1, 1], [cx0 + cw - m, cy0 + m, -1, 1], [cx0 + m, cy0 + ch - m, 1, -1], [cx0 + cw - m, cy0 + ch - m, -1, -1]].forEach(([x, y, dx, dy]) => {
+      c.beginPath(); c.moveTo(x, y + dy * bl); c.lineTo(x, y); c.lineTo(x + dx * bl, y); c.stroke(); });
+    c.restore(); }
   // star / particle field drifting towards the viewer, faster when DIYAN talks
   for (const p of bg.stars) { p.z -= 0.0025 * (1 + lv * 4); if (p.z < 0.05) { p.z = 1; p.x = Math.random(); p.y = Math.random(); }
     const sx = fx + (p.x - 0.5) * W / p.z * 0.5, sy = fy + (p.y - 0.5) * H / p.z * 0.5; if (sx < 0 || sx > W || sy < 0 || sy > H) { p.z = 1; continue; }
