@@ -346,6 +346,12 @@ body.langs-open .langbtn{background:rgba(34,211,238,.25)}
       const into = ease(seg(p, 0.1, 0.6)), out = ease(seg(p, 0.74, 1)), a = e.a + p * 3 * e.v, r = R * (1.25 + (1 - into) * 3 * e.d + out * 4 * e.d * e.v);
       c.fillStyle = `hsla(${e.h},100%,70%,${0.85 * cl(p * 4) * (1 - out * 0.8)})`; c.beginPath(); c.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, e.s * k * (1.4 - into * 0.5), 0, 6.283); c.fill(); }
     // 5. hologram scan: a beam builds the face top to bottom, cyan and glitchy, then it settles into the real photo
+    { const rr = R * 0.99, dk = ease(seg(p, 0.12, 0.3)) * (1 - ease(seg(p, 0.66, 0.8)));   // dark glass disc with a wireframe globe until the face is built
+      c.save(); c.globalCompositeOperation = "source-over"; c.fillStyle = `rgba(2,8,24,${0.82 * dk})`; c.beginPath(); c.arc(cx, cy, rr, 0, 6.283); c.fill();
+      c.clip(); c.strokeStyle = `rgba(103,232,249,${0.35 * dk})`; c.lineWidth = k;
+      for (let q = 1; q < 8; q++) { const yy = cy - rr + q * rr / 4; c.beginPath(); c.ellipse(cx, yy, Math.sqrt(Math.max(0, rr * rr - (yy - cy) ** 2)), rr * 0.06, 0, 0, 6.283); c.stroke(); }
+      for (let q = 0; q < 6; q++) { const w = rr * Math.abs(Math.cos(q / 6 * Math.PI + t / 900)); c.beginPath(); c.ellipse(cx, cy, w, rr, 0, 0, 6.283); c.stroke(); }
+      c.restore(); }
     if (img.complete && img.naturalWidth) {
       const scan = seg(p, 0.3, 0.68), real = ease(seg(p, 0.62, 0.86)), rr = R * 0.98, top = cy - rr, yb = top + 2 * rr * scan;
       const sz = Math.ceil(2 * rr); if (holo.width !== sz) { holo.width = holo.height = sz; }
