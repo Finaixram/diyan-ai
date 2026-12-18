@@ -38,6 +38,23 @@ async function ytGemini(key, q) {
   }
   return [];
 }
+async function ytGroq(key, q) {        // Groq's web-search model, when Gemini is out of free quota
+  const prompt = `Search the web for YouTube videos of this song request: "${q}". Prefer the official video or official audio. ` +
+    `Reply ONLY with a JSON array of up to 6 objects {"id": "<11-character YouTube video id from a real youtube.com/watch?v= link>", "title": "..."}.`;
+  for (const model of ["openai/gpt-oss-20b"]) {          // has Groq's free browser search; slow (about 30 s), so only the last resort
+    try {
+      const r = await fetch("https://api.groq.com/openai/v1/chat/completions", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + key },
+        body: JSON.stringify({ model, tools: [{ type: "browser_search" }], tool_choice: "required", messages: [{ role: "user", content: prompt }] }), signal: AbortSignal.timeout(50000) });
+      if (!r.ok) continue;
+      const d = await r.json(); const m = (d.choices || [])[0] || {};
+      const text = JSON.stringify({ c: (m.message || {}).content || "" });   // the answer only (its notes mention other videos)
+      const ids = [...new Set([...text.matchAll(/(?:v=|youtu\.be\\?\/|id\\?"\s*:\s*\\?")([A-Za-z0-9_-]{11})/g)].map(x => x[1]))].slice(0, 8);
+      const ok = (await Promise.all(ids.map(oembed))).filter(Boolean);
+      if (ok.length) return ok;
+    } catch (e) {}
+  }
+  return [];
+}
 async function archive(q) {
   const s = `(${q}) AND mediatype:audio AND -collection:podcasts`;
   const r = await fetch("https://archive.org/advancedsearch.php?rows=6&output=json&fl[]=identifier&fl[]=title&fl[]=creator&sort[]=downloads+desc&q=" + encodeURIComponent(s), { signal: AbortSignal.timeout(6000) });
@@ -65,7 +82,8 @@ module.exports = async (req, res) => {
   const keys = await getKeys().catch(() => ({}));
   const yt = !want.includes("youtube") ? Promise.resolve([]) :
     (keys.DIYAN_YT_API_KEY ? ytApi(keys.DIYAN_YT_API_KEY, q).catch(() => []) : Promise.resolve([]))
-      .then(l => l.length || !keys.GEMINI_API_KEY ? l : ytGemini(keys.GEMINI_API_KEY, q).catch(() => []));
+      .then(l => l.length || !keys.GEMINI_API_KEY ? l : ytGemini(keys.GEMINI_API_KEY, q).catch(() => []))
+      .then(l => l.length || !keys.GROQ_API_KEY ? l : ytGroq(keys.GROQ_API_KEY, q).catch(() => []));
   const ar = want.includes("archive") ? archive(q).catch(() => []) : Promise.resolve([]);
   const out = { ok: true, youtube: await yt, archive: await ar };
   if (out.youtube.length || out.archive.length) { cache.set(ck, out); if (cache.size > 200) cache.delete(cache.keys().next().value); }

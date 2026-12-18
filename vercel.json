@@ -1,5 +1,13 @@
 {
   "rewrites": [
-    { "source": "/sb/:path*", "destination": "https://ukxkjxucbpmcecomtmme.supabase.co/:path*" }
-  ]
+    {
+      "source": "/sb/:path*",
+      "destination": "https://ukxkjxucbpmcecomtmme.supabase.co/:path*"
+    }
+  ],
+  "functions": {
+    "api/song.js": {
+      "maxDuration": 60
+    }
+  }
 }

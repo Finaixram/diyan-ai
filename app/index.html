@@ -1501,7 +1501,7 @@ async function speakGemini(text) {
   await new Promise(res => { src.onended = res; setTimeout(res, buf.duration / rate * 1000 + 1500); src.start(); });   // never hang the voice queue
   face.sourceLevel = null; face.sourceVis = null; face.tv = [0, 0, 0]; ttsSrc = null; $("face").classList.remove("talking");
 }
-function voiceName() { return localStorage.getItem("diyan_voice") || "Puck"; }
+function voiceName() { return localStorage.getItem("diyan_voice") || (babyVoice() ? "Leda" : "Puck"); }   // Leda measured most child-like (about 400 Hz)
 // v4.16 baby voice (Ram, Dec 18: "baby voice for this instead lady speaking"): the same free Gemini voice, asked to speak as a
 // cheerful three-year-old boy and played 12% higher. Device voices (no Gemini key) get a raised pitch. "diyan_babyvoice" = "off" undoes it.
 const BABY_STYLE = "Read this aloud in the voice of a sweet, cheerful three-year-old little boy: small, high and giggly, but every word clear: ";
@@ -1555,7 +1555,7 @@ const Player = (() => {
     el("pl-ppicon").setAttribute("d", "M7 5h4v14H7zM13 5h4v14h-4z");
   }
   function pausedUI(p) { el("player").classList.toggle("paused", p); el("pl-ppicon").setAttribute("d", p ? "M8 5v14l11-7z" : "M7 5h4v14H7zM13 5h4v14h-4z"); }
-  audio.onplay = () => pausedUI(false); audio.onpause = () => pausedUI(true);
+  audio.onplay = () => { pausedUI(false); setStatus(""); }; audio.onpause = () => pausedUI(true);
   audio.onended = () => { if (kind !== "fm") next(); };
   audio.onerror = () => { if (list.length > 1 && idx < list.length - 1) { setStatus("That one didn't play, trying the next."); next(); } else setStatus("That didn't play. Try another song or station."); };
   function stopAll() { audio.pause(); if (yt && yt.stopVideo) try { yt.stopVideo(); } catch (e) {} }
@@ -1580,7 +1580,7 @@ const Player = (() => {
     let src = it.url;
     if (it.kind === "drive") { try { const t = await driveToken(); const r = await fetch("https://www.googleapis.com/drive/v3/files/" + it.id + "?alt=media", { headers: { Authorization: "Bearer " + t } });
       if (!r.ok) throw new Error(r.status); src = URL.createObjectURL(await r.blob()); } catch (e) { setStatus("Couldn't open that song from your Drive."); return; } }
-    audio.src = src; setVol(); audio.play().catch(() => setStatus("Tap play to start the music."));
+    audio.src = src; setVol(); audio.play().catch(() => { pausedUI(true); setStatus("Tap play to start the music."); });
   }
   async function bearer() { const s = !ownerTok() && sb && (await sb.auth.getSession()).data.session; return ownerTok() || (s && s.access_token); }
   async function driveToken() {
@@ -1607,7 +1607,8 @@ const Player = (() => {
     q = (q || "").trim(); if (!q) return say(tr("What should I play?"));
     lastQuery = q; setStatus("Finding " + q + "…");
     let items = only === "youtube" ? [] : await myMusic(q);
-    if (!items.length) { const s = await songs(q, only === "youtube" ? "youtube" : "");
+    if (!items.length) { const slow = setTimeout(() => setStatus("Still searching for " + q + "…"), 7000);
+      const s = await songs(q, only === "youtube" ? "youtube" : ""); clearTimeout(slow);
       items = (s.youtube || []).map(v => ({ kind: "youtube", src: "YouTube", id: v.id, title: v.title, by: v.by }))
         .concat((s.archive || []).map(a => ({ kind: "archive", src: "Free library", url: a.url, title: a.title, by: a.by }))); }
     setStatus("");
