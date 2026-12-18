@@ -172,7 +172,7 @@ body::before{background:radial-gradient(38% 30% at 18% 12%,#06b6d4cc,transparent
 <div class="app">
   <aside class="side">
     <div class="who"><h1>DIYAN</h1><p id="who-sub">Your personal AI</p></div>
-    <div class="hero" id="hero"><canvas id="aura" width="520" height="520" aria-hidden="true"></canvas><div class="sweep"></div><div class="ring r1"></div><div class="ring r2"></div>
+    <div class="hero" id="hero"><canvas id="aura" width="640" height="640" aria-hidden="true"></canvas><div class="sweep"></div><div class="ring r1"></div><div class="ring r2"></div>
       <div class="face" id="face"><canvas id="facecv" width="320" height="320" aria-label="DIYAN"></canvas><span class="dot"></span></div></div>
     <div class="langs" id="langs-side"></div>
     <button class="acct" id="acct-btn" onclick="openAccount()">Sign in</button>
@@ -1130,12 +1130,58 @@ function drawAura(t) {
     c.strokeStyle = ["rgba(34,211,238,.55)", "rgba(245,166,35,.45)", "rgba(168,85,247,.45)"][k]; c.lineWidth = W * (0.004 - k * 0.0008);
     for (let s = 0; s < 5 + k * 2; s++) { const a0 = rot + s * 6.283 / (5 + k * 2); c.beginPath(); c.arc(C, C, rr, a0, a0 + 0.55 - k * 0.12); c.stroke(); }
   }
+  drawCGI(c, W, C, R, t, breath);                                       // v4.8 film-style layers
   for (const p of aura.sparks) {                                       // orbiting sparks with a short tail
     p.a += p.v * 0.016 * (1 + aura.level * 1.5); const rr = W * 0.5 * p.r;
     for (let j = 0; j < 6; j++) { const a = p.a - p.v * j * 0.05, x = C + Math.cos(a) * rr, y = C + Math.sin(a) * rr;
       c.fillStyle = `hsla(${p.h},100%,70%,${(0.7 - j * 0.11) * (0.6 + 0.4 * breath)})`; c.beginPath(); c.arc(x, y, W * 0.0045 * p.s * (1 - j * 0.13), 0, 6.283); c.fill(); }
   }
   c.globalCompositeOperation = "source-over";
+}
+// v4.8 "Hollywood CGI" layers around the face (Ram, Dec 18: "Add more cgi effects on diyan face round").
+// All drawn on the same canvas each frame with additive light, a few hundred cheap shapes at most, so phones stay smooth.
+const cgi = { embers: Array.from({ length: 34 }, () => ({ a: Math.random() * 6.283, d: Math.random(), v: 0.15 + Math.random() * 0.35, s: 0.5 + Math.random() })),
+  bolt: null, nextBolt: 0, waves: [], lastWave: 0 };
+function drawCGI(c, W, C, R, t, breath) {
+  const lv = aura.level;
+  // 1. plasma halo: a soft bloom hugging the face edge, breathing
+  const g = c.createRadialGradient(C, C, R * 0.86, C, C, R * 1.32);
+  g.addColorStop(0, "rgba(34,211,238,0)"); g.addColorStop(0.25, `rgba(34,211,238,${0.16 + 0.14 * breath + lv * 0.25})`);
+  g.addColorStop(0.55, `rgba(99,102,241,${0.08 + 0.06 * breath + lv * 0.12})`); g.addColorStop(1, "rgba(99,102,241,0)");
+  c.fillStyle = g; c.beginPath(); c.arc(C, C, R * 1.32, 0, 6.283); c.fill();
+  // 2. comet: a bright head racing round the face with a long fading tail
+  const head = t / 1100 * (1 + lv);
+  for (let j = 0; j < 40; j++) { const a = head - j * 0.035, f = 1 - j / 40;
+    c.strokeStyle = `hsla(${190 + j * 2},100%,${70 + 20 * f}%,${0.9 * f * f})`; c.lineWidth = W * (0.002 + 0.006 * f);
+    c.beginPath(); c.arc(C, C, R * 0.985, a, a + 0.04); c.stroke(); }
+  c.fillStyle = "rgba(255,255,255,.95)"; c.beginPath(); c.arc(C + Math.cos(head) * R * 0.985, C + Math.sin(head) * R * 0.985, W * 0.007, 0, 6.283); c.fill();
+  // 3. holographic tick dial: fine marks, every 5th long, slowly counter-rotating, with a data blip
+  const rot = -t / 9000, rr = W * 0.415;
+  c.lineWidth = W * 0.0018;
+  for (let i = 0; i < 120; i++) { const a = rot + i * 6.283 / 120, long = i % 5 === 0, blip = Math.abs(((i - t / 60) % 120 + 120) % 120) < 3;
+    c.strokeStyle = blip ? "rgba(255,255,255,.9)" : `rgba(125,211,252,${long ? 0.45 : 0.18})`;
+    const l = W * (long ? 0.016 : 0.008); c.beginPath(); c.moveTo(C + Math.cos(a) * rr, C + Math.sin(a) * rr); c.lineTo(C + Math.cos(a) * (rr + l), C + Math.sin(a) * (rr + l)); c.stroke(); }
+  // 4. shockwave: a thin ring that rolls outward on each breath, and on every word while talking
+  if (t - cgi.lastWave > (lv > 0.2 ? 420 : 4200)) { cgi.waves.push(t); cgi.lastWave = t; }
+  cgi.waves = cgi.waves.filter(w0 => t - w0 < 1600);
+  for (const w0 of cgi.waves) { const k = (t - w0) / 1600;
+    c.strokeStyle = `rgba(165,243,252,${0.5 * (1 - k)})`; c.lineWidth = W * 0.004 * (1 - k) + 0.5;
+    c.beginPath(); c.arc(C, C, R * (1.0 + k * 0.4), 0, 6.283); c.stroke(); }
+  // 5. embers: tiny sparks drifting outward from the face and fading, faster when DIYAN speaks
+  for (const e of cgi.embers) { e.d += e.v * 0.006 * (1 + lv * 3); if (e.d > 1) { e.d = 0; e.a = Math.random() * 6.283; }
+    const r = R * (1.02 + e.d * 0.38), x = C + Math.cos(e.a + e.d * 0.6) * r, y = C + Math.sin(e.a + e.d * 0.6) * r;
+    c.fillStyle = `hsla(${35 + e.d * 160},100%,70%,${(1 - e.d) * 0.8})`; c.beginPath(); c.arc(x, y, W * 0.0035 * e.s * (1 - e.d * 0.5), 0, 6.283); c.fill(); }
+  // 6. electric arc: a short jagged bolt that jumps between two points on the ring now and then (often while talking)
+  if (t > cgi.nextBolt) { const a = Math.random() * 6.283, b = a + 0.35 + Math.random() * 0.5, pts = [];
+    for (let i = 0; i <= 9; i++) { const u = a + (b - a) * i / 9, jr = R * (1.08 + (i % 9 ? (Math.random() - 0.5) * 0.12 : 0)); pts.push([C + Math.cos(u) * jr, C + Math.sin(u) * jr]); }
+    cgi.bolt = { pts, at: t }; cgi.nextBolt = t + (lv > 0.2 ? 250 : 1400) + Math.random() * 1200; }
+  if (cgi.bolt && t - cgi.bolt.at < 180) { const f = 1 - (t - cgi.bolt.at) / 180;
+    for (const [lw, col] of [[W * 0.012, `rgba(56,189,248,${0.25 * f})`], [W * 0.003, `rgba(240,253,255,${0.95 * f})`]]) {
+      c.strokeStyle = col; c.lineWidth = lw; c.lineJoin = "round"; c.beginPath(); cgi.bolt.pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke(); } }
+  // 7. anamorphic lens streak: a thin horizontal flare through the face, glowing with the breath
+  const fl = c.createLinearGradient(C - W * 0.5, 0, C + W * 0.5, 0);
+  fl.addColorStop(0, "rgba(56,189,248,0)"); fl.addColorStop(0.5, `rgba(186,230,253,${0.10 + 0.10 * breath + lv * 0.2})`); fl.addColorStop(1, "rgba(56,189,248,0)");
+  c.fillStyle = fl; c.fillRect(0, C - W * 0.004, W, W * 0.008);
 }
 function faceLoop(t) {
   const target = face.sourceLevel ? face.sourceLevel() : face.target;
