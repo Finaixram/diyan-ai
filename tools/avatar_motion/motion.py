@@ -49,7 +49,7 @@ def track(keys, t):
             return {k: p0.get(k, 0) + (p1.get(k, 0) - p0.get(k, 0)) * a for k in KEYS}
     return dict(keys[-1][1])
 
-GAZE = float(os.environ.get("GAZE_K", "-0.9"))   # eyes counter-turn so he keeps looking at the viewer
+GAZE = float(os.environ.get("GAZE_K", "0.8"))   # sign checked on the gaze test: + keeps the eyes on the viewer   # eyes counter-turn so he keeps looking at the viewer
 def look(p):
     p = dict(p); p["gx"] = p.get("gx", 0) + GAZE * p.get("yaw", 0); return p
 
@@ -59,7 +59,7 @@ CLIPS = {
                        (3.4, {"smile": 0.6, "pitch": 1}), (4.6, look({"yaw": -9, "pitch": -1, "smile": 0.3})),
                        (5.6, look({"yaw": -9, "smile": 0.3})), (6.7, {"smile": 0.55, "pitch": 1}), (8.0, {})]),
   # funny faces for when nobody has used DIYAN for a while
-  "brow":  (2.6, False, [(0, {}), (0.7, {"eyebrow": 20, "roll": 6, "smile": 0.35, "gy": 6}), (1.7, {"eyebrow": 20, "roll": 6, "smile": 0.5, "gy": 6}), (2.6, {})]),
+  "brow":  (2.6, False, [(0, {}), (0.7, {"eyebrow": 30, "roll": 7, "smile": 0.45, "gy": 8}), (1.7, {"eyebrow": 30, "roll": 7, "smile": 0.6, "gy": 8}), (2.6, {})]),
   "wink":  (2.4, False, [(0, {}), (0.6, {"smile": 0.7, "roll": -4}), (0.9, {"smile": 0.8, "roll": -4, "wink": 24}), (1.4, {"smile": 0.8, "roll": -4, "wink": 24}),
                          (1.7, {"smile": 0.7, "roll": -4}), (2.4, {})]),
   "tilt":  (2.8, False, [(0, {}), (0.8, {"roll": -11, "pitch": -4, "gy": 10, "eyebrow": 10, "smile": 0.25}), (1.9, {"roll": -11, "pitch": -4, "gy": 10, "eyebrow": 10, "smile": 0.45}), (2.8, {})]),

@@ -24,7 +24,7 @@ jobs:
           python -c "from huggingface_hub import snapshot_download as s; s('KwaiVGI/LivePortrait', local_dir='lp/pretrained_weights', ignore_patterns=['*.git*','README.md','docs/*','liveportrait_animals/*'])"
       - name: Make clips
         working-directory: lp
-        env: { CLIPS: "${{ vars.AVATAR_CLIPS }}" }
+        env: { CLIPS: "idle,brow" }
         run: python ../tools/avatar_motion/motion.py ../app/avatar-hd.jpg ../out
       - name: Pack
         run: |
