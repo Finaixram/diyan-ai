@@ -237,6 +237,9 @@ body.langs-open .langbtn{background:rgba(34,211,238,.25)}
 @media (min-width:900px){.langbtn{margin:6px auto}}
 #bgfx{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
 @media (prefers-reduced-motion:reduce){#bgfx{display:none}}
+.drive-box{margin:14px 0 4px;padding:12px 14px;border:1px solid rgba(94,225,255,.28);border-radius:14px;background:rgba(20,40,70,.35)}
+.drive-box .btn{margin-top:8px}.ok-pill{color:#6dffb1}.small-btn{padding:6px 12px;font-size:13px}
+#drive-link{width:100%;margin-top:6px}
 </style>
 </head>
 <body>
@@ -437,7 +440,7 @@ function memNote() {
   $("mem-note").textContent = !user ? "Guest mode: chats are saved on this device only."
     : driveOn ? "Signed in: chats and memory are saved in your Google Drive (DIYAN folder), on every phone and laptop."
     : cloudOK ? "Signed in: your chats are private to you and follow you to every device."
-    : "Signed in: chats saved on this device (cloud memory isn't set up yet).";
+    : "Signed in: chats saved on this device. Open Account and press Connect Google Drive to keep them in your Drive.";
 }
 
 // ─── ACCOUNT ───────────────────────────────────────────────────────────────
@@ -477,6 +480,7 @@ function openAccount() {
       ${user.id === "owner" && !(sb && user.email) ? `<p class="small" style="margin-top:14px"><b>Sign in with your Gmail</b> (or any email): DIYAN emails you a sign-in link.</p>
       <input id="email" type="email" inputmode="email" autocomplete="email" placeholder="yourname@gmail.com">
       <button class="btn ghost" onclick="sendLink()">Send Gmail sign-in link</button>` : ""}
+      <div class="drive-box" id="drive-box">${driveBoxHTML()}</div>
       <div class="row"><button class="btn ghost" onclick="signOut()">Sign out</button>
       <button class="btn danger" onclick="forgetAll()">Delete all my chats</button></div>` + settingsHTML();
     card.querySelector("b").textContent = user.email || (user.id === "owner" ? "you (Telegram)" : "you");
@@ -605,6 +609,64 @@ function drivePush(now) {
       if (r.ok) localStorage.setItem("diyan_drive_at_" + who, (await r.json()).at || new Date().toISOString());
     } catch (e) { console.warn("drive save failed:", e); }
   }, now ? 0 : 4000);
+}
+
+// Connect Google Drive from DIYAN itself (v4.13; Ram, Dec 18: "Why depend on laptop" / "Find a way around it").
+// One time, from the phone or any browser: open Google's Allow page, press Allow, and DIYAN keeps the sign-in on its
+// own server. With a Google "desktop" app, Google then opens a page that can't load: its address carries the code,
+// so Ram copies that address and pastes it here. The laptop's diyan_drive_connect.bat still works as a backup.
+let driveState = localStorage.getItem("diyan_drive_state") || "";   // kept if the page reloads while Google is open
+function driveBoxHTML(step) {
+  if (!step && !driveOn && driveState && Date.now() - +(localStorage.getItem("diyan_drive_state_at") || 0) < 18 * 60e3) step = "paste";
+  if (driveOn && !step) return `<div class="opt"><span>Google Drive</span><span class="small ok-pill">Connected · DIYAN folder</span></div>
+    <button class="btn ghost small-btn" onclick="driveConnect()">Connect again</button>`;
+  if (step === "paste") return `<p class="small"><b>Step 2 of 2.</b> After you press <b>Allow</b>, Google opens a page that says it can't load. That's expected.
+    Copy the full address at the top of that page, come back here and press <b>Paste and finish</b>.</p>
+    <input id="drive-link" autocomplete="off" placeholder="http://127.0.0.1:53682/?state=…&code=…">
+    <div class="row"><button class="btn" onclick="driveFinish(true)">Paste and finish</button>
+    <button class="btn ghost" onclick="driveConnect()">Open Google again</button></div><p class="small" id="drive-msg"></p>`;
+  return `<p class="small"><b>Save chats in your Google Drive</b> so they follow you to every phone and laptop. One time only.</p>
+    <button class="btn" onclick="driveConnect()">Connect Google Drive</button><p class="small" id="drive-msg"></p>`;
+}
+function driveMsg(t) { const m = $("drive-msg"); if (m) m.textContent = t; else setStatus(t); }
+async function driveConnect() {
+  const bt = await brainBearer(); if (!bt) { driveMsg("Sign in to DIYAN first."); return; }
+  const tab = window.open("", "_blank");          // open now (inside the tap), fill in the address when it arrives
+  try {
+    const r = await fetch("/api/drive-connect", { headers: { Authorization: "Bearer " + bt } }), j = await r.json();
+    if (!r.ok) throw new Error(j.error || r.status);
+    if (!j.ready) { if (tab) tab.close(); driveMsg("DIYAN's Google link is being set up. Try again in a few minutes."); return; }
+    driveState = j.state; localStorage.setItem("diyan_drive_state", j.state); localStorage.setItem("diyan_drive_state_at", String(Date.now()));
+    if (tab) tab.location.href = j.url; else location.href = j.url;
+    if (j.kind === "web") { driveMsg("Press Allow on Google's page. DIYAN connects by itself."); setTimeout(driveLoad, 15000); return; }
+    const box = $("drive-box"); if (box) box.innerHTML = driveBoxHTML("paste");
+  } catch (e) { if (tab) tab.close(); driveMsg("Couldn't open Google: " + (e.message || e)); }
+}
+async function driveFinish(fromClip) {
+  const inp = $("drive-link");
+  if (fromClip && inp && !inp.value && navigator.clipboard && navigator.clipboard.readText) {
+    try { inp.value = (await navigator.clipboard.readText()) || ""; } catch (e) {}
+  }
+  const link = inp ? inp.value.trim() : "";
+  if (!link) { driveMsg("Copy the address from Google's page first, or paste it in the box."); if (inp) inp.focus(); return; }
+  driveMsg("Connecting…");
+  try {
+    const bt = await brainBearer();
+    const r = await fetch("/api/drive-connect", { method: "POST", headers: { Authorization: "Bearer " + bt, "Content-Type": "application/json" },
+      body: JSON.stringify({ link, state: driveState }) }), j = await r.json();
+    if (!r.ok || !j.ok) { driveMsg(j.error || "Not connected. Try once more."); return; }
+    if (j.driveApiOff) {
+      const box = $("drive-box");
+      if (box) box.innerHTML = `<p class="small"><b>Almost there.</b> Google Drive is switched off for DIYAN's Google app. Press the button, then <b>Enable</b>, then come back.</p>
+        <div class="row"><a class="btn" href="${j.enable}" target="_blank" rel="noopener">Turn on Drive</a>
+        <button class="btn ghost" onclick="driveLoad().then(()=>{const b=$('drive-box'); if(b) b.innerHTML=driveBoxHTML()})">I turned it on</button></div>`;
+      return;
+    }
+    driveState = ""; localStorage.removeItem("diyan_drive_state");
+    await driveLoad();
+    const box = $("drive-box"); if (box) box.innerHTML = driveBoxHTML();
+    setStatus("Google Drive connected. Chats and memory now save in your Drive.");
+  } catch (e) { driveMsg("Not connected: " + (e.message || e)); }
 }
 
 // ─── LONG-TERM MEMORY (mem0-style: small facts, private to the user) ───────
@@ -1797,7 +1859,7 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.12";
+const VERSION = "4.13";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 </body>

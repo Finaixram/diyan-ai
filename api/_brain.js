@@ -16,9 +16,11 @@ const KEYS_PATH = "brain/keys.json";
 const PROVIDERS = { GROQ_API_KEY: 1, GEMINI_API_KEY: 1, NVIDIA_NIM_API_KEY: 1, CEREBRAS_API_KEY: 1 };
 // Other secrets the brain may hold, each with the shape it must have.
 const EXTRA = { TELEGRAM_BOT_TOKEN: /^\d{5,15}:[A-Za-z0-9_-]{30,60}$/, TELEGRAM_CHAT_ID: /^-?\d{3,20}$/,
-  // DIYAN's Google Drive sign-in (Ram, Dec 18: Drive "so I can acess it from anywhere"), made once on his laptop.
+  // DIYAN's Google Drive sign-in (Ram, Dec 18: Drive "so I can acess it from anywhere"), made from DIYAN's Connect Google Drive button (or the laptop .bat).
   DIYAN_DRIVE_CLIENT_ID: /^[0-9]{6,20}-[a-z0-9]{10,64}\.apps\.googleusercontent\.com$/,
-  DIYAN_DRIVE_CLIENT_SECRET: /^[A-Za-z0-9_-]{16,80}$/, DIYAN_DRIVE_REFRESH_TOKEN: /^1\/\/[A-Za-z0-9_-]{20,400}$/ };
+  DIYAN_DRIVE_CLIENT_SECRET: /^[A-Za-z0-9_-]{16,80}$/, DIYAN_DRIVE_REFRESH_TOKEN: /^1\/\/[A-Za-z0-9_-]{20,400}$/,
+  // Dec 18 ("Why depend on laptop"): the app id may come from the pipeline's client_secret.json; its type sets the return page.
+  DIYAN_DRIVE_CLIENT_TYPE: /^(installed|web)$/ };
 
 function cors(req, res) {
   const o = req.headers.origin;
@@ -41,8 +43,8 @@ function send(res, code, obj) {
 
 // ── keys (private Blob) ──────────────────────────────────────────────────────
 let keyCache = { until: 0, keys: {} };
-async function getKeys() {
-  if (keyCache.until > Date.now()) return keyCache.keys;
+async function getKeys(fresh) {
+  if (!fresh && keyCache.until > Date.now()) return keyCache.keys;
   let keys = {};
   try {
     const { get } = require("@vercel/blob");
@@ -54,7 +56,7 @@ async function getKeys() {
 }
 async function saveKeys(incoming) {
   const { put } = require("@vercel/blob");
-  const keys = Object.assign({}, await getKeys().catch(() => ({})));
+  const keys = Object.assign({}, await getKeys(true).catch(() => ({})));   // fresh read, so nothing saved meanwhile is lost
   for (const [k, v] of Object.entries(incoming || {})) {
     if (typeof v !== "string") continue;
     if (PROVIDERS[k] && v.trim().length >= 10 && v.trim().length <= 400) keys[k] = v.trim();
