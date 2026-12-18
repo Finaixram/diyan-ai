@@ -1191,9 +1191,9 @@ function warpMouth(jaw, wide, press) {
         sample(sxx, sy, o);
       } else {                                                             // the opening: warm red inside, never black
         const t = (y - top) / Math.max(0.5, bot - top), e = Math.min(t, 1 - t) * 2, edge = Math.min(1, Math.abs(u) > 0.7 ? (1 - Math.abs(u)) / 0.3 : 1);
-        let r = 150 - 62 * Math.pow(e, 0.6), g = 66 - 32 * Math.pow(e, 0.6), b = 70 - 30 * Math.pow(e, 0.6);
-        if (t < 0.3 && G > 4) { const a = (1 - t / 0.3) * 0.85 * edge; r += (238 - r) * a; g += (230 - g) * a; b += (220 - b) * a; }   // upper teeth
-        if (t > 0.62 && G > 9) { const a = Math.min(1, (t - 0.62) / 0.2) * 0.7; r += (192 - r) * a; g += (104 - g) * a; b += (112 - b) * a; }  // tongue
+        let r = 138 - 66 * Math.pow(e, 0.6), g = 58 - 30 * Math.pow(e, 0.6), b = 62 - 28 * Math.pow(e, 0.6);
+        if (t < 0.32 && G > 4) { const a = (1 - t / 0.32) * 0.92 * edge; r += (238 - r) * a; g += (230 - g) * a; b += (220 - b) * a; }   // upper teeth
+        if (t > 0.7 && G > 9) { const a = Math.min(1, (t - 0.7) / 0.2) * 0.45; r += (170 - r) * a; g += (88 - g) * a; b += (96 - b) * a; }  // tongue
         if (t < 0.45) { const sh = 0.25 * (1 - t / 0.45); r *= 1 - sh; g *= 1 - sh; b *= 1 - sh; }   // soft shadow under the upper lip
         const cov = Math.min(1, y - top + 0.5, bot - y + 0.5);              // soft edge against the lips
         sample(sxx, ys, o); out[o] += (r - out[o]) * cov; out[o + 1] += (g - out[o + 1]) * cov; out[o + 2] += (b - out[o + 2]) * cov;
