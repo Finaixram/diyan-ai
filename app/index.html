@@ -1538,31 +1538,36 @@ const LIDS = [   // in avatar.jpg pixels: outer corner, inner corner, lash-line 
 const qc = (a, b, mid) => [2 * mid[0] - (a[0] + b[0]) / 2, 2 * mid[1] - (a[1] + b[1]) / 2];   // control point through mid
 const qp = (a, cp, b, u) => [(1 - u) * (1 - u) * a[0] + 2 * u * (1 - u) * cp[0] + u * u * b[0], (1 - u) * (1 - u) * a[1] + 2 * u * (1 - u) * cp[1] + u * u * b[1]];
 function drawLids(c, hi, hs, b) {
-  const e = b * b * (3 - 2 * b);                                             // smooth
+  // v4.14b (Ram: "Not releastic ... color and skin details match with original"): the lid is made only from the photo's
+  // own pixels. Column by column, the real skin between the brow and the lash line is pulled down over the eye, so tone,
+  // pores and the crease are his own; the photo's real upper lashes are flipped to hang from the closing edge.
+  const e = b * b * (3 - 2 * b), SKIN = 13, LASH = 5;
   for (const L of LIDS) {
-    const lowY = L.low[1] - 1.8 * e, edgeMid = [L.top[0] + (L.low[0] - L.top[0]) * e, L.top[1] + (lowY + 0.4 - L.top[1]) * e];
-    const o = [L.o[0], L.o[1] + 0.6 * e], i = [L.i[0], L.i[1] + 0.3 * e];
-    const cEdge = qc(o, i, edgeMid), top = [L.top[0], L.top[1] - L.crease], oT = [o[0] + (o[0] < i[0] ? -3 : 3), o[1] - 3], iT = [i[0] + (o[0] < i[0] ? 3 : -3), i[1] - 2];
-    const cTop = qc(oT, iT, top), x0 = Math.min(oT[0], iT[0]), x1 = Math.max(oT[0], iT[0]);
-    const lid = new Path2D(); lid.moveTo(...oT); lid.quadraticCurveTo(...cTop, ...iT); lid.lineTo(...i); lid.quadraticCurveTo(...cEdge, ...o); lid.closePath();
-    // soft shadow the lid casts on the eye just below its edge
-    if (e < 0.97) { c.save(); c.beginPath(); c.moveTo(...o); c.quadraticCurveTo(...cEdge, ...i); c.strokeStyle = `rgba(30,15,10,${0.35 * (1 - e)})`;
-      c.lineWidth = 3.2; c.filter = "blur(1.2px)"; c.translate(0, 1.6); c.stroke(); c.restore(); }
-    c.save(); c.clip(lid);
-    // skin: the band just above the crease, stretched down over the lid
-    const srcY = top[1] - 10, h = edgeMid[1] - top[1] + 4;
-    c.drawImage(hi, x0 * hs, srcY * hs, (x1 - x0) * hs, 9 * hs, x0, top[1] - 2, x1 - x0, h + 2);
-    const g = c.createLinearGradient(0, top[1] - 2, 0, edgeMid[1] + 1);        // rounded lid: crease shade, soft sheen, darker edge
-    g.addColorStop(0, "rgba(70,36,24,.38)"); g.addColorStop(0.3, "rgba(90,50,34,.10)"); g.addColorStop(0.55, "rgba(255,226,200,.07)"); g.addColorStop(1, "rgba(80,40,28,.36)");
-    c.fillStyle = g; c.fillRect(x0, top[1] - 3, x1 - x0, h + 6); c.restore();
-    // lash line and lashes along the moving edge (thicker towards the outer corner)
-    c.save(); c.lineCap = "round"; c.strokeStyle = "rgba(28,16,12,.9)"; c.lineWidth = 1.4 + 0.6 * e;
-    c.beginPath(); c.moveTo(...o); c.quadraticCurveTo(...cEdge, ...i); c.stroke();
-    const dir = o[0] < i[0] ? -1 : 1;
-    for (let k = 0; k <= 16; k++) {
-      const u = k / 16, [px, py] = qp(o, cEdge, i, u), len = (2.2 + 3.2 * (1 - u)) * (0.4 + 0.6 * e);
-      c.lineWidth = 0.7 + 0.5 * (1 - u); c.beginPath(); c.moveTo(px, py);
-      c.quadraticCurveTo(px + dir * len * 0.4, py + len * 0.5, px + dir * len * (0.55 + 0.4 * (1 - u)), py + len * 0.95 * e - len * 0.3 * (1 - e)); c.stroke();
+    const o = L.o, i = L.i, cT = qc(o, i, L.top), cL = qc(o, i, L.low);
+    const xa = Math.min(o[0], i[0]), xb = Math.max(o[0], i[0]);
+    const yAt = (cp, x) => { const u = (x - o[0]) / (i[0] - o[0]); return qp(o, cp, i, Math.min(1, Math.max(0, u)))[1]; };
+    const clip = new Path2D(); clip.moveTo(o[0], o[1] - SKIN);
+    for (let x = 0; x <= 24; x++) { const xx = o[0] + (i[0] - o[0]) * x / 24; clip.lineTo(xx, yAt(cT, xx) - SKIN); }
+    clip.lineTo(i[0], i[1] + 1); for (let x = 24; x >= 0; x--) { const xx = o[0] + (i[0] - o[0]) * x / 24; clip.lineTo(xx, yAt(cL, xx) + 0.6); } clip.closePath();
+    c.save(); c.clip(clip);
+    const step = 0.5;
+    for (let x = xa; x < xb; x += step) {
+      const ly = yAt(cT, x + step / 2), lo = yAt(cL, x + step / 2) - 1.4 * e, ey = ly + (lo + 0.3 - ly) * e, top = ly - SKIN;
+      if (ey - ly < 0.15) continue;
+      c.drawImage(hi, x * hs, (top - 1) * hs, step * hs, (SKIN - 3) * hs, x, top - 1, step + 0.35, ey - top + 0.6);   // real skin, pulled down
+    }
+    // rounded lid: the photo's own light, a touch darker towards the edge and in the fold, nothing painted on top
+    const ym = yAt(cT, (xa + xb) / 2), g = c.createLinearGradient(0, ym - SKIN, 0, ym + 22 * e);
+    g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(0.55, `rgba(255,236,220,${0.05 * e})`); g.addColorStop(1, `rgba(40,18,10,${0.22 * e})`);
+    c.fillStyle = g; c.fillRect(xa, ym - SKIN, xb - xa, 40);
+    c.restore();
+    // the photo's real upper lashes, flipped so they hang from the closing edge (fade in as the lid comes down)
+    c.save(); c.globalAlpha = Math.min(1, e * 1.4);
+    for (let x = xa; x < xb; x += step) {
+      const ly = yAt(cT, x + step / 2), lo = yAt(cL, x + step / 2) - 1.4 * e, ey = ly + (lo + 0.3 - ly) * e;
+      if (ey - ly < 0.6) continue; const len = LASH * (0.55 + 0.45 * e);
+      c.save(); c.translate(0, ey + 0.4); c.scale(1, -1);
+      c.drawImage(hi, x * hs, (ly - LASH + 0.8) * hs, step * hs, (LASH + 0.2) * hs, x, -len, step + 0.35, len); c.restore();
     }
     c.restore();
   }
