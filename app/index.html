@@ -358,8 +358,10 @@ async function loadCloud() {
   history = rows.filter(r => r.role !== "memory").map(r => ({ role: r.role, content: r.content, at: r.created_at }));
 }
 async function remember(role, content) {
-  history.push({ role, content, at: new Date().toISOString() });
+  const item = { role, content, at: new Date().toISOString() };
+  history.push(item);
   saveLocal();
+  if (driveOn) { driveAll.push(item); driveAll = driveAll.slice(-1000); drivePush(); }
   if (cloudOK) {
     const { error } = await sb.from(TABLE).insert({ user_id: user.id, role, content });
     if (error) console.warn("cloud save failed:", error.message);
@@ -367,11 +369,13 @@ async function remember(role, content) {
 }
 async function forgetAll() {
   history = []; localStorage.removeItem(localKey()); facts = []; localStorage.removeItem(factsKey());
+  if (driveOn) { driveAll = []; drivePush(true); }
   if (cloudOK) await sb.from(TABLE).delete().eq("user_id", user.id);
   drawChat(); closeSheet(); setStatus("Your chats were deleted.");
 }
 function memNote() {
   $("mem-note").textContent = !user ? "Guest mode: chats are saved on this device only."
+    : driveOn ? "Signed in: chats and memory are saved in your Google Drive (DIYAN folder), on every phone and laptop."
     : cloudOK ? "Signed in: your chats are private to you and follow you to every device."
     : "Signed in: chats saved on this device (cloud memory isn't set up yet).";
 }
@@ -486,12 +490,57 @@ async function onAuth(session) {
   const was = user && user.id;
   user = session ? session.user : null;
   if ((user && user.id) === was) return;
+  driveOn = false; driveAll = []; clearTimeout(drivePushT);
   $("acct-btn").textContent = user ? "Account" : "Sign in";
   $("acct-btn").classList.toggle("on", !!user);
   $("who-sub").textContent = user ? (user.email || "Signed in") : "Your personal AI";
   loadLocal(); loadFacts();
   if (user) await loadCloud();
   memNote(); drawChat();
+  if (user) driveLoad();
+}
+
+// ─── GOOGLE DRIVE (v4.10; Ram: Drive "so I can acess it from anywhere") ───
+// When signed in, DIYAN's brain keeps all chats (up to 1000) and memory in the DIYAN folder of Ram's Google Drive.
+// This device keeps its last 50 chats as an offline copy. First time on a device, its local chats are added to Drive;
+// after that Drive is the record, plus anything this device said since its last save.
+let driveOn = false, driveAll = [], drivePushT = null;
+async function brainBearer() {
+  const s = !ownerTok() && sb && (await sb.auth.getSession()).data.session;
+  return ownerTok() || (s && s.access_token) || "";
+}
+const hkey = h => String(h.at || "").slice(0, 19) + "|" + h.role + "|" + String(h.content).slice(0, 80);
+function mergeHist(a, b) {
+  const m = new Map(); for (const h of [...a, ...b]) if (h && h.content) m.set(hkey(h), h);
+  return [...m.values()].sort((x, y) => String(x.at).localeCompare(String(y.at))).slice(-1000);
+}
+async function driveLoad() {
+  driveOn = false;
+  const who = user && user.id, bt = await brainBearer(); if (!bt) return;
+  try {
+    const r = await fetch("/api/drive", { headers: { Authorization: "Bearer " + bt } });
+    if (!r.ok || (user && user.id) !== who) return;                 // not connected yet, or signed out meanwhile
+    const j = await r.json(), d = j.data || { facts: [], history: [] };
+    const since = localStorage.getItem("diyan_drive_at_" + who) || "";
+    const mine = since ? history.filter(h => String(h.at) > since) : history;
+    driveAll = mergeHist(d.history || [], mine);
+    facts = since ? (d.facts || []).slice(-20) : [...new Set([...(d.facts || []), ...facts])].slice(-20);
+    history = driveAll.slice(-KEEP_LOCAL); saveLocal(); localStorage.setItem(factsKey(), JSON.stringify(facts));
+    driveOn = true; memNote(); drawChat();
+    if (!j.data || mine.length || !since) drivePush(true);
+    else localStorage.setItem("diyan_drive_at_" + who, d.at || new Date().toISOString());
+  } catch (e) { console.warn("drive off:", e); }
+}
+function drivePush(now) {
+  if (!driveOn) return; clearTimeout(drivePushT);
+  drivePushT = setTimeout(async () => {
+    const who = user && user.id, bt = await brainBearer(); if (!bt || !who) return;
+    try {
+      const r = await fetch("/api/drive", { method: "POST", headers: { Authorization: "Bearer " + bt, "Content-Type": "application/json" },
+        body: JSON.stringify({ facts, history: driveAll }) });
+      if (r.ok) localStorage.setItem("diyan_drive_at_" + who, (await r.json()).at || new Date().toISOString());
+    } catch (e) { console.warn("drive save failed:", e); }
+  }, now ? 0 : 4000);
 }
 
 // ─── LONG-TERM MEMORY (mem0-style: small facts, private to the user) ───────
@@ -499,6 +548,7 @@ function factsKey() { return "diyan_facts_v1_" + (user ? user.id : "guest"); }
 function loadFacts() { try { facts = JSON.parse(localStorage.getItem(factsKey()) || "[]"); } catch { facts = []; } }
 async function saveFacts() {
   localStorage.setItem(factsKey(), JSON.stringify(facts));
+  drivePush();
   if (cloudOK) {   // one 'memory' row per user, replaced each time
     await sb.from(TABLE).delete().eq("user_id", user.id).eq("role", "memory");
     if (facts.length) await sb.from(TABLE).insert({ user_id: user.id, role: "memory", content: JSON.stringify(facts) });
@@ -1592,7 +1642,7 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.9";
+const VERSION = "4.10";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 </body>
