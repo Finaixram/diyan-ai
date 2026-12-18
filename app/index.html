@@ -1853,6 +1853,8 @@ async function toggleWhisper() {
 
 // ─── START ────────────────────────────────────────────────────────────────
 drawLangs(); loadLocal(); loadFacts(); memNote(); drawChat(); drawFace(0);
+if (/[?&]drivedemo=/.test(location.search)) setTimeout(() => { user = { id: "owner" }; openAccount(); const st = (location.search.match(/drivedemo=(\w+)/) || [])[1];
+  if (st === "paste") $("drive-box").innerHTML = driveBoxHTML("paste"); if (st === "on") { driveOn = true; $("drive-box").innerHTML = driveBoxHTML(); } }, 2600);   // PREVIEW ONLY
 if (ownerTok()) onAuth({ user: OWNER_USER });                       // Telegram sign-in needs no Supabase
 try {
   sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, detectSessionInUrl: true, flowType: "pkce", storageKey: "sb-ukxkjxucbpmcecomtmme-auth-token" } });
