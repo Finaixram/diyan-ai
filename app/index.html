@@ -1140,48 +1140,64 @@ function drawAura(t) {
 }
 // v4.8 "Hollywood CGI" layers around the face (Ram, Dec 18: "Add more cgi effects on diyan face round").
 // All drawn on the same canvas each frame with additive light, a few hundred cheap shapes at most, so phones stay smooth.
-const cgi = { embers: Array.from({ length: 34 }, () => ({ a: Math.random() * 6.283, d: Math.random(), v: 0.15 + Math.random() * 0.35, s: 0.5 + Math.random() })),
-  bolt: null, nextBolt: 0, waves: [], lastWave: 0 };
+const cgi = { embers: Array.from({ length: 64 }, () => ({ a: Math.random() * 6.283, d: Math.random(), v: 0.2 + Math.random() * 0.45, s: 0.7 + Math.random() * 1.3, h: Math.random() })),
+  bolts: [], nextBolt: 0, waves: [], lastWave: 0 };
+function boltPts(C, R, a, b) { const pts = [];
+  for (let i = 0; i <= 12; i++) { const u = a + (b - a) * i / 12, jr = R * (1.1 + (i % 12 ? (Math.random() - 0.5) * 0.2 : 0)); pts.push([C + Math.cos(u) * jr, C + Math.sin(u) * jr]); }
+  return pts; }
 function drawCGI(c, W, C, R, t, breath) {
-  const lv = aura.level;
-  // 1. plasma halo: a soft bloom hugging the face edge, breathing
-  const g = c.createRadialGradient(C, C, R * 0.86, C, C, R * 1.32);
-  g.addColorStop(0, "rgba(34,211,238,0)"); g.addColorStop(0.25, `rgba(34,211,238,${0.16 + 0.14 * breath + lv * 0.25})`);
-  g.addColorStop(0.55, `rgba(99,102,241,${0.08 + 0.06 * breath + lv * 0.12})`); g.addColorStop(1, "rgba(99,102,241,0)");
-  c.fillStyle = g; c.beginPath(); c.arc(C, C, R * 1.32, 0, 6.283); c.fill();
-  // 2. comet: a bright head racing round the face with a long fading tail
-  const head = t / 1100 * (1 + lv);
-  for (let j = 0; j < 40; j++) { const a = head - j * 0.035, f = 1 - j / 40;
-    c.strokeStyle = `hsla(${190 + j * 2},100%,${70 + 20 * f}%,${0.9 * f * f})`; c.lineWidth = W * (0.002 + 0.006 * f);
-    c.beginPath(); c.arc(C, C, R * 0.985, a, a + 0.04); c.stroke(); }
-  c.fillStyle = "rgba(255,255,255,.95)"; c.beginPath(); c.arc(C + Math.cos(head) * R * 0.985, C + Math.sin(head) * R * 0.985, W * 0.007, 0, 6.283); c.fill();
-  // 3. holographic tick dial: fine marks, every 5th long, slowly counter-rotating, with a data blip
-  const rot = -t / 9000, rr = W * 0.415;
-  c.lineWidth = W * 0.0018;
-  for (let i = 0; i < 120; i++) { const a = rot + i * 6.283 / 120, long = i % 5 === 0, blip = Math.abs(((i - t / 60) % 120 + 120) % 120) < 3;
-    c.strokeStyle = blip ? "rgba(255,255,255,.9)" : `rgba(125,211,252,${long ? 0.45 : 0.18})`;
-    const l = W * (long ? 0.016 : 0.008); c.beginPath(); c.moveTo(C + Math.cos(a) * rr, C + Math.sin(a) * rr); c.lineTo(C + Math.cos(a) * (rr + l), C + Math.sin(a) * (rr + l)); c.stroke(); }
-  // 4. shockwave: a thin ring that rolls outward on each breath, and on every word while talking
-  if (t - cgi.lastWave > (lv > 0.2 ? 420 : 4200)) { cgi.waves.push(t); cgi.lastWave = t; }
-  cgi.waves = cgi.waves.filter(w0 => t - w0 < 1600);
-  for (const w0 of cgi.waves) { const k = (t - w0) / 1600;
-    c.strokeStyle = `rgba(165,243,252,${0.5 * (1 - k)})`; c.lineWidth = W * 0.004 * (1 - k) + 0.5;
-    c.beginPath(); c.arc(C, C, R * (1.0 + k * 0.4), 0, 6.283); c.stroke(); }
-  // 5. embers: tiny sparks drifting outward from the face and fading, faster when DIYAN speaks
-  for (const e of cgi.embers) { e.d += e.v * 0.006 * (1 + lv * 3); if (e.d > 1) { e.d = 0; e.a = Math.random() * 6.283; }
-    const r = R * (1.02 + e.d * 0.38), x = C + Math.cos(e.a + e.d * 0.6) * r, y = C + Math.sin(e.a + e.d * 0.6) * r;
-    c.fillStyle = `hsla(${35 + e.d * 160},100%,70%,${(1 - e.d) * 0.8})`; c.beginPath(); c.arc(x, y, W * 0.0035 * e.s * (1 - e.d * 0.5), 0, 6.283); c.fill(); }
-  // 6. electric arc: a short jagged bolt that jumps between two points on the ring now and then (often while talking)
-  if (t > cgi.nextBolt) { const a = Math.random() * 6.283, b = a + 0.35 + Math.random() * 0.5, pts = [];
-    for (let i = 0; i <= 9; i++) { const u = a + (b - a) * i / 9, jr = R * (1.08 + (i % 9 ? (Math.random() - 0.5) * 0.12 : 0)); pts.push([C + Math.cos(u) * jr, C + Math.sin(u) * jr]); }
-    cgi.bolt = { pts, at: t }; cgi.nextBolt = t + (lv > 0.2 ? 250 : 1400) + Math.random() * 1200; }
-  if (cgi.bolt && t - cgi.bolt.at < 180) { const f = 1 - (t - cgi.bolt.at) / 180;
-    for (const [lw, col] of [[W * 0.012, `rgba(56,189,248,${0.25 * f})`], [W * 0.003, `rgba(240,253,255,${0.95 * f})`]]) {
-      c.strokeStyle = col; c.lineWidth = lw; c.lineJoin = "round"; c.beginPath(); cgi.bolt.pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke(); } }
-  // 7. anamorphic lens streak: a thin horizontal flare through the face, glowing with the breath
+  const lv = aura.level, pulse = 0.55 + 0.45 * breath + lv * 0.6;
+  // 1. god rays: soft beams of light turning slowly behind everything
+  c.save(); c.translate(C, C); c.rotate(t / 14000);
+  for (let i = 0; i < 12; i++) { c.rotate(6.283 / 12);
+    const g = c.createLinearGradient(R * 0.9, 0, W * 0.5, 0); g.addColorStop(0, `rgba(103,232,249,${0.16 * pulse})`); g.addColorStop(1, "rgba(103,232,249,0)");
+    c.fillStyle = g; c.beginPath(); c.moveTo(R * 0.9, -W * 0.006); c.lineTo(W * 0.5, -W * 0.03); c.lineTo(W * 0.5, W * 0.03); c.lineTo(R * 0.9, W * 0.006); c.fill(); }
+  c.restore();
+  // 2. plasma halo: a strong double bloom hugging the face edge
+  const g = c.createRadialGradient(C, C, R * 0.84, C, C, R * 1.42);
+  g.addColorStop(0, "rgba(34,211,238,0)"); g.addColorStop(0.18, `rgba(165,243,252,${0.35 * pulse})`); g.addColorStop(0.32, `rgba(34,211,238,${0.30 * pulse})`);
+  g.addColorStop(0.6, `rgba(129,140,248,${0.16 * pulse})`); g.addColorStop(1, "rgba(99,102,241,0)");
+  c.fillStyle = g; c.beginPath(); c.arc(C, C, R * 1.42, 0, 6.283); c.fill();
+  // 3. energy rim: a bright line right on the face edge, shimmering
+  c.strokeStyle = `rgba(207,250,254,${0.5 + 0.4 * breath})`; c.lineWidth = W * 0.004; c.shadowColor = "#22d3ee"; c.shadowBlur = W * 0.03;
+  c.beginPath(); c.arc(C, C, R * 0.955, 0, 6.283); c.stroke(); c.shadowBlur = 0;
+  // 4. twin comets: cyan and gold heads racing round in opposite directions with long glowing tails
+  for (const [dir, h0, speed] of [[1, 190, 950], [-1, 40, 1500]]) {
+    const head = dir * t / speed * (1 + lv * 1.5);
+    for (let j = 0; j < 56; j++) { const a = head - dir * j * 0.03, f = 1 - j / 56;
+      c.strokeStyle = `hsla(${h0 + j * 1.5},100%,${62 + 30 * f}%,${f * f})`; c.lineWidth = W * (0.003 + 0.012 * f);
+      c.beginPath(); c.arc(C, C, R * (dir > 0 ? 0.985 : 1.06), a, a + 0.035); c.stroke(); }
+    const hx = C + Math.cos(head) * R * (dir > 0 ? 0.985 : 1.06), hy = C + Math.sin(head) * R * (dir > 0 ? 0.985 : 1.06);
+    const hg = c.createRadialGradient(hx, hy, 0, hx, hy, W * 0.04); hg.addColorStop(0, "rgba(255,255,255,1)"); hg.addColorStop(0.3, `hsla(${h0},100%,70%,.8)`); hg.addColorStop(1, `hsla(${h0},100%,60%,0)`);
+    c.fillStyle = hg; c.beginPath(); c.arc(hx, hy, W * 0.04, 0, 6.283); c.fill(); }
+  // 5. holographic tick dial with a sweeping data blip
+  const rot = -t / 9000, rr = W * 0.415; c.lineWidth = W * 0.0022;
+  for (let i = 0; i < 120; i++) { const a = rot + i * 6.283 / 120, long = i % 5 === 0, d = ((i - t / 45) % 120 + 120) % 120, blip = d < 6;
+    c.strokeStyle = blip ? `rgba(255,255,255,${1 - d / 6})` : `rgba(125,211,252,${long ? 0.6 : 0.25})`;
+    const l = W * (long ? 0.02 : 0.01) * (blip ? 1.6 : 1); c.beginPath(); c.moveTo(C + Math.cos(a) * rr, C + Math.sin(a) * rr); c.lineTo(C + Math.cos(a) * (rr + l), C + Math.sin(a) * (rr + l)); c.stroke(); }
+  // 6. shockwaves: glowing rings rolling outward on each breath, and on every word while talking
+  if (t - cgi.lastWave > (lv > 0.2 ? 330 : 2100)) { cgi.waves.push(t); cgi.lastWave = t; }
+  cgi.waves = cgi.waves.filter(w0 => t - w0 < 1500);
+  for (const w0 of cgi.waves) { const k = (t - w0) / 1500;
+    c.strokeStyle = `rgba(165,243,252,${0.8 * (1 - k)})`; c.lineWidth = W * 0.008 * (1 - k) + 0.5;
+    c.beginPath(); c.arc(C, C, R * (0.98 + k * 0.48), 0, 6.283); c.stroke(); }
+  // 7. embers: many sparks flying outward from the face, gold to cyan, faster when DIYAN speaks
+  for (const e of cgi.embers) { e.d += e.v * 0.007 * (1 + lv * 3); if (e.d > 1) { e.d = 0; e.a = Math.random() * 6.283; }
+    const r = R * (1.0 + e.d * 0.42), x = C + Math.cos(e.a + e.d * 0.7) * r, y = C + Math.sin(e.a + e.d * 0.7) * r;
+    c.fillStyle = `hsla(${e.h < 0.5 ? 40 : 190},100%,${70 + 20 * (1 - e.d)}%,${(1 - e.d) * 0.95})`;
+    c.beginPath(); c.arc(x, y, W * 0.005 * e.s * (1 - e.d * 0.5), 0, 6.283); c.fill(); }
+  // 8. electric arcs: bright forked bolts crackling round the ring, often while talking
+  if (t > cgi.nextBolt) { const a = Math.random() * 6.283, b = a + 0.4 + Math.random() * 0.7;
+    cgi.bolts.push({ pts: boltPts(C, R, a, b), at: t }); if (Math.random() < 0.5) cgi.bolts.push({ pts: boltPts(C, R, a + 0.1, b - 0.2), at: t });
+    cgi.nextBolt = t + (lv > 0.2 ? 140 : 650) + Math.random() * 700; }
+  cgi.bolts = cgi.bolts.filter(bl => t - bl.at < 220);
+  for (const bl of cgi.bolts) { const f = 1 - (t - bl.at) / 220;
+    for (const [lw, col] of [[W * 0.02, `rgba(56,189,248,${0.3 * f})`], [W * 0.008, `rgba(125,211,252,${0.6 * f})`], [W * 0.0028, `rgba(255,255,255,${f})`]]) {
+      c.strokeStyle = col; c.lineWidth = lw; c.lineJoin = "round"; c.beginPath(); bl.pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke(); } }
+  // 9. anamorphic lens streak through the face, glowing with the breath
   const fl = c.createLinearGradient(C - W * 0.5, 0, C + W * 0.5, 0);
-  fl.addColorStop(0, "rgba(56,189,248,0)"); fl.addColorStop(0.5, `rgba(186,230,253,${0.10 + 0.10 * breath + lv * 0.2})`); fl.addColorStop(1, "rgba(56,189,248,0)");
-  c.fillStyle = fl; c.fillRect(0, C - W * 0.004, W, W * 0.008);
+  fl.addColorStop(0, "rgba(56,189,248,0)"); fl.addColorStop(0.5, `rgba(224,242,254,${0.3 * pulse})`); fl.addColorStop(1, "rgba(56,189,248,0)");
+  c.fillStyle = fl; c.fillRect(0, C - W * 0.006, W, W * 0.012);
 }
 function faceLoop(t) {
   const target = face.sourceLevel ? face.sourceLevel() : face.target;
