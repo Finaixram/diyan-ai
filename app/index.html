@@ -197,6 +197,15 @@ body::before{background:radial-gradient(38% 30% at 18% 12%,#06b6d4cc,transparent
 @media (min-width:900px){.main{background:linear-gradient(135deg,rgba(34,211,238,.04),rgba(99,102,241,.04))!important;-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}}
 .chat,.who h1,.who p,.chip{text-shadow:0 1px 6px rgba(0,0,0,.65)}
 body::after{opacity:.6}
+/* v4.9 round 5 (Ram: "Make background more transparent so that all graphics see clearly"): the coloured background
+   clouds are dimmed, glass panels lose their blur and most of their tint, so the light effects read clearly */
+body::before{opacity:.32}
+body::after{opacity:.25!important}
+.side,.main > .langs,.bar{background:linear-gradient(135deg,rgba(34,211,238,.025),rgba(99,102,241,.02))!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;border-color:rgba(140,210,255,.10)!important}
+.main{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+.msg.ai{background:linear-gradient(135deg,rgba(8,20,40,.62),rgba(20,30,60,.5))!important;-webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px)}
+.chip,.acct,.round:not(.mic),.bar input{background:rgba(6,14,30,.35)!important}
+.chat,.who h1,.who p,.chip,.acct{text-shadow:0 1px 3px rgba(0,0,0,.9),0 0 10px rgba(0,0,0,.6)}
 #bgfx{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
 @media (prefers-reduced-motion:reduce){#bgfx{display:none}}
 </style>
