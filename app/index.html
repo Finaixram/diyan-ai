@@ -208,7 +208,10 @@ body::before{background:radial-gradient(38% 30% at 18% 12%,#06b6d4cc,transparent
 // Supabase is used for sign-in and, once the diyan_chats table exists (app/setup.sql),
 // for chats that follow the user between phone and laptop. Row-level security keeps
 // each user's rows readable only by that user. Without sign-in, chats stay on this device.
-const SB_URL = "https://ukxkjxucbpmcecomtmme.supabase.co";
+const SB_DIRECT = "https://ukxkjxucbpmcecomtmme.supabase.co";
+// Jio and Airtel in India often block supabase.co ("Failed to fetch", Ram Dec 18), so on our own site
+// sign-in and sync go through /sb/, which Vercel forwards to Supabase (vercel.json).
+const SB_URL = /(^|\.)vercel\.app$/.test(location.hostname) ? location.origin + "/sb" : SB_DIRECT;
 const SB_KEY = "sb_publishable_Km5-GTukDS2DvP-Rc4T1tw_FioaoIoH";
 const TABLE  = "diyan_chats";
 const KEEP_LOCAL = 50, CONTEXT = 6;
@@ -375,9 +378,21 @@ async function sendLink() {
   const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: redirect } });
   $("sheet-card").innerHTML = error
     ? `<h2>Couldn't send the link</h2><p></p><button class="btn ghost" onclick="openAccount()">Try again</button>`
-    : `<h2>Check your email</h2><p>We sent a sign-in link to <b></b>. Open it on this device to finish signing in.</p><button class="btn ghost" onclick="closeSheet()">OK</button>`;
+    : `<h2>Check your email</h2><p>We sent a sign-in link to <b></b>. Tap it on this phone to finish signing in.</p>
+      <p class="small">If the link doesn't open (some mobile networks block it), press and hold the link in the email, tap Copy link, and paste it here.</p>
+      <input id="link-in" type="url" inputmode="url" placeholder="Paste the sign-in link">
+      <div class="row"><button class="btn" onclick="useLink()">Sign in with this link</button>
+      <button class="btn ghost" onclick="closeSheet()">Close</button></div>`;
   const slot = $("sheet-card").querySelector(error ? "p" : "b");
   slot.textContent = error ? error.message : email;
+}
+// Opens a pasted sign-in link through our own site, so it works even where the network blocks supabase.co.
+function useLink() {
+  const box = $("link-in"); let u;
+  try { u = new URL((box.value || "").trim()); } catch { box.focus(); return; }
+  if (!/\.supabase\.co$/.test(u.hostname) || !u.pathname.startsWith("/auth/v1/verify")) {
+    box.value = ""; box.placeholder = "That isn't the DIYAN sign-in link. Paste the link from the email."; box.focus(); return; }
+  location.href = SB_URL + u.pathname + u.search;
 }
 async function signOut() { await sb.auth.signOut(); closeSheet(); }
 
@@ -1170,11 +1185,11 @@ async function toggleWhisper() {
 // ─── START ────────────────────────────────────────────────────────────────
 drawLangs(); loadLocal(); loadFacts(); memNote(); drawChat(); drawFace(0);
 try {
-  sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, detectSessionInUrl: true, flowType: "pkce" } });
+  sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, detectSessionInUrl: true, flowType: "pkce", storageKey: "sb-ukxkjxucbpmcecomtmme-auth-token" } });
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.7";
+const VERSION = "4.8";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 </body>
