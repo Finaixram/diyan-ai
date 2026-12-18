@@ -732,16 +732,32 @@ function drivePush(now) {
 // so Ram copies that address and pastes it here. The laptop's diyan_drive_connect.bat still works as a backup.
 let driveState = localStorage.getItem("diyan_drive_state") || "";   // kept if the page reloads while Google is open
 function driveBoxHTML(step) {
-  if (!step && !driveOn && driveState && Date.now() - +(localStorage.getItem("diyan_drive_state_at") || 0) < 18 * 60e3) step = "paste";
+  if (!step && !driveOn && driveState && localStorage.getItem("diyan_drive_kind") !== "web" && Date.now() - +(localStorage.getItem("diyan_drive_state_at") || 0) < 18 * 60e3) step = "paste";
   if (driveOn && !step) return `<div class="opt"><span>Google Drive</span><span class="small ok-pill">Connected · DIYAN folder</span></div>
     <button class="btn ghost small-btn" onclick="driveConnect()">Connect again</button>`;
   if (step === "paste") return `<p class="small"><b>Step 2 of 2.</b> After you press <b>Allow</b>, Google opens a page that says it can't load. That's expected.
-    Copy the full address at the top of that page, come back here and press <b>Paste and finish</b>.</p>
+    On that page tap the <b>share icon</b> at the top right, then <b>Copy link</b>. Tap <b>X</b>, then <b>Paste and finish</b> here.</p>
     <input id="drive-link" autocomplete="off" placeholder="http://127.0.0.1:53682/?state=…&code=…">
     <div class="row"><button class="btn" onclick="driveFinish(true)">Paste and finish</button>
-    <button class="btn ghost" onclick="driveConnect()">Open Google again</button></div><p class="small" id="drive-msg"></p>`;
+    <button class="btn ghost" onclick="driveConnect()">Open Google again</button></div><p class="small" id="drive-msg"></p>${driveWebSetupHTML()}`;
   return `<p class="small"><b>Save chats in your Google Drive</b> so they follow you to every phone and laptop. One time only.</p>
-    <button class="btn" onclick="driveConnect()">Connect Google Drive</button><p class="small" id="drive-msg"></p>`;
+    <button class="btn" onclick="driveConnect()">Connect Google Drive</button><p class="small" id="drive-msg"></p>${driveWebSetupHTML()}`;
+}
+// One-tap Drive (Dec 18): choose the file Google gives for DIYAN's own "web" app once, and Allow then returns straight to
+// DIYAN with no address to copy. The file is read here and sent only to DIYAN's own server (owner sign-in).
+function driveWebSetupHTML() {
+  return `<details class="small" style="margin-top:8px"><summary>One-tap setup (no copying)</summary>
+    <p class="small">In Google Cloud, make an OAuth client of type <b>Web application</b> with this redirect address:<br><code>https://diyan-ai.vercel.app/api/drive-connect</code><br>
+    then download its file and choose it here.</p><input type="file" accept=".json,application/json" onchange="driveWebFile(this)"></details>`;
+}
+async function driveWebFile(inp) {
+  const f = inp.files && inp.files[0]; inp.value = ""; if (!f) return;
+  try {
+    const webApp = JSON.parse(await f.text()), bt = await brainBearer(); if (!bt) return driveMsg("Sign in to DIYAN first.");
+    const r = await fetch("/api/drive-connect", { method: "POST", headers: { Authorization: "Bearer " + bt, "Content-Type": "application/json" }, body: JSON.stringify({ webApp }) });
+    const j = await r.json(); if (!r.ok) return driveMsg(j.error || "That file didn't work.");
+    driveMsg("Saved. Now press Connect Google Drive: after Allow you come straight back.");
+  } catch (e) { driveMsg("That isn't Google's client file."); }
 }
 function driveMsg(t) { const m = $("drive-msg"); if (m) m.textContent = t; else setStatus(t); }
 async function driveConnect() {
@@ -751,9 +767,11 @@ async function driveConnect() {
     const r = await fetch("/api/drive-connect", { headers: { Authorization: "Bearer " + bt } }), j = await r.json();
     if (!r.ok) throw new Error(j.error || r.status);
     if (!j.ready) { if (tab) tab.close(); driveMsg("DIYAN's Google link is being set up. Try again in a few minutes."); return; }
-    driveState = j.state; localStorage.setItem("diyan_drive_state", j.state); localStorage.setItem("diyan_drive_state_at", String(Date.now()));
+    driveState = j.state; localStorage.setItem("diyan_drive_state", j.state); localStorage.setItem("diyan_drive_state_at", String(Date.now())); localStorage.setItem("diyan_drive_kind", j.kind || "");
     if (tab) tab.location.href = j.url; else location.href = j.url;
-    if (j.kind === "web") { driveMsg("Press Allow on Google's page. DIYAN connects by itself."); setTimeout(driveLoad, 15000); return; }
+    if (j.kind === "web") { driveMsg("Press Allow on Google's page. DIYAN connects by itself; close Google's page when it says connected.");
+      const back = () => { if (document.visibilityState === "visible") driveLoad().then(() => { const b = $("drive-box"); if (b && driveOn) { b.innerHTML = driveBoxHTML(); setStatus("Google Drive connected."); document.removeEventListener("visibilitychange", back); } }); };
+      document.addEventListener("visibilitychange", back); setTimeout(back, 15000); return; }
     const box = $("drive-box"); if (box) box.innerHTML = driveBoxHTML("paste");
   } catch (e) { if (tab) tab.close(); driveMsg("Couldn't open Google: " + (e.message || e)); }
 }
@@ -1994,7 +2012,7 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.15";
+const VERSION = "4.15.1";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 </body>

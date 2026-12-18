@@ -20,7 +20,12 @@ const EXTRA = { TELEGRAM_BOT_TOKEN: /^\d{5,15}:[A-Za-z0-9_-]{30,60}$/, TELEGRAM_
   DIYAN_DRIVE_CLIENT_ID: /^[0-9]{6,20}-[a-z0-9]{10,64}\.apps\.googleusercontent\.com$/,
   DIYAN_DRIVE_CLIENT_SECRET: /^[A-Za-z0-9_-]{16,80}$/, DIYAN_DRIVE_REFRESH_TOKEN: /^1\/\/[A-Za-z0-9_-]{20,400}$/,
   // Dec 18 ("Why depend on laptop"): the app id may come from the pipeline's client_secret.json; its type sets the return page.
-  DIYAN_DRIVE_CLIENT_TYPE: /^(installed|web)$/ };
+  DIYAN_DRIVE_CLIENT_TYPE: /^(installed|web)$/,
+  // Dec 18 (Ram stuck at the copy-the-address step twice): DIYAN's own Google "web" app, added once from the Account sheet,
+  // so Allow returns straight to DIYAN. Kept apart from the pipeline's app (the daily keys job would overwrite it otherwise),
+  // and the refresh token remembers which app made it.
+  DIYAN_WEB_CLIENT_ID: /^[0-9]{6,20}-[a-z0-9]{10,64}\.apps\.googleusercontent\.com$/, DIYAN_WEB_CLIENT_SECRET: /^[A-Za-z0-9_-]{16,80}$/,
+  DIYAN_DRIVE_TOKEN_KIND: /^(installed|web)$/ };
 
 function cors(req, res) {
   const o = req.headers.origin;
