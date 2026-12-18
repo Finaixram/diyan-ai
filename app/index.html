@@ -926,37 +926,45 @@ async function geocode(name) {
   const r = await fetch("https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&name=" + encodeURIComponent(name));
   const g = r.ok && (await r.json()).results; return g && g[0] ? { name: g[0].name + (g[0].admin1 ? ", " + g[0].admin1 : ""), lat: g[0].latitude, lon: g[0].longitude } : null;
 }
-async function weatherPlace(text, bare) {
+async function weatherPlace(text, bare) {      // {name, lat, lon}, or {name, q} when only the name is known, or null
   let named = bare ? text.replace(/[.?!]/g, "") : (text.match(/\b(?:in|at|for|near)\s+([^\d,.?!]{3,40})/i) || [])[1];
   if (named) named = named.replace(STOP, "").trim();
   if (named && named.length >= 3) {
-    const p = await geocode(named).catch(() => null);
-    if (p && (bare || /\b(my|i am|i'm|i live|current)\b/i.test(text))) localStorage.setItem("diyan_place", JSON.stringify(p));   // he said it's where he is
-    if (p) return p;
+    const p = (await geocode(named).catch(() => null)) || { name: named, q: named };
+    if (bare || /\b(my|i am|i'm|i live|current)\b/i.test(text)) localStorage.setItem("diyan_place", JSON.stringify(p));   // he said it's where he is
+    return p;
   }
-  try { const p = JSON.parse(localStorage.getItem("diyan_place") || "null"); if (p && p.lat) return p; } catch {}
+  try { const p = JSON.parse(localStorage.getItem("diyan_place") || "null"); if (p && (p.lat || p.q)) return p; } catch {}
   const f = facts.map(x => (x.match(/\b(?:lives? in|based in|located in|from|stays? in)\s+([A-Z][A-Za-z ]{2,30})/) || [])[1]).find(Boolean);
-  if (f) { const p = await geocode(f.trim()).catch(() => null); if (p) return p; }
+  if (f) return (await geocode(f.trim()).catch(() => null)) || { name: f.trim(), q: f.trim() };
   if (navigator.geolocation) {
     const pos = await new Promise(ok => navigator.geolocation.getCurrentPosition(ok, () => ok(null), { timeout: 8000, maximumAge: 3600e3 }));
-    if (pos) { const p = { name: "your current location", lat: +pos.coords.latitude.toFixed(3), lon: +pos.coords.longitude.toFixed(3), gps: 1 };
+    if (pos) { const p = { name: "your current location", lat: +pos.coords.latitude.toFixed(3), lon: +pos.coords.longitude.toFixed(3) };
       localStorage.setItem("diyan_place", JSON.stringify(p)); return p; }
   }
   return null;
+}
+async function getWeather(p) {                 // straight from Open-Meteo on this phone; if that's busy, through DIYAN's server (Open-Meteo, then wttr.in)
+  if (p.lat) try {
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto&forecast_days=3` +
+      "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max");
+    const w = await r.json();
+    if (r.ok && !w.error) { const c = w.current, d = w.daily;
+      return { source: "Open-Meteo", place: p.name, time: c.time.replace("T", " "), now: { t: c.temperature_2m, feels: c.apparent_temperature, desc: WMO[c.weather_code] || "mixed", hum: c.relative_humidity_2m, wind: c.wind_speed_10m },
+        days: d.time.map((t, i) => ({ date: t, desc: WMO[d.weather_code[i]] || "mixed", max: d.temperature_2m_max[i], min: d.temperature_2m_min[i], rain: d.precipitation_probability_max[i] })) }; }
+  } catch {}
+  const r = await fetch("/api/weather?" + (p.lat ? `lat=${p.lat}&lon=${p.lon}` : "q=" + encodeURIComponent(p.q || p.name)));
+  if (!r.ok) throw new Error("weather " + r.status);
+  const w = await r.json(); if (!w.place || p.lat) w.place = p.name; return w;
 }
 async function weatherFacts(text, bare) {
   const p = await weatherPlace(text, bare);
   if (!p) return " The user asked about the weather but you do NOT know where they are. Ask which city they are in. Never make up weather numbers.";
   try {
-    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto&forecast_days=3` +
-      "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m" +
-      "&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max");
-    if (!r.ok) throw new Error("weather " + r.status);
-    const w = await r.json(), c = w.current, d = w.daily, day = i => `${d.time[i]}: ${WMO[d.weather_code[i]] || "mixed"}, high ${Math.round(d.temperature_2m_max[i])} °C, ` +
-      `low ${Math.round(d.temperature_2m_min[i])} °C, chance of rain ${d.precipitation_probability_max[i] ?? "?"}%`;
-    return ` LIVE WEATHER for ${p.name}, from Open-Meteo just now (local time ${c.time.replace("T", " ")}): now ${Math.round(c.temperature_2m)} °C ` +
-      `(feels like ${Math.round(c.apparent_temperature)} °C), ${WMO[c.weather_code] || "mixed"}, humidity ${c.relative_humidity_2m}%, wind ${Math.round(c.wind_speed_10m)} km/h. ` +
-      `Today ${day(0)}. Tomorrow ${day(1)}. Day after ${day(2)}. Use ONLY these numbers, name the place, and keep it short. Never invent other weather numbers.`;
+    const w = await getWeather(p), R = Math.round, n = w.now, day = d => d ? `${d.date}: ${d.desc}, high ${R(d.max)} °C, low ${R(d.min)} °C, chance of rain ${d.rain ?? "?"}%` : "";
+    return ` LIVE WEATHER for ${w.place}, from ${w.source} just now (${w.time}): now ${R(n.t)} °C (feels like ${R(n.feels)} °C), ${n.desc}, humidity ${n.hum}%, ` +
+      `wind ${R(n.wind)} km/h. Today ${day(w.days[0])}. Tomorrow ${day(w.days[1])}. Day after ${day(w.days[2])}. ` +
+      `Use ONLY these numbers, name the place and say it is live from ${w.source}, and keep it short. Never invent other weather numbers.`;
   } catch (e) { return " You could not get live weather just now. Say so briefly and do not make up any weather numbers."; }
 }
 function buildMessages(text, extra = "") {
