@@ -6,6 +6,7 @@
 // GET  -> { ok, data: {facts, history, at} | null }      POST {facts, history, at} -> { ok, at }
 "use strict";
 const { cors, send, getKeys, ownerOnly } = require("./_brain");
+const guard = require("../app/memory-guard.js");   // same memory guard as the app (Ram, Dec 18 "Build all five")
 const API = "https://www.googleapis.com/drive/v3", UP = "https://www.googleapis.com/upload/drive/v3";
 const JSON_NAME = "diyan-memory.json", TXT_NAME = "DIYAN chats and memory.txt";
 let tok = { until: 0, v: "" }, folderId = "";
@@ -57,7 +58,7 @@ function readable(d) {
   return lines.join("\n");
 }
 const clean = b => {
-  const facts = (Array.isArray(b && b.facts) ? b.facts : []).filter(x => typeof x === "string").map(x => x.slice(0, 300)).slice(0, 300);
+  const facts = guard.clean(b && b.facts, 300);   // memory guard: only plain facts about the user are saved
   const history = (Array.isArray(b && b.history) ? b.history : []).filter(h => h && (h.role === "user" || h.role === "assistant") && typeof h.content === "string")
     .map(h => ({ role: h.role, content: h.content.slice(0, 8000), at: String(h.at || "").slice(0, 40) })).slice(-1000);
   return { facts, history, at: new Date().toISOString() };

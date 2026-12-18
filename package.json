@@ -2,8 +2,13 @@
   "name": "diyan-ai",
   "private": true,
   "description": "DIYAN AI: static app + the DIYAN brain (api/), free on Vercel",
-  "engines": { "node": ">=20" },
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
     "@vercel/blob": "2.9.0"
+  },
+  "scripts": {
+    "test": "node --test tests/memory-guard.test.js"
   }
 }

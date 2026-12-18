@@ -433,8 +433,12 @@ body.langs-open .langbtn{background:rgba(34,211,238,.25)}
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="memory-guard.js"></script>
 <script>
 "use strict";
+// Memory guard (memory-guard.js): only plain facts about the user reach memory and the AI. Fallback keeps the app working if the file is missing.
+const MG = window.MemGuard || { clean: (l, m) => (Array.isArray(l) ? l : []).filter(x => typeof x === "string" && x.length < 120).slice(-(m || 20)),
+  prompt: (l, how) => (l.length ? " What you remember about the user (" + how + "): " + l.join("; ") + "." : "") };
 // ─── CONFIG ────────────────────────────────────────────────────────────────
 // Supabase is used for sign-in and, once the diyan_chats table exists (app/setup.sql),
 // for chats that follow the user between phone and laptop. Row-level security keeps
@@ -532,7 +536,7 @@ async function loadCloud() {
   cloudOK = true;
   const rows = (data || []).reverse();
   const mem = rows.filter(r => r.role === "memory").pop();
-  if (mem) { try { facts = JSON.parse(mem.content); } catch {} }
+  if (mem) { try { facts = MG.clean(JSON.parse(mem.content)); } catch {} }
   history = rows.filter(r => r.role !== "memory").map(r => ({ role: r.role, content: r.content, at: r.created_at }));
 }
 async function remember(role, content) {
@@ -707,7 +711,7 @@ async function driveLoad() {
     const since = localStorage.getItem("diyan_drive_at_" + who) || "";
     const mine = since ? history.filter(h => String(h.at) > since) : history;
     driveAll = mergeHist(d.history || [], mine);
-    facts = since ? (d.facts || []).slice(-20) : [...new Set([...(d.facts || []), ...facts])].slice(-20);
+    facts = MG.clean(since ? (d.facts || []) : [...(d.facts || []), ...facts]);
     history = driveAll.slice(-KEEP_LOCAL); saveLocal(); localStorage.setItem(factsKey(), JSON.stringify(facts));
     driveOn = true; memNote(); drawChat();
     if (!j.data || mine.length || !since) drivePush(true);
@@ -786,7 +790,7 @@ async function driveFinish(fromClip) {
 
 // ─── LONG-TERM MEMORY (mem0-style: small facts, private to the user) ───────
 function factsKey() { return "diyan_facts_v1_" + (user ? user.id : "guest"); }
-function loadFacts() { try { facts = JSON.parse(localStorage.getItem(factsKey()) || "[]"); } catch { facts = []; } }
+function loadFacts() { try { facts = MG.clean(JSON.parse(localStorage.getItem(factsKey()) || "[]")); } catch { facts = []; } }
 async function saveFacts() {
   localStorage.setItem(factsKey(), JSON.stringify(facts));
   drivePush();
@@ -814,7 +818,7 @@ function splitMem(out) {
   return { text: out.slice(0, i).trim(), mem };
 }
 async function addFacts(list) {
-  const fresh = list.filter(f => !facts.some(x => x.toLowerCase() === f.toLowerCase()));
+  const fresh = MG.clean(list).filter(f => !facts.some(x => x.toLowerCase() === f.toLowerCase()));
   if (!fresh.length) return; facts = facts.concat(fresh).slice(-20); await saveFacts();
 }
 async function forgetFacts() { facts = []; await saveFacts(); openAccount(); setStatus("DIYAN forgot what it remembered about you."); }
@@ -829,7 +833,7 @@ async function waitFree(label) {
 }
 async function askAI(text, label) {
   const sys = PERSONA + " " + lang.reply + " If the user clearly writes in another of those languages, answer in that language instead." +
-    (facts.length ? " What you remember about the user (use only when relevant): " + facts.join("; ") + "." : "") + MEM_RULE;
+    MG.prompt(facts, "use only when relevant") + MEM_RULE;
   const messages = [{ role: "system", content: sys },
     ...history.slice(-CONTEXT * 2).map(m => ({ role: m.role, content: m.content })),
     { role: "user", content: text }];
@@ -1196,7 +1200,7 @@ async function weatherFacts(text, bare) {
 }
 function buildMessages(text, extra = "") {
   const sys = PERSONA + " " + lang.reply + " If the user clearly writes in another of those languages, answer in that language instead." + extra +
-    (facts.length ? " What you remember about the user (use naturally when it helps): " + facts.join("; ") + "." : "") + MEM_RULE;
+    MG.prompt(facts, "use naturally when it helps") + MEM_RULE;
   return [{ role: "system", content: sys }, ...history.slice(-CONTEXT * 2).map(m => ({ role: m.role, content: m.content })), { role: "user", content: text }];
 }
 async function answer(text) {
@@ -1994,7 +1998,7 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.15";
+const VERSION = "4.16";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 </body>
