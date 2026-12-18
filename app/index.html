@@ -1272,7 +1272,7 @@ function drawAura(t) {
   c.restore();
   // dissipate: full strength near the face, fading smoothly to nothing at the canvas edge (no hard edge anywhere)
   c.globalCompositeOperation = "destination-in";
-  const fade = c.createRadialGradient(C, C, W * 0.42, C, C, full / 2); fade.addColorStop(0, "#000"); fade.addColorStop(0.35, "rgba(0,0,0,.7)"); fade.addColorStop(0.75, "rgba(0,0,0,.3)"); fade.addColorStop(1, "rgba(0,0,0,0)");
+  const fade = c.createRadialGradient(C, C, W * 0.42, C, C, full / 2); fade.addColorStop(0, "#000"); fade.addColorStop(0.4, "rgba(0,0,0,.85)"); fade.addColorStop(0.8, "rgba(0,0,0,.45)"); fade.addColorStop(1, "rgba(0,0,0,.08)");
   c.fillStyle = fade; c.fillRect(0, 0, full, full); c.globalCompositeOperation = "source-over";
 }
 // v4.8 "Hollywood CGI" layers around the face (Ram, Dec 18: "Add more cgi effects on diyan face round").
