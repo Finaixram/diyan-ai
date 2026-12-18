@@ -166,9 +166,12 @@ body::before{background:radial-gradient(38% 30% at 18% 12%,#06b6d4cc,transparent
 .hero #aura{position:absolute;width:calc(var(--fs) + 110px);height:calc(var(--fs) + 110px);pointer-events:none;z-index:1}
 .hero .r3{display:none}
 @media (max-width:899px){.hero{height:calc(var(--fs) + 96px)}}
+#bgfx{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+@media (prefers-reduced-motion:reduce){#bgfx{display:none}}
 </style>
 </head>
 <body>
+<canvas id="bgfx" aria-hidden="true"></canvas>
 <div class="app">
   <aside class="side">
     <div class="who"><h1>DIYAN</h1><p id="who-sub">Your personal AI</p></div>
@@ -1326,6 +1329,51 @@ function drawCGI2(c, W, C, R, t, breath) {
     c.drawImage(c.canvas, 0, y, W, h, (Math.random() - 0.5) * W * 0.04, y, W, h); } }
   c.restore();
 }
+// v4.9 whole-screen effects (Ram: "The CGI effect need to spread entire not only near round"): a star/particle field
+// with depth, flowing energy streams, light beams from DIYAN's face, HUD circles and data lines, shooting streaks.
+// Drawn behind the glass at most 30 frames a second, at modest resolution, and paused when the app is hidden.
+const bg = { last: 0, stars: [], streaks: [], W: 0, H: 0 };
+function bgSize() { const cv = $("bgfx"); if (!cv) return; const k = Math.min(1.5, window.devicePixelRatio || 1);
+  bg.W = cv.width = Math.round(innerWidth * k); bg.H = cv.height = Math.round(innerHeight * k); bg.k = k;
+  bg.stars = Array.from({ length: Math.round(innerWidth * innerHeight / 5000) }, () => ({ x: Math.random(), y: Math.random(), z: 0.2 + Math.random() * 0.8, h: Math.random() })); }
+addEventListener("resize", bgSize); bgSize();
+function drawBG(t) {
+  const cv = $("bgfx"); if (!cv || document.hidden || t - bg.last < 33) return; bg.last = t;
+  const c = cv.getContext("2d"), W = bg.W, H = bg.H, k = bg.k, lv = aura.level, br = 0.5 + 0.5 * Math.sin(t / 670);
+  c.clearRect(0, 0, W, H); c.globalCompositeOperation = "lighter";
+  const fr = $("face").getBoundingClientRect(), fx = (fr.left + fr.width / 2) * k, fy = (fr.top + fr.height / 2) * k;
+  // light beams fanning out from the face across the whole screen
+  c.save(); c.translate(fx, fy); c.rotate(t / 26000);
+  for (let i = 0; i < 10; i++) { c.rotate(6.283 / 10); const L = Math.hypot(W, H);
+    const g = c.createLinearGradient(0, 0, L, 0); g.addColorStop(0, `rgba(103,232,249,${0.10 + 0.06 * br + lv * 0.08})`); g.addColorStop(1, "rgba(103,232,249,0)");
+    c.fillStyle = g; c.beginPath(); c.moveTo(0, 0); c.lineTo(L, -L * 0.06); c.lineTo(L, L * 0.06); c.fill(); }
+  c.restore();
+  // star / particle field drifting towards the viewer, faster when DIYAN talks
+  for (const p of bg.stars) { p.z -= 0.0025 * (1 + lv * 4); if (p.z < 0.05) { p.z = 1; p.x = Math.random(); p.y = Math.random(); }
+    const sx = fx + (p.x - 0.5) * W / p.z * 0.5, sy = fy + (p.y - 0.5) * H / p.z * 0.5; if (sx < 0 || sx > W || sy < 0 || sy > H) { p.z = 1; continue; }
+    c.fillStyle = `hsla(${p.h < 0.7 ? 190 : p.h < 0.9 ? 270 : 40},100%,${70 + 25 * (1 - p.z)}%,${(1 - p.z) * 0.9})`;
+    c.beginPath(); c.arc(sx, sy, (1.6 - p.z) * 1.6 * k, 0, 6.283); c.fill(); }
+  // energy streams: glowing ribbons flowing across the screen
+  for (let s = 0; s < 4; s++) { const yb = H * (0.15 + s * 0.23), amp = H * 0.05 * (1 + lv), ph = t / (1800 + s * 400) + s;
+    c.strokeStyle = ["rgba(34,211,238,.35)", "rgba(168,85,247,.3)", "rgba(16,185,129,.28)", "rgba(245,158,11,.25)"][s]; c.lineWidth = (2 + 1.5 * br) * k; c.beginPath();
+    for (let x = 0; x <= W; x += 12 * k) { const y = yb + Math.sin(x / W * 6.283 * 1.5 + ph) * amp + Math.sin(x / W * 6.283 * 4 - ph * 1.7) * amp * 0.3; x ? c.lineTo(x, y) : c.moveTo(x, y); }
+    c.stroke(); }
+  // HUD circles in the corners and data ticks along the edges
+  c.lineWidth = 1.2 * k;
+  for (const [cx, cy, r, sp] of [[W * 0.08, H * 0.12, 46 * k, 1], [W * 0.92, H * 0.55, 60 * k, -1], [W * 0.12, H * 0.85, 38 * k, 1]]) {
+    c.strokeStyle = "rgba(125,211,252,.35)"; c.beginPath(); c.arc(cx, cy, r, 0, 6.283); c.stroke();
+    c.strokeStyle = "rgba(34,211,238,.8)"; const a0 = sp * t / 1500; c.beginPath(); c.arc(cx, cy, r, a0, a0 + 1.2); c.stroke();
+    c.strokeStyle = "rgba(250,204,21,.6)"; c.beginPath(); c.arc(cx, cy, r * 0.7, -a0 * 1.3, -a0 * 1.3 + 0.8); c.stroke(); }
+  c.fillStyle = "rgba(125,211,252,.35)";
+  for (let i = 0; i < 40; i++) { const y = (i / 40 * H + t / 25) % H, w = (6 + (i * 37 % 20)) * k; c.fillRect(4 * k, y, w, 1.2 * k); c.fillRect(W - 4 * k - w, H - y, w, 1.2 * k); }
+  // shooting streaks now and then
+  if (Math.random() < 0.04 + lv * 0.1) bg.streaks.push({ x: Math.random() * W, y: Math.random() * H * 0.6, at: t });
+  bg.streaks = bg.streaks.filter(s => t - s.at < 700);
+  for (const s of bg.streaks) { const f = (t - s.at) / 700, x = s.x + f * W * 0.35, y = s.y + f * H * 0.2;
+    const g = c.createLinearGradient(x - 120 * k, y - 70 * k, x, y); g.addColorStop(0, "rgba(255,255,255,0)"); g.addColorStop(1, `rgba(224,242,254,${0.9 * (1 - f)})`);
+    c.strokeStyle = g; c.lineWidth = 2 * k; c.beginPath(); c.moveTo(x - 120 * k, y - 70 * k); c.lineTo(x, y); c.stroke(); }
+  c.globalCompositeOperation = "source-over";
+}
 function faceLoop(t) {
   const tv = face.sourceVis ? face.sourceVis() : face.tv;
   // jaw: a soft spring (slight overshoot feels alive); width and press ease more slowly, like real lips
@@ -1336,7 +1384,7 @@ function faceLoop(t) {
   const bt = face.blinkStart ? (t - face.blinkStart) / 160 : 9;           // 160 ms blink
   face.blink = bt < 1 ? bt : bt < 2 ? 2 - bt : 0;
   drawFace(face.open, face.blink, t);
-  drawAura(t);
+  drawAura(t); drawBG(t);
   requestAnimationFrame(faceLoop);
 }
 faceImg.onload = () => { requestAnimationFrame(faceLoop); if (/[?&]lipdemo\b/.test(location.search)) setTimeout(lipDemo, 300); };
