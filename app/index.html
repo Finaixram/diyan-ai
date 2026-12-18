@@ -1186,7 +1186,7 @@ function drawAura(t) {
   aura.level += ((talking ? 0.35 + face.open * 0.9 : 0) - aura.level) * 0.15;
   const breath = 0.5 + 0.5 * Math.sin(t / 670);                          // same 4.2 s rhythm as the glow
   const R = W * 0.355;                                                 // just outside the face circle
-  c.clearRect(0, 0, W, W); c.globalCompositeOperation = "lighter";
+  c.clearRect(0, 0, W, W); c.save(); c.beginPath(); c.arc(C, C, W * 0.5, 0, 6.283); c.clip(); c.globalCompositeOperation = "lighter";   // everything stays inside a circle: no square edges
   const N = 72;                                                        // voice ring
   for (let i = 0; i < N; i++) {
     const a = i / N * 6.283 - 1.571, wave = Math.sin(i * 0.9 + t / 180) * 0.5 + Math.sin(i * 2.3 - t / 260) * 0.5;
@@ -1206,7 +1206,7 @@ function drawAura(t) {
     for (let j = 0; j < 6; j++) { const a = p.a - p.v * j * 0.05, x = C + Math.cos(a) * rr, y = C + Math.sin(a) * rr;
       c.fillStyle = `hsla(${p.h},100%,70%,${(0.7 - j * 0.11) * (0.6 + 0.4 * breath)})`; c.beginPath(); c.arc(x, y, W * 0.0045 * p.s * (1 - j * 0.13), 0, 6.283); c.fill(); }
   }
-  c.globalCompositeOperation = "source-over";
+  c.restore(); c.globalCompositeOperation = "source-over";
 }
 // v4.8 "Hollywood CGI" layers around the face (Ram, Dec 18: "Add more cgi effects on diyan face round").
 // All drawn on the same canvas each frame with additive light, a few hundred cheap shapes at most, so phones stay smooth.
@@ -1224,10 +1224,10 @@ function drawCGI(c, W, C, R, t, breath) {
     c.fillStyle = g; c.beginPath(); c.moveTo(R * 0.9, -W * 0.006); c.lineTo(W * 0.5, -W * 0.05); c.lineTo(W * 0.5, W * 0.05); c.lineTo(R * 0.9, W * 0.006); c.fill(); }
   c.restore();
   // 2. plasma halo: a strong double bloom hugging the face edge
-  const g = c.createRadialGradient(C, C, R * 0.84, C, C, R * 1.6);
+  const g = c.createRadialGradient(C, C, R * 0.84, C, C, R * 1.4);
   g.addColorStop(0, "rgba(34,211,238,0)"); g.addColorStop(0.14, `rgba(224,250,255,${0.5 * pulse})`); g.addColorStop(0.28, `rgba(34,211,238,${0.45 * pulse})`);
-  g.addColorStop(0.55, `rgba(139,92,246,${0.26 * pulse})`); g.addColorStop(1, "rgba(99,102,241,0)");
-  c.fillStyle = g; c.beginPath(); c.arc(C, C, R * 1.6, 0, 6.283); c.fill();
+  g.addColorStop(0.6, `rgba(139,92,246,${0.26 * pulse})`); g.addColorStop(0.97, "rgba(99,102,241,0)");
+  c.fillStyle = g; c.beginPath(); c.arc(C, C, R * 1.4, 0, 6.283); c.fill();
   // 2b. spinning plasma ring: a colour wheel of light circling the face
   if (c.createConicGradient) { const cg = c.createConicGradient(t / 1800, C, C);
     [[0, "rgba(34,211,238,.0)"], [0.15, "rgba(34,211,238,.9)"], [0.3, "rgba(168,85,247,.0)"], [0.5, "rgba(245,158,11,.85)"], [0.65, "rgba(236,72,153,.0)"], [0.85, "rgba(168,85,247,.9)"], [1, "rgba(34,211,238,.0)"]].forEach(([o, col]) => cg.addColorStop(o, col));
@@ -1336,7 +1336,20 @@ function faceLoop(t) {
   drawAura(t);
   requestAnimationFrame(faceLoop);
 }
-faceImg.onload = () => requestAnimationFrame(faceLoop);
+faceImg.onload = () => { requestAnimationFrame(faceLoop); if (/[?&]lipdemo\b/.test(location.search)) setTimeout(lipDemo, 300); };
+// Preview only (?lipdemo): the mouth shapes side by side, for a still picture before the change goes live.
+function lipDemo() {
+  const list = [["rest", "sil"], ["ah", "AA"], ["ee", "EE"], ["oh", "OH"], ["oo", "UU"], ["m / b / p", "PP"], ["s", "SS"], ["k / g", "KK"]];
+  const S = 210, out = document.createElement("canvas"); out.width = S * 4; out.height = S * 2 + 40;
+  const oc = out.getContext("2d"); oc.fillStyle = "#0b1020"; oc.fillRect(0, 0, out.width, out.height);
+  const saved = { jaw: face.jaw, wide: face.wide, press: face.press };
+  list.forEach(([label, v], i) => { const [j, w, p] = VIS[v]; face.jaw = j; face.wide = w; face.press = p; drawFace(j, 0, 0);
+    const x = (i % 4) * S, y = Math.floor(i / 4) * (S + 20);
+    oc.save(); oc.beginPath(); oc.rect(x + 4, y + 4, S - 8, S - 8); oc.clip(); oc.drawImage($("facecv"), 60, 150, 200, 170, x + 4, y + 4, S - 8, (S - 8) * 0.85); oc.restore();
+    oc.fillStyle = "#e0f2fe"; oc.font = "600 18px system-ui"; oc.textAlign = "center"; oc.fillText(label, x + S / 2, y + S + 12); });
+  Object.assign(face, saved);
+  out.style.cssText = "position:fixed;inset:0;margin:auto;z-index:99;max-width:100vw;background:#0b1020"; document.body.appendChild(out);
+}
 function lipWord(word, rate) {      // device voices: follow each word as the voice reaches it
   const k = 1 / (rate || 1), seq = [...(word || "")].map(visOf).filter((v, i, arr) => i === 0 || v !== arr[i - 1] || v === "sil");
   lipQueue = seq.concat(["sil"]).map((v, i, arr) => ({ v, next: arr[i + 1] || "sil", ms: (["AA", "EE", "IH", "OH", "UU"].includes(v) ? 95 : v === "sil" ? 60 : 58) * k }));
