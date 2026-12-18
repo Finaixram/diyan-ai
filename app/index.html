@@ -1501,11 +1501,14 @@ async function speakGemini(text) {
   await new Promise(res => { src.onended = res; setTimeout(res, buf.duration / rate * 1000 + 1500); src.start(); });   // never hang the voice queue
   face.sourceLevel = null; face.sourceVis = null; face.tv = [0, 0, 0]; ttsSrc = null; $("face").classList.remove("talking");
 }
-function voiceName() { return localStorage.getItem("diyan_voice") || (babyVoice() ? "Leda" : "Puck"); }   // Leda measured most child-like (about 400 Hz)
+function voiceName() { return localStorage.getItem("diyan_voice") || "Puck"; }   // boy voice; Ram picks from the comparison samples
 // v4.16 baby voice (Ram, Dec 18: "baby voice for this instead lady speaking"): the same free Gemini voice, asked to speak as a
 // cheerful three-year-old boy and played 12% higher. Device voices (no Gemini key) get a raised pitch. "diyan_babyvoice" = "off" undoes it.
-const BABY_STYLE = "Read this aloud in the voice of a sweet, cheerful three-year-old little boy: small, high and giggly, but every word clear: ";
-const BABY_RATE = 1.12;
+// Dec 18, Ram on the first samples: "squeeze sound", "he is boy", "pronounce need little correct": no pitch squeeze, a natural
+// five-year-old boy, and the name said the Tamil way (Dhi-yaan).
+const BABY_STYLE = "Speak as a happy, confident little boy about five years old: a natural boy's voice, bright and playful, not squeaky, not a girl. " +
+  "Say the name Diyan as 'Dhi-yaan' (the Tamil name தியான்). Read: ";
+const BABY_RATE = 1.0;
 function babyVoice() { return localStorage.getItem("diyan_babyvoice") !== "off"; }
 let speakChain = Promise.resolve(), speakGen = 0;
 function stopSpeaking() {
@@ -1524,7 +1527,8 @@ async function speakInner(text) {
   }
   if (!window.speechSynthesis) return;
   const codes = lang.tts;
-  const u = new SpeechSynthesisUtterance(text); u.lang = codes[0]; u.rate = babyVoice() ? 1.05 : 1.0; if (babyVoice()) u.pitch = 1.75;
+  const said = ["en", "tg"].includes(lang.id) ? text.replace(/\bDIYAN\b|\bDiyan\b/g, "Dhiyaan") : text;    // the name, said the Tamil way
+  const u = new SpeechSynthesisUtterance(said); u.lang = codes[0]; u.rate = 1.0; if (babyVoice()) u.pitch = 1.3;   // a boy, not squeaky
   const v = pickVoice(codes);
   if (v) u.voice = v; else if (!["en", "tg"].includes(lang.id)) setStatus("No " + lang.name + " voice on this device; showing text only. Microsoft Edge has free " + lang.name + " voices.");
   let gotBoundary = false;
