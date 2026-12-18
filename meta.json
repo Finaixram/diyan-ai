@@ -1,0 +1,12 @@
+{
+ "idle": {
+  "frames": 192,
+  "fps": 24,
+  "loop": true
+ },
+ "brow": {
+  "frames": 62,
+  "fps": 24,
+  "loop": false
+ }
+}
