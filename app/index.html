@@ -1192,7 +1192,7 @@ function warpMouth(jaw, wide, press) {
       } else {                                                             // the opening: warm red inside, never black
         const t = (y - top) / Math.max(0.5, bot - top), e = Math.min(t, 1 - t) * 2, edge = Math.min(1, Math.abs(u) > 0.7 ? (1 - Math.abs(u)) / 0.3 : 1);
         let r = 138 - 66 * Math.pow(e, 0.6), g = 58 - 30 * Math.pow(e, 0.6), b = 62 - 28 * Math.pow(e, 0.6);
-        if (t < 0.32 && G > 4) { const a = (1 - t / 0.32) * 0.92 * edge; r += (238 - r) * a; g += (230 - g) * a; b += (220 - b) * a; }   // upper teeth
+        if (t < 0.22 && G > 9) { const a = (1 - t / 0.22) * 0.28 * edge; r += (196 - r) * a; g += (170 - g) * a; b += (160 - b) * a; }   // faint hint of teeth (Ram: no white line)
         if (t > 0.7 && G > 9) { const a = Math.min(1, (t - 0.7) / 0.2) * 0.45; r += (170 - r) * a; g += (88 - g) * a; b += (96 - b) * a; }  // tongue
         if (t < 0.45) { const sh = 0.25 * (1 - t / 0.45); r *= 1 - sh; g *= 1 - sh; b *= 1 - sh; }   // soft shadow under the upper lip
         const cov = Math.min(1, y - top + 0.5, bot - y + 0.5);              // soft edge against the lips
