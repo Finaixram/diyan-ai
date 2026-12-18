@@ -4,6 +4,7 @@
 //   POST {link, state}      -> exchanges the code from the page Google returns to, keeps the refresh token in the
 //                              private key store (same place the laptop script put it), makes the DIYAN folder.
 //   GET  ?code&state        -> same, for a Google "web" app that returns straight here.
+//   POST {webApp}           -> saves DIYAN's own Google web app (its downloaded client file), so Allow returns straight here.
 // The Google app is the pipeline's own client_secret.json (sent by GitHub, never typed). Scope drive.file only:
 // DIYAN sees just the files it makes. The laptop's diyan_drive_connect.bat still works as a backup.
 "use strict";
@@ -17,6 +18,12 @@ const SELF = "https://diyan-ai.vercel.app/api/drive-connect";
 const verifier = n => crypto.createHmac("sha256", "diyan-drive-pkce|" + (process.env.BLOB_READ_WRITE_TOKEN || "")).update(n).digest("base64url");
 const challenge = v => crypto.createHash("sha256").update(v).digest("base64url");
 const redirectFor = kind => (kind === "web" ? SELF : LOOPBACK);
+// Which Google app to use: DIYAN's own web app when it has been added (Allow comes straight back), else the pipeline's app.
+function app(k) {
+  if (k.DIYAN_WEB_CLIENT_ID && k.DIYAN_WEB_CLIENT_SECRET) return { kind: "web", id: k.DIYAN_WEB_CLIENT_ID, secret: k.DIYAN_WEB_CLIENT_SECRET };
+  if (k.DIYAN_DRIVE_CLIENT_ID) return { kind: k.DIYAN_DRIVE_CLIENT_TYPE === "web" ? "web" : "installed", id: k.DIYAN_DRIVE_CLIENT_ID, secret: k.DIYAN_DRIVE_CLIENT_SECRET };
+  return null;
+}
 
 function codeFrom(link) {
   const s = String(link || "").trim();
@@ -29,22 +36,22 @@ const errFrom = link => { const m = /[?&]error=([^&#\s]+)/.exec(String(link || "
 async function finish(code, state) {
   const st = unsign(state);
   if (!st || st.k !== "g" || !st.n) return [400, { error: "This Allow link is old. Press Connect Google Drive again." }];
-  const k = await getKeys(true);
-  if (!k.DIYAN_DRIVE_CLIENT_ID || !k.DIYAN_DRIVE_CLIENT_SECRET) return [503, { error: "DIYAN's Google app isn't set up yet." }];
+  const k = await getKeys(true), a = app(k);
+  if (!a || !a.secret) return [503, { error: "DIYAN's Google app isn't set up yet." }];
   const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ code, client_id: k.DIYAN_DRIVE_CLIENT_ID, client_secret: k.DIYAN_DRIVE_CLIENT_SECRET,
+    body: new URLSearchParams({ code, client_id: a.id, client_secret: a.secret,
       redirect_uri: st.r, grant_type: "authorization_code", code_verifier: verifier(st.n) }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.access_token) return [400, { error: "Google didn't accept that link (" + (j.error || r.status) + "). Press Connect Google Drive and try once more." }];
   if (!j.refresh_token) return [400, { error: "Google didn't give a lasting sign-in. Press Connect Google Drive again." }];
-  await saveKeys({ DIYAN_DRIVE_REFRESH_TOKEN: j.refresh_token });
+  await saveKeys({ DIYAN_DRIVE_REFRESH_TOKEN: j.refresh_token, DIYAN_DRIVE_TOKEN_KIND: a.kind });
   // Make (or find) the DIYAN folder now, so a switched-off Drive API shows up here and not later.
   const q = encodeURIComponent("name='DIYAN' and mimeType='application/vnd.google-apps.folder' and trashed=false");
   const auth = { Authorization: "Bearer " + j.access_token };
   let f = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)`, { headers: auth });
   if (f.status === 403) {
-    const project = String(k.DIYAN_DRIVE_CLIENT_ID).split("-")[0];
+    const project = String(a.id).split("-")[0];
     return [200, { ok: true, connected: true, driveApiOff: true,
       enable: "https://console.developers.google.com/apis/api/drive.googleapis.com/overview?project=" + project }];
   }
@@ -67,23 +74,31 @@ module.exports = async (req, res) => {
       const code = url.searchParams.get("code") || "";
       const [c, o] = code ? await finish(code, url.searchParams.get("state")) : [400, { error: "You didn't press Allow." }];
       res.statusCode = c; res.setHeader("Content-Type", "text/html; charset=utf-8"); res.setHeader("Cache-Control", "no-store");
-      return res.end(o.ok ? page("Google Drive connected", o.driveApiOff ? "One more step: open DIYAN and press Turn on Drive." : "DIYAN now saves your chats and memory in the DIYAN folder of your Drive.")
+      return res.end(o.ok ? page("Google Drive connected ✓", o.driveApiOff ? "One more step: open DIYAN and press Turn on Drive." : "DIYAN now saves your chats, memory and DIYAN Music in your Drive. You can close this page.")
                           : page("Not connected", String(o.error).replace(/[<>&]/g, "")));
     }
     const no = await ownerOnly(req);
     if (no) return send(res, no[0], { error: no[1] });
     if (req.method === "GET") {
-      const k = await getKeys(true);
-      if (!k.DIYAN_DRIVE_CLIENT_ID) return send(res, 200, { ok: true, ready: false, connected: !!k.DIYAN_DRIVE_REFRESH_TOKEN });
-      const kind = k.DIYAN_DRIVE_CLIENT_TYPE === "web" ? "web" : "installed", r = redirectFor(kind), n = crypto.randomBytes(18).toString("base64url");
+      const k = await getKeys(true), a = app(k);
+      if (!a) return send(res, 200, { ok: true, ready: false, connected: !!k.DIYAN_DRIVE_REFRESH_TOKEN });
+      const kind = a.kind, r = redirectFor(kind), n = crypto.randomBytes(18).toString("base64url");
       const state = sign({ k: "g", n, r, exp: Date.now() + 20 * 60e3 });
-      const auth = "https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({ client_id: k.DIYAN_DRIVE_CLIENT_ID,
+      const auth = "https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({ client_id: a.id,
         redirect_uri: r, response_type: "code", scope: SCOPE, access_type: "offline", prompt: "consent",
         include_granted_scopes: "true", state, code_challenge: challenge(verifier(n)), code_challenge_method: "S256" });
       return send(res, 200, { ok: true, ready: true, connected: !!k.DIYAN_DRIVE_REFRESH_TOKEN, kind, url: auth, state });
     }
     if (req.method === "POST") {
       let b = req.body; if (typeof b === "string") { try { b = JSON.parse(b); } catch (e) { b = {}; } }
+      if (b && b.webApp) {     // the client file Google gives for DIYAN's web app, chosen by Ram in the Account sheet
+        const w = (b.webApp.web || b.webApp), id = String(w.client_id || ""), secret = String(w.client_secret || "");
+        const uris = [].concat(w.redirect_uris || []);
+        if (!/\.apps\.googleusercontent\.com$/.test(id) || !secret) return send(res, 400, { error: "That isn't a Google OAuth client file." });
+        if (uris.length && !uris.includes(SELF)) return send(res, 400, { error: "Add " + SELF + " under Authorized redirect URIs in Google Cloud, save, download the file again and choose it." });
+        await saveKeys({ DIYAN_WEB_CLIENT_ID: id, DIYAN_WEB_CLIENT_SECRET: secret });
+        return send(res, 200, { ok: true, web: true });
+      }
       const link = String((b && b.link) || "").slice(0, 4000), why = errFrom(link);
       if (why) return send(res, 400, { error: why === "access_denied" ? "You pressed Cancel on Google's page. Press Connect Google Drive and choose Allow." : "Google said: " + why });
       const code = codeFrom(link);

@@ -17,8 +17,10 @@ async function access() {
   if (!k.DIYAN_DRIVE_REFRESH_TOKEN) { const e = new Error("drive not connected"); e.code = 503; throw e; }
   const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST",
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({ client_id: k.DIYAN_DRIVE_CLIENT_ID, client_secret: k.DIYAN_DRIVE_CLIENT_SECRET,
-      refresh_token: k.DIYAN_DRIVE_REFRESH_TOKEN, grant_type: "refresh_token" }) });
+    body: new URLSearchParams(Object.assign(k.DIYAN_DRIVE_TOKEN_KIND === "web" && k.DIYAN_WEB_CLIENT_ID
+        ? { client_id: k.DIYAN_WEB_CLIENT_ID, client_secret: k.DIYAN_WEB_CLIENT_SECRET }       // the app that made the token
+        : { client_id: k.DIYAN_DRIVE_CLIENT_ID, client_secret: k.DIYAN_DRIVE_CLIENT_SECRET },
+      { refresh_token: k.DIYAN_DRIVE_REFRESH_TOKEN, grant_type: "refresh_token" })) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || !j.access_token) { const e = new Error("Drive sign-in expired: press Connect Google Drive in DIYAN again"); e.code = 503; throw e; }
   tok = { until: Date.now() + (Math.min(j.expires_in || 3600, 3600) - 300) * 1000, v: j.access_token };
