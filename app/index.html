@@ -83,7 +83,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .sheet{position:fixed;inset:0;background:#000a;display:none;align-items:flex-end;justify-content:center;z-index:10}
 .sheet.open{display:flex}
 @media (min-width:600px){.sheet{align-items:center}}
-.card{width:100%;max-width:420px;background:var(--panel);border:1px solid var(--line);border-radius:20px 20px 0 0;padding:22px 20px calc(22px + env(safe-area-inset-bottom))}
+.card{width:100%;max-width:420px;background:var(--panel);border:1px solid var(--line);border-radius:20px 20px 0 0;padding:22px 20px calc(22px + env(safe-area-inset-bottom));max-height:92vh;max-height:calc(100dvh - 16px);overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 @media (min-width:600px){.card{border-radius:20px}}
 .card h2{font-size:19px;margin-bottom:6px}
 .card p{font-size:14px;color:var(--muted);line-height:1.55;margin-bottom:14px}
@@ -366,6 +366,7 @@ function openAccount() {
   }
   fillFacts();
   $("sheet").classList.add("open");
+  card.scrollTop = 0;   // open at the top, so the email box is the first thing seen (Ram, Dec 18: box was hidden above the screen)
 }
 async function sendLink() {
   const email = ($("email").value || "").trim();
@@ -1173,7 +1174,7 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.6";
+const VERSION = "4.7";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 </body>
