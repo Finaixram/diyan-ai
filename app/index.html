@@ -201,6 +201,30 @@ body{overflow:hidden;overscroll-behavior:none;position:fixed;inset:0;width:100%;
 @keyframes edge{to{--ang:360deg}}
 @keyframes sweep{from{background-position:120% 0}to{background-position:-60% 0}}
 .bar{position:relative}
+/* v4.16 in-app player: live FM, free library, his own DIYAN Music (Drive), YouTube's embedded player as the fallback */
+.player{display:flex;gap:12px;align-items:center;margin:0 12px 8px;padding:10px 12px;border-radius:18px;position:relative;overflow:hidden;
+  background:linear-gradient(135deg,rgba(34,211,238,.16),rgba(14,28,52,.55) 45%,rgba(245,185,66,.10));-webkit-backdrop-filter:blur(18px) saturate(160%);backdrop-filter:blur(18px) saturate(160%);
+  border:1px solid rgba(34,211,238,.45);box-shadow:0 0 22px rgba(34,211,238,.25),inset 0 0 18px rgba(34,211,238,.10)}
+.player[hidden]{display:none}
+.player::before{content:"";position:absolute;inset:-40%;background:conic-gradient(from 0deg,transparent 0 70%,rgba(34,211,238,.35) 80%,transparent 90%);animation:plspin 6s linear infinite;pointer-events:none;opacity:.55}
+.player > *{position:relative}
+@keyframes plspin{to{transform:rotate(360deg)}}
+.pl-yt{display:none;width:200px;height:200px;flex:0 0 200px;border-radius:12px;overflow:hidden;background:#000;border:1px solid rgba(34,211,238,.5)}
+.player.yt .pl-yt{display:block}
+.pl-yt iframe{width:200px;height:200px;border:0}
+.pl-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.pl-top{display:flex;align-items:center;gap:8px}
+.pl-src{font:700 11px/1 system-ui;letter-spacing:.12em;text-transform:uppercase;color:#04202a;background:var(--accent);padding:4px 8px;border-radius:999px;box-shadow:0 0 10px #22d3ee88}
+.pl-eq{display:flex;gap:3px;align-items:flex-end;height:16px}
+.pl-eq i{width:3px;background:linear-gradient(var(--gold),var(--accent));border-radius:2px;animation:pleq .9s ease-in-out infinite;height:30%}
+.pl-eq i:nth-child(2){animation-delay:-.3s}.pl-eq i:nth-child(3){animation-delay:-.6s}.pl-eq i:nth-child(4){animation-delay:-.15s}.pl-eq i:nth-child(5){animation-delay:-.45s}
+.player.paused .pl-eq i{animation-play-state:paused}
+@keyframes pleq{0%,100%{height:25%}50%{height:100%}}
+.pl-title{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 0 10px rgba(34,211,238,.6)}
+.pl-by{font-size:12px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pl-ctl{display:flex;gap:6px;margin-top:2px}
+.pl-ctl button{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:var(--text);background:rgba(8,18,36,.55);border:1px solid rgba(140,210,255,.25)}
+.pl-ctl .pl-pp{background:var(--accent);color:#04202a;border-color:var(--accent);box-shadow:0 0 12px #22d3ee99}
 .bar::before{content:"";position:absolute;left:0;right:0;top:-1px;height:2px;pointer-events:none;
   background:linear-gradient(90deg,transparent,#22d3ee,#a855f7,#f59e0b,transparent);background-size:200% 100%;animation:flow 3s linear infinite;opacity:.9}
 @keyframes flow{to{background-position:-200% 0}}
@@ -415,6 +439,21 @@ body.langs-open .langbtn{background:rgba(34,211,238,.25)}
     <div id="inapp-note"></div>
     <div class="chat" id="chat"></div>
     <div class="status" id="status"></div>
+    <div class="player" id="player" hidden>
+      <div class="pl-yt" id="pl-yt"><div id="pl-ytframe"></div></div>
+      <div class="pl-body">
+        <div class="pl-top"><span class="pl-src" id="pl-src">FM</span><span class="pl-eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></div>
+        <div class="pl-title" id="pl-title">…</div><div class="pl-by" id="pl-by"></div>
+        <div class="pl-ctl">
+          <button onclick="Player.prev()" aria-label="Previous"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M6 5h2v14H6zM20 5v14l-10-7z"/></svg></button>
+          <button class="pl-pp" id="pl-pp" onclick="Player.toggle()" aria-label="Pause"><svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><path id="pl-ppicon" d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg></button>
+          <button onclick="Player.next()" aria-label="Next"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M16 5h2v14h-2zM4 5v14l10-7z"/></svg></button>
+          <button onclick="Player.addSongs()" aria-label="Add my songs" title="Add my songs to DIYAN Music"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></button>
+          <button onclick="Player.stop()" aria-label="Stop"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
+      </div>
+      <input type="file" id="pl-file" accept="audio/*" multiple hidden>
+    </div>
     <div class="bar">
       <input id="text" placeholder="Message DIYAN" autocomplete="off" enterkeyhint="send" dir="auto">
       <button class="round" id="send" onclick="sendTyped()" aria-label="Send">
@@ -465,7 +504,7 @@ const PERSONA = "You are DIYAN, the user's own personal AI: quick, warm, a littl
   "torch (flashlight on/off), volume (up/down/mute), search (web), and laptop (ULTRON voice assistant, Jarvis research, laptop screenshot, laptop status, lock laptop, open an app on the laptop, and freefall: any other job on the laptop screen, which Freefall does by looking at the screen and clicking). " +
   "When the user asks for any of these, reply in one short sentence saying what the button does, and add a line starting with ##ACT: followed by a JSON array on one line. Fields: " +
   'alarm {hour 0-23, minute, label}; timer {seconds, label}; call {name, number}; sms {name, number, text}; whatsapp {name, number, text}; open {app}; maps {destination, mode: driving|walking|transit}; ' +
-  'music {query}; youtube {query}; camera {}; calendar {title, date YYYY-MM-DD, time HH:MM, minutes}; settings {page}; torch {on: true|false}; volume {direction: up|down|mute}; search {query}; ' +
+  'music {query} (plays inside DIYAN); youtube {query} (plays inside DIYAN); radio {query} (live FM inside DIYAN, query = station, language or city); camera {}; calendar {title, date YYYY-MM-DD, time HH:MM, minutes}; settings {page}; torch {on: true|false}; volume {direction: up|down|mute}; search {query}; ' +
   'laptop {command: ultron|jarvis|shot|status|lock|open|freefall, app, task (for freefall: the job in the user\'s words)}. Leave a number empty if the user did not give one. Example: ##ACT: [{"type":"alarm","hour":5,"minute":0,"label":"Wake up"}] ' +
   "Never claim an action is already done; the user still taps. Today is " + new Date().toDateString() + ".";
 
@@ -980,7 +1019,7 @@ async function askPollinationsKey(messages) {
 }
 
 let queue = Promise.resolve();                       // answer messages one at a time, in order
-function handle(text) { text = (text || "").trim(); if (!text) return; unlockAudio(); addBubble("user", text); queue = queue.then(() => answer(text)); }
+function handle(text) { text = (text || "").trim(); if (!text) return; unlockAudio(); MOTION.lastUse = performance.now(); if (MOTION.cur && MOTION.cur !== MOTION.idle) motionStop(); addBubble("user", text); queue = queue.then(() => answer(text)); }
 // ─── PHONE COMMANDS WITHOUT THE AI: simple rules in all six languages, so alarms and calls work even when the AI is busy ──
 const KW = {
   alarm: /alarm|alaram|wake me|எழுப்ப|அலாரம்|अलार्म|जगा|അലാറം|ഉണർത്ത|منبه/i,
@@ -1201,7 +1240,10 @@ function buildMessages(text, extra = "") {
 }
 async function answer(text) {
   stopSpeaking();
+  if (await Player.command(text)) return;          // v4.16: play / pause / next / stop / FM, all inside DIYAN
   const local = localActions(text);
+  const tune = local.acts.find(a => a.type === "music" || a.type === "youtube");
+  if (tune && !local.chatty) { const r = tr("Playing it here."); addBubble("assistant", r, true); say(r); Player.play(tune.query || "", tune.type === "youtube" ? "youtube" : ""); return; }
   if (local.acts.length && !local.chatty) {           // pure phone command: no AI needed, instant
     const auto = handsFree() && local.acts.some(a => NATIVE.includes(a.type));
     const reply = auto ? (DOING_REPLY[lang.id] || DOING_REPLY.en) : (DONE_REPLY[lang.id] || DONE_REPLY.en);
@@ -1254,7 +1296,9 @@ async function answer(text) {
     const last = [...$("chat").querySelectorAll(".msg.ai")].pop(); res.text = DONE_REPLY[lang.id] || DONE_REPLY.en; if (last) last.textContent = res.text;
   }
   const auto = handsFree() && acts.some(a => NATIVE.includes(a.type));
-  acts.forEach(a => actionCard(a, auto)); runHandsFree(acts);
+  const tunes = acts.filter(a => ["music", "youtube", "radio"].includes(a.type));
+  if (tunes.length) { const a = tunes[0]; a.type === "radio" ? Player.radio(a.query || "") : Player.play(a.query || "", a.type === "youtube" ? "youtube" : ""); }
+  acts.filter(a => !tunes.includes(a)).forEach(a => actionCard(a, auto)); runHandsFree(acts.filter(a => !tunes.includes(a)));
   if (res.ok) { await remember("user", text); await remember("assistant", res.text); }
   if (res.ok && res.mem && res.mem.length) addFacts(res.mem);
 }
@@ -1327,10 +1371,12 @@ const ACTIONS = {
   maps: { title: "Directions", fields: [["destination", "To"], ["mode", "How (driving, walking, transit)"]], btn: "Open Maps", note: "Google Maps opens with the route; you press start.",
     init: a => ({ destination: a.destination || "", mode: a.mode || "driving" }),
     run: v => go("https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(v.destination) + "&travelmode=" + encodeURIComponent(v.mode || "driving")) },
-  music: { title: "Play music", fields: [["query", "Song, artist or mood"]], btn: "Open YouTube Music", note: "YouTube Music opens the search; tap a song to play.",
-    run: v => go("https://music.youtube.com/search?q=" + encodeURIComponent(v.query || "")) },
-  youtube: { title: "YouTube", fields: [["query", "Search"]], btn: "Open YouTube", note: "YouTube opens the search.",
-    run: v => go("https://www.youtube.com/results?search_query=" + encodeURIComponent(v.query || "")) },
+  music: { title: "Play music", fields: [["query", "Song, artist or mood"]], btn: "Play in DIYAN", note: "Plays right here: your DIYAN Music first, then YouTube or the free library.",
+    run: v => Player.play(v.query || "") },
+  youtube: { title: "YouTube", fields: [["query", "Search"]], btn: "Play in DIYAN", note: "Plays in YouTube's own player inside DIYAN.",
+    run: v => Player.play(v.query || "", "youtube") },
+  radio: { title: "Live FM", fields: [["query", "Station, language or city"]], btn: "Play FM", note: "Live radio stations, free.",
+    run: v => Player.radio(v.query || "") },
   camera: { title: "Camera", fields: [], btn: "Open the camera", note: "Your camera app opens.", run: () => viaApp("camera", {}) },
   calendar: { title: "Calendar event or reminder", fields: [["title", "What"], ["date", "Date", "date"], ["time", "Time", "time"], ["minutes", "Minutes", "number"]], btn: "Open Calendar",
     note: "Your calendar opens with the event filled in; you press save.",
@@ -1428,7 +1474,7 @@ async function speakGemini(text) {
   const model = await ttsModel();
   const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", {
     method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": aiKey },
-    body: JSON.stringify({ contents: [{ parts: [{ text: "Say warmly and naturally: " + text }] }],
+    body: JSON.stringify({ contents: [{ parts: [{ text: (babyVoice() ? BABY_STYLE : "Say warmly and naturally: ") + text }] }],
       generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voiceName() } } } } }) });
   if (!r.ok) { if (r.status === 404) localStorage.removeItem("diyan_tts_model"); throw new Error("tts " + r.status); }
   const d = await r.json(); const part = (((d.candidates || [])[0] || {}).content || {}).parts || [];
@@ -1438,6 +1484,7 @@ async function speakGemini(text) {
   const buf = pcmToBuffer(audio.inlineData.data, audio.inlineData.mimeType);
   const src = audioCtx.createBufferSource(), an = audioCtx.createAnalyser(); an.fftSize = 1024;
   src.buffer = buf; src.connect(an); an.connect(audioCtx.destination);
+  const rate = babyVoice() ? BABY_RATE : 1; src.playbackRate.value = rate;   // a little higher and quicker, like a small child
   const data = new Float32Array(an.fftSize); ttsSrc = src;
   const freq = new Float32Array(an.frequencyBinCount), hz = audioCtx.sampleRate / an.fftSize;
   const band = (lo, hi) => { let s = 0, n = 0; for (let i = Math.floor(lo / hz); i <= Math.min(freq.length - 1, Math.ceil(hi / hz)); i++) { s += Math.pow(10, freq[i] / 10); n++; } return s / Math.max(1, n); };
@@ -1451,10 +1498,15 @@ async function speakGemini(text) {
     return lvl < 0.04 ? [0, wide * 0.3, 0.25] : [jaw, wide, 0]; };
   face.sourceLevel = () => 0;
   $("face").classList.add("talking");
-  await new Promise(res => { src.onended = res; setTimeout(res, buf.duration * 1000 + 1500); src.start(); });   // never hang the voice queue
+  await new Promise(res => { src.onended = res; setTimeout(res, buf.duration / rate * 1000 + 1500); src.start(); });   // never hang the voice queue
   face.sourceLevel = null; face.sourceVis = null; face.tv = [0, 0, 0]; ttsSrc = null; $("face").classList.remove("talking");
 }
 function voiceName() { return localStorage.getItem("diyan_voice") || "Puck"; }
+// v4.16 baby voice (Ram, Dec 18: "baby voice for this instead lady speaking"): the same free Gemini voice, asked to speak as a
+// cheerful three-year-old boy and played 12% higher. Device voices (no Gemini key) get a raised pitch. "diyan_babyvoice" = "off" undoes it.
+const BABY_STYLE = "Read this aloud in the voice of a sweet, cheerful three-year-old little boy: small, high and giggly, but every word clear: ";
+const BABY_RATE = 1.12;
+function babyVoice() { return localStorage.getItem("diyan_babyvoice") !== "off"; }
 let speakChain = Promise.resolve(), speakGen = 0;
 function stopSpeaking() {
   speakGen++; speakChain = Promise.resolve();
@@ -1464,12 +1516,15 @@ function stopSpeaking() {
 function say(text) { const g = speakGen; speakChain = speakChain.then(() => g === speakGen ? speak(text) : null); }
 async function speak(text) {
   if (!text) return;
+  Player.duck(true); try { await speakInner(text); } finally { Player.duck(false); }
+}
+async function speakInner(text) {
   if (aiKey && keyKind() === "gemini" && audioCtx && Date.now() > ttsOff && localStorage.getItem("diyan_tts") !== "device") {
     try { await speakGemini(text); return; } catch (e) { ttsOff = Date.now() + 10 * 60000; console.warn("Gemini voice off for 10 min:", e.message); }
   }
   if (!window.speechSynthesis) return;
   const codes = lang.tts;
-  const u = new SpeechSynthesisUtterance(text); u.lang = codes[0]; u.rate = 1.0;
+  const u = new SpeechSynthesisUtterance(text); u.lang = codes[0]; u.rate = babyVoice() ? 1.05 : 1.0; if (babyVoice()) u.pitch = 1.75;
   const v = pickVoice(codes);
   if (v) u.voice = v; else if (!["en", "tg"].includes(lang.id)) setStatus("No " + lang.name + " voice on this device; showing text only. Microsoft Edge has free " + lang.name + " voices.");
   let gotBoundary = false;
@@ -1479,6 +1534,161 @@ async function speak(text) {
     u.onend = u.onerror = () => { $("face").classList.remove("talking"); lipStop(); res(); };
     speechSynthesis.speak(u);
   });
+}
+
+
+// ─── IN-APP MUSIC (v4.16) ──────────────────────────────────────────────────
+// Ram, Dec 18: "When I ask diyan to play some Tamil song it is again given open link option to YouTube", "Free library and live FM",
+// "Implement both drive and free library and fm". Everything plays inside DIYAN:
+//   FM        live stations from the free Radio Browser directory (only https streams, so they play in the app)
+//   My music  his own songs in "DIYAN Music" in his Google Drive (added with the + button, from any device)
+//   YouTube   YouTube's own embedded player (shown, never downloaded), for a named song
+//   Free      free, legal recordings from the Internet Archive
+const Player = (() => {
+  const el = id => $(id), audio = new Audio(); audio.preload = "none";   // no crossOrigin: most radio streams send no CORS headers
+  let list = [], idx = -1, kind = "", yt = null, ytReady = null, vol = 1, ducked = false, drive = null, lastQuery = "";
+  const RB = ["https://de1.api.radio-browser.info", "https://nl1.api.radio-browser.info", "https://at1.api.radio-browser.info"];
+  const LANGW = { tamil: "tamil", தமிழ்: "tamil", hindi: "hindi", हिंदी: "hindi", malayalam: "malayalam", മലയാളം: "malayalam", arabic: "arabic", عربي: "arabic", english: "english", telugu: "telugu", kannada: "kannada" };
+  function show(src, title, by) {
+    el("player").hidden = false; el("player").classList.toggle("yt", kind === "youtube"); el("player").classList.remove("paused");
+    el("pl-src").textContent = src; el("pl-title").textContent = title || "…"; el("pl-by").textContent = by || "";
+    el("pl-ppicon").setAttribute("d", "M7 5h4v14H7zM13 5h4v14h-4z");
+  }
+  function pausedUI(p) { el("player").classList.toggle("paused", p); el("pl-ppicon").setAttribute("d", p ? "M8 5v14l11-7z" : "M7 5h4v14H7zM13 5h4v14h-4z"); }
+  audio.onplay = () => pausedUI(false); audio.onpause = () => pausedUI(true);
+  audio.onended = () => { if (kind !== "fm") next(); };
+  audio.onerror = () => { if (list.length > 1 && idx < list.length - 1) { setStatus("That one didn't play, trying the next."); next(); } else setStatus("That didn't play. Try another song or station."); };
+  function stopAll() { audio.pause(); if (yt && yt.stopVideo) try { yt.stopVideo(); } catch (e) {} }
+  function setVol() { const v = ducked ? 0.25 : vol; audio.volume = v; if (yt && yt.setVolume) try { yt.setVolume(Math.round(v * 100)); } catch (e) {} }
+  function loadYT() {
+    if (ytReady) return ytReady;
+    ytReady = new Promise(res => { window.onYouTubeIframeAPIReady = res; const s = document.createElement("script"); s.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(s); });
+    return ytReady;
+  }
+  async function playItem(i) {
+    if (!list.length) return; idx = (i + list.length) % list.length; const it = list[idx]; stopAll();
+    kind = it.kind; show(it.src, it.title, it.by);
+    if (it.kind === "youtube") {
+      await loadYT();
+      if (!yt) yt = new YT.Player("pl-ytframe", { width: 200, height: 200, videoId: it.id, playerVars: { autoplay: 1, playsinline: 1, rel: 0, modestbranding: 1 },
+        events: { onReady: e => { setVol(); e.target.playVideo(); },
+          onStateChange: e => { if (e.data === 0) next(); pausedUI(e.data === 2); },
+          onError: () => { setStatus("YouTube won't play that one here, trying the next."); next(); } } });
+      else { yt.loadVideoById(it.id); setVol(); }
+      return;
+    }
+    let src = it.url;
+    if (it.kind === "drive") { try { const t = await driveToken(); const r = await fetch("https://www.googleapis.com/drive/v3/files/" + it.id + "?alt=media", { headers: { Authorization: "Bearer " + t } });
+      if (!r.ok) throw new Error(r.status); src = URL.createObjectURL(await r.blob()); } catch (e) { setStatus("Couldn't open that song from your Drive."); return; } }
+    audio.src = src; setVol(); audio.play().catch(() => setStatus("Tap play to start the music."));
+  }
+  async function bearer() { const s = !ownerTok() && sb && (await sb.auth.getSession()).data.session; return ownerTok() || (s && s.access_token); }
+  async function driveToken() {
+    if (drive && drive.until > Date.now() + 60000) return drive.token;
+    const b = await bearer(); if (!b) throw new Error("sign in");
+    const r = await fetch("/api/drive?music=1", { headers: { Authorization: "Bearer " + b } }); if (!r.ok) throw new Error("drive " + r.status);
+    drive = await r.json(); return drive.token;
+  }
+  async function myMusic(q) {      // his own songs in DIYAN Music (Drive), matched by name
+    try { const t = await driveToken();
+      const r = await fetch("https://www.googleapis.com/drive/v3/files?pageSize=200&fields=files(id,name)&q=" + encodeURIComponent(`'${drive.folder}' in parents and trashed=false and mimeType contains 'audio/'`), { headers: { Authorization: "Bearer " + t } });
+      const files = (await r.json()).files || [];
+      const words = q.toLowerCase().split(/\s+/).filter(w => w.length > 1 && !/^(song|songs|play|my|the|music|பாட்டு|गाना)$/.test(w));
+      const hit = words.length ? files.filter(f => words.every(w => f.name.toLowerCase().includes(w))) : (/\bmy\b|என்|मेरा|എന്റെ/i.test(q) ? files : []);
+      return hit.map(f => ({ kind: "drive", src: "My music", id: f.id, title: f.name.replace(/\.[a-z0-9]+$/i, ""), by: "DIYAN Music" }));
+    } catch (e) { return []; }
+  }
+  async function songs(q, only) {
+    const b = await bearer(); if (!b) { setStatus("Sign in to DIYAN to play songs here."); return {}; }
+    const r = await fetch("/api/song?src=" + (only || "youtube,archive") + "&q=" + encodeURIComponent(q), { headers: { Authorization: "Bearer " + b } });
+    return r.ok ? r.json() : {};
+  }
+  async function play(q, only) {
+    q = (q || "").trim(); if (!q) return say(tr("What should I play?"));
+    lastQuery = q; setStatus("Finding " + q + "…");
+    let items = only === "youtube" ? [] : await myMusic(q);
+    if (!items.length) { const s = await songs(q, only === "youtube" ? "youtube" : "");
+      items = (s.youtube || []).map(v => ({ kind: "youtube", src: "YouTube", id: v.id, title: v.title, by: v.by }))
+        .concat((s.archive || []).map(a => ({ kind: "archive", src: "Free library", url: a.url, title: a.title, by: a.by }))); }
+    setStatus("");
+    if (!items.length) return say(tr("I couldn't find that song. Try saying it another way."));
+    list = items; playItem(0);
+  }
+  async function radio(q) {
+    q = (q || "").toLowerCase().replace(/\b(fm|radio|station|stations|play|live|channel)\b/g, " ").replace(/\s+/g, " ").trim();
+    const w = q.split(" ").find(x => LANGW[x]); const langq = w ? LANGW[w] : (!q ? ({ ta: "tamil", hi: "hindi", ml: "malayalam", ar: "arabic", tg: "tamil" })[lang.id] || "" : "");
+    const rest = q.split(" ").filter(x => !LANGW[x]).join(" ");
+    const qs = new URLSearchParams({ limit: "40", hidebroken: "true", order: "clickcount", reverse: "true" });
+    if (langq) qs.set("language", langq); if (rest) qs.set("name", rest);
+    setStatus("Tuning in…"); let st = [];
+    for (const host of RB) { try { const r = await fetch(host + "/json/stations/search?" + qs, { signal: AbortSignal.timeout(6000) }); if (r.ok) { st = await r.json(); break; } } catch (e) {} }
+    if (!st.length && rest && langq) { qs.delete("name"); for (const host of RB) { try { const r = await fetch(host + "/json/stations/search?" + qs); if (r.ok) { st = await r.json(); break; } } catch (e) {} } }
+    setStatus("");
+    st = st.filter(x => /^https:/i.test(x.url_resolved || "")).slice(0, 25);
+    if (!st.length) return say(tr("I couldn't find a live station for that."));
+    list = st.map(x => ({ kind: "fm", src: "Live FM", url: x.url_resolved, title: x.name.trim(), by: [x.state, x.country, x.language].filter(Boolean).join(" · ") }));
+    playItem(0);
+  }
+  function toggle() {
+    if (kind === "youtube" && yt) { const s = yt.getPlayerState && yt.getPlayerState(); s === 1 ? yt.pauseVideo() : yt.playVideo(); return; }
+    audio.paused ? audio.play() : audio.pause();
+  }
+  function next() { if (list.length) playItem(idx + 1); }
+  function prev() { if (list.length) playItem(idx - 1); }
+  function stop() { stopAll(); list = []; idx = -1; kind = ""; el("player").hidden = true; }
+  function duck(on) { ducked = on; setVol(); }
+  function addSongs() { el("pl-file").click(); }
+  el("pl-file").onchange = async e => {     // upload straight to his Drive's DIYAN Music folder (Google's resumable upload)
+    const files = [...e.target.files]; e.target.value = ""; if (!files.length) return;
+    let ok = 0;
+    for (const f of files) {
+      setStatus(`Saving ${f.name} to DIYAN Music (${ok + 1} of ${files.length})…`);
+      try { const t = await driveToken();
+        const start = await fetch("https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable", { method: "POST",
+          headers: { Authorization: "Bearer " + t, "Content-Type": "application/json", "X-Upload-Content-Type": f.type || "audio/mpeg" },
+          body: JSON.stringify({ name: f.name, parents: [drive.folder] }) });
+        const up = start.headers.get("Location"); if (!up) throw new Error(start.status);
+        const r = await fetch(up, { method: "PUT", headers: { "Content-Type": f.type || "audio/mpeg" }, body: f }); if (!r.ok) throw new Error(r.status); ok++;
+      } catch (err) { setStatus("Couldn't save " + f.name + ": connect Google Drive first (Account > Connect Google Drive)."); return; }
+    }
+    setStatus(""); say(tr(ok === 1 ? "Saved to your DIYAN Music." : `Saved ${ok} songs to your DIYAN Music.`));
+  };
+  // voice / typed commands
+  const STOP = /^(stop|stop (the )?(music|song|radio|fm)|music off|நிறுத்து|बंद करो|रोको|നിർത്ത്|أوقف)\b/i;
+  const PAUSE = /^(pause|pause (the )?(music|song|radio)|hold on)\b/i, RESUME = /^(resume|continue|play again|unpause)\b/i;
+  const NEXT = /^(next|skip|next (song|station|one|track)|அடுத்த|अगला|അടുത്ത)/i, PREV = /^(previous|back|previous (song|station))/i;
+  const LOUD = /\b(louder|volume up)\b/i, SOFT = /\b(softer|quieter|volume down)\b/i;
+  const FM = /\b(fm|radio|station)\b|ரேடியோ|रेडियो|റേഡിയോ|راديو/i;
+  const PLAY = /^(?:please\s+)?(?:play|பாடு|போடு|बजाओ|चलाओ|ചെയ്യൂ|ഇടൂ|شغل)\s+(.+)|^(.+?)\s+(?:song|songs|பாட்டு|பாடல்|गाना|गाने|പാട്ട്)\s*(?:play|போடு|बजाओ|ഇടൂ)?$|^(.+?)\s+(?:போடு|बजाओ|ഇടൂ)$/i;
+  async function command(text) {
+    const t = (text || "").trim().replace(/[.!?]+$/, ""); if (!t) return false;
+    const reply = r => { addBubble("assistant", r, true); say(r); return true; };
+    if (list.length && STOP.test(t)) { stop(); return reply(tr("Stopped.")); }
+    if (list.length && PAUSE.test(t)) { kind === "youtube" && yt ? yt.pauseVideo() : audio.pause(); return reply(tr("Paused.")); }
+    if (list.length && RESUME.test(t)) { kind === "youtube" && yt ? yt.playVideo() : audio.play(); return reply(tr("Playing.")); }
+    if (list.length && NEXT.test(t)) { next(); return reply(tr(kind === "fm" ? "Next station." : "Next song.")); }
+    if (list.length && PREV.test(t)) { prev(); return reply(tr("Going back.")); }
+    if (list.length && (LOUD.test(t) || SOFT.test(t))) { vol = Math.max(0.1, Math.min(1, vol + (LOUD.test(t) ? 0.2 : -0.2))); setVol(); return reply(tr(LOUD.test(t) ? "Louder." : "Softer.")); }
+    const m = t.match(PLAY);
+    if (FM.test(t) && (m || /^(?:tamil|hindi|malayalam|arabic|english)?\s*(fm|radio)/i.test(t) || /\b(play|put on|tune)\b/i.test(t))) {
+      addBubble("assistant", tr("Tuning in live FM."), true); radio(t); return true; }
+    if (m) { const q = (m[1] || m[2] || m[3] || "").trim(); if (q && !/^(a\s+)?(game|video game|cricket|football)\b/i.test(q)) {
+      addBubble("assistant", tr("Playing it here."), true); play(q); return true; } }
+    return false;
+  }
+  function demo(id, title, by) { list = [{ kind: "youtube", src: "YouTube", id, title, by }]; playItem(0); }   // preview only (?plyt=)
+  return { play, radio, toggle, next, prev, stop, duck, addSongs, command, demo, get playing() { return list.length > 0; } };
+})();
+{ const P = new URLSearchParams(location.search);    // preview only: ?plfm=tamil  or  ?plyt=<video id>&pltitle=...
+  if (P.get("plfm")) setTimeout(() => Player.radio(P.get("plfm")), 1500);
+  if (P.get("plyt")) setTimeout(() => Player.demo(P.get("plyt"), P.get("pltitle") || "", P.get("plby") || ""), 1500); }
+function tr(en) {       // short player lines in the chosen language
+  const T = { "Playing it here.": { ta: "இங்கேயே போடுறேன்.", hi: "यहीं चला रहा हूँ।", ml: "ഇവിടെ തന്നെ ഇടുന്നു.", ar: "أشغّلها هنا.", tg: "Inga ye podren." },
+    "Tuning in live FM.": { ta: "லைவ் எஃப்எம் போடுறேன்.", hi: "लाइव एफएम चला रहा हूँ।", ml: "ലൈവ് എഫ്എം ഇടുന്നു.", ar: "أشغّل راديو مباشر.", tg: "Live FM podren." },
+    "Stopped.": { ta: "நிறுத்திட்டேன்.", hi: "बंद कर दिया।", ml: "നിർത്തി.", ar: "توقفت.", tg: "Niruthiten." },
+    "Next song.": { ta: "அடுத்த பாட்டு.", hi: "अगला गाना।", ml: "അടുത്ത പാട്ട്.", ar: "الأغنية التالية.", tg: "Next paattu." },
+    "Next station.": { ta: "அடுத்த ஸ்டேஷன்.", hi: "अगला स्टेशन।", ml: "അടുത്ത സ്റ്റേഷൻ.", ar: "المحطة التالية.", tg: "Next station." } };
+  return (T[en] && T[en][lang.id]) || en;
 }
 
 // ─── LIP-SYNC FACE (2D: the jaw opens on vowels, closes on m/b/p, following the spoken words) ──
@@ -1520,6 +1730,8 @@ function drawFace(open, blink = 0, t = 0) {
   c.imageSmoothingQuality = "high";
   c.translate(160 + Math.sin(t / 900) * 2 * talk, 160 + Math.sin(t / 1300) * 1.5 * talk); c.rotate(Math.sin(t / 1700) * 0.012 * talk); c.translate(-160, -160);
   c.drawImage(hi, -4, -4, 328, 328);
+  const mv = motionFrame();                          // v4.16: head turns, smile and funny faces, made from his own face (still when talking)
+  if (mv) { c.globalAlpha = mv.a; c.drawImage(mv.v, -4, -4, 328, 328); c.globalAlpha = 1; }
   if (warpReady && (face.jaw > 0.01 || Math.abs(face.wide) > 0.03 || face.press > 0.03)) {   // only the mouth patch is re-drawn, feathered in
     warpMouth(face.jaw, face.wide, face.press); const { x0, y0, w, h } = WARP, m = 328 / 320;
     c.drawImage(warpPatch(), -4 + x0 * m, -4 + y0 * m, w * m, h * m);
@@ -1891,7 +2103,55 @@ function drawBG(t) {
     c.strokeStyle = g; c.lineWidth = 2 * k; c.beginPath(); c.moveTo(x - 120 * k, y - 70 * k); c.lineTo(x, y); c.stroke(); }
   c.globalCompositeOperation = "source-over";
 }
+// v4.16 live avatar (Ram, Dec 18: "let diyan Turn and head half right and left like real avatar. And staring smiling at us..
+// Like interacting", "Like somebody is there waiting for our command", "If we not type or not in use. He do some funny facial
+// reaction to get our attention"). The clips are made from his own face photo with LivePortrait (real 3D head motion, not a
+// flat warp) and every clip starts and ends on the same neutral face as the photo, so they fade in and out of it seamlessly.
+// While DIYAN talks, the still photo with lip-sync is used; when he is idle the "waiting" loop plays; after 20-40 s with no
+// use he does a funny face (raised eyebrow, wink, curious tilt, cheeky grin), and any tap or typing stops it at once.
+const MOTION = { idle: null, fun: [], cur: null, fade: 0, want: false, nextFun: 0, funAt: 0, lastUse: performance.now() };
+const MOTION_FILES = { idle: "face_idle.mp4", fun: ["face_brow.mp4", "face_wink.mp4", "face_tilt.mp4", "face_grin.mp4"] };
+function motionVideo(src) {
+  const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.preload = "auto";
+  fetch(src).then(r => r.ok ? r.blob() : Promise.reject(r.status)).then(b => { v.src = URL.createObjectURL(b); v.load(); }).catch(e => console.warn("motion off:", src, e));
+  return v;
+}
+function motionInit() {
+  if (/[?&]nomotion\b/.test(location.search)) return;
+  MOTION.idle = motionVideo(MOTION_FILES.idle); MOTION.fun = MOTION_FILES.fun.map(motionVideo);
+  MOTION.nextFun = performance.now() + 20000 + Math.random() * 20000;
+  const used = () => { MOTION.lastUse = performance.now(); MOTION.nextFun = MOTION.lastUse + 20000 + Math.random() * 20000;
+    if (MOTION.cur && MOTION.cur !== MOTION.idle) motionStop(); };
+  ["pointerdown", "keydown", "touchstart"].forEach(ev => addEventListener(ev, used, { passive: true }));
+}
+function motionStop() { const v = MOTION.cur; if (v) { v.pause(); } MOTION.cur = null; MOTION.fade = 0; }
+function motionPlay(v) {
+  if (!v || !v.src || v.readyState < 2) return false;
+  if (MOTION.cur && MOTION.cur !== v) MOTION.cur.pause();
+  MOTION.cur = v; v.currentTime = 0; const p = v.play(); if (p && p.catch) p.catch(() => { MOTION.cur = null; }); return true;
+}
+function motionTick(t) {
+  const talking = face.jaw > 0.02 || $("face").classList.contains("talking");
+  const blinkDone = face.nextBlink === Infinity && face.blinkIdx < 0;
+  const idle = !talking && blinkDone && !document.hidden && t - MOTION.lastUse > 1500;
+  if (!idle) { if (MOTION.cur) { MOTION.fade = Math.max(0, MOTION.fade - 0.2); if (!MOTION.fade) motionStop(); } return; }
+  const v = MOTION.cur;
+  if (!v || v.ended || (v.duration && v.currentTime >= v.duration - 0.05)) {          // pick the next clip at a neutral seam
+    let next = MOTION.idle;
+    if (t > MOTION.nextFun && MOTION.fun.some(f => f.readyState >= 2)) {
+      const ready = MOTION.fun.filter(f => f.readyState >= 2); next = ready[(MOTION.funAt++) % ready.length];
+      MOTION.nextFun = t + 20000 + Math.random() * 20000;
+    }
+    if (!motionPlay(next) && v) motionStop();
+  }
+  if (MOTION.cur) MOTION.fade = Math.min(1, MOTION.fade + 0.08);
+}
+function motionFrame() {
+  const v = MOTION.cur; if (!v || v.readyState < 2 || !MOTION.fade) return null;
+  return { v, a: MOTION.fade };
+}
 function faceLoop(t) {
+  motionTick(t);
   const tv = face.sourceVis ? face.sourceVis() : face.tv;
   // jaw: a soft spring (slight overshoot feels alive); width and press ease more slowly, like real lips
   face.vj = face.vj * 0.55 + (tv[0] - face.jaw) * 0.38; face.jaw = Math.max(0, Math.min(1.05, face.jaw + face.vj));
@@ -1900,7 +2160,7 @@ function faceLoop(t) {
   const last = BLINK.n - 1;
   if (t > face.nextBlink && BLINK.frames) { face.blinkStart = t;             // Ram, Dec 18: "Make it blink twice": every blink is
     face.secondAt = t + last * BLINK.fd + 90;                                 // a double blink, the second just after the first
-    face.nextBlink = face.secondAt + last * BLINK.fd + 3000 + Math.random() * 3000; }   // repeats for as long as DIYAN is open, talking or not: 3-6 s apart
+    face.nextBlink = Infinity; }   // Ram, Dec 18: "not blinked one once done that's it not loop": one double blink when DIYAN opens, then no more
   if (face.secondAt && t >= face.secondAt) { face.blinkStart = face.secondAt; face.secondAt = 0; }
   const pos = face.blinkStart ? (t - face.blinkStart) / BLINK.fd : 1e9;
   face.blinkIdx = pos < last ? pos : -1;                                      // the real frames, in order
@@ -1911,7 +2171,7 @@ function faceLoop(t) {
   drawAura(t); drawBG(t);
   requestAnimationFrame(faceLoop);
 }
-faceImg.onload = () => { try { buildFaceMask(); } catch (e) { console.warn("face mask off:", e); } try { warpInit(); } catch (e) { console.warn("lip warp off:", e); } requestAnimationFrame(faceLoop); if (/[?&]lipdemo\b/.test(location.search)) setTimeout(lipDemo, 300); };
+faceImg.onload = () => { try { motionInit(); } catch (e) { console.warn("motion off:", e); } try { buildFaceMask(); } catch (e) { console.warn("face mask off:", e); } try { warpInit(); } catch (e) { console.warn("lip warp off:", e); } requestAnimationFrame(faceLoop); if (/[?&]lipdemo\b/.test(location.search)) setTimeout(lipDemo, 300); };
 // Preview only (?lipdemo): the mouth shapes side by side, for a still picture before the change goes live.
 function lipDemo() {
   const list = [["rest", "sil"], ["ah", "AA"], ["ee", "EE"], ["oh", "OH"], ["oo", "UU"], ["m / b / p", "PP"], ["s", "SS"], ["k / g", "KK"]];
@@ -1994,7 +2254,7 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.15";
+const VERSION = "4.16";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 </body>

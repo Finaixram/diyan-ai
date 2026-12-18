@@ -68,6 +68,16 @@ module.exports = async (req, res) => {
   const no = await ownerOnly(req);
   if (no) return send(res, no[0], { error: no[1] });
   try {
+    if (req.method === "GET" && req.query && req.query.music) {
+      // DIYAN Music (Ram, Dec 18: "Implement both drive and free library and fm"): the phone lists, plays and adds songs in the
+      // "DIYAN Music" folder itself, straight with Google (songs are too big to pass through here), using a 1-hour Drive key
+      // that can only reach the files DIYAN made.
+      const parent = await folder();
+      const f = await (await g(`${API}/files?q=${q(`name='DIYAN Music' and mimeType='application/vnd.google-apps.folder' and '${parent}' in parents and trashed=false`)}&fields=files(id)`)).json();
+      const music = f.files && f.files[0] ? f.files[0].id : (await (await g(`${API}/files?fields=id`, { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "DIYAN Music", mimeType: "application/vnd.google-apps.folder", parents: [parent] }) })).json()).id;
+      return send(res, 200, { ok: true, token: await access(), until: tok.until, folder: music });
+    }
     if (req.method === "GET") {
       const id = await find(JSON_NAME);
       if (!id) return send(res, 200, { ok: true, data: null });
