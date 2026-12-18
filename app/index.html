@@ -759,7 +759,24 @@ async function driveConnect() {
     if (tab) tab.location.href = j.url; else location.href = j.url;
     if (j.kind === "web") { driveMsg("Press Allow on Google's page. DIYAN connects by itself."); setTimeout(driveLoad, 15000); return; }
     const box = $("drive-box"); if (box) box.innerHTML = driveBoxHTML("paste");
+    driveWatch();
   } catch (e) { if (tab) tab.close(); driveMsg("Couldn't open Google: " + (e.message || e)); }
+}
+// v4.17 (Ram, Dec 18): the DIYAN app (3.0.20+) finishes the link by itself after Allow, so step 2 checks every 4 s for
+// up to 3 min and switches to Connected with no paste. In a plain browser the paste box still works as before.
+let driveWatchT = 0;
+function driveWatch() {
+  clearInterval(driveWatchT); let n = 0;
+  driveWatchT = setInterval(async () => {
+    if (++n > 45) return clearInterval(driveWatchT);
+    try {
+      const h = await (await fetch("/api/health", { cache: "no-store" })).json();
+      if (!h.drive) return;
+      clearInterval(driveWatchT); driveState = ""; localStorage.removeItem("diyan_drive_state");
+      await driveLoad(); const box = $("drive-box"); if (box) box.innerHTML = driveBoxHTML();
+      setStatus("Google Drive connected. Chats and memory now save in your Drive.");
+    } catch (e) {}
+  }, 4000);
 }
 async function driveFinish(fromClip) {
   const inp = $("drive-link");
@@ -1351,15 +1368,25 @@ const ACTIONS = {
     run: v => go("https://www.google.com/search?q=" + encodeURIComponent(v.query || "")) },
   laptop: { title: "On your laptop", fields: [["command", "ultron, jarvis, shot, status, lock, open or freefall"], ["app", "App (for open)"], ["task", "Job for Freefall (it looks at the screen and clicks)"]],
     btn: "Send to laptop",
-    note: "Telegram opens your bot; tap Start and your laptop does it (it must be on). Freefall jobs: Esc twice on the laptop stops it; it never sends, deletes or pays.",
+    note: "Telegram opens your bot; tap Start and your laptop replies there in seconds (no reply = laptop off). Freefall never closes Claude or Chrome, never sends, deletes or pays; Esc twice on the laptop stops it.",
     titleOf: a => a.command === "freefall" ? "Freefall on your laptop" : "On your laptop",
     init: a => ({ command: a.command || (a.task ? "freefall" : "status"), app: a.app || "", task: a.task || "" }),
     run: v => { const c = (v.command || "status").toLowerCase().replace(/[^a-z]/g, "");
       const app = (v.app || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
       if (c === "freefall") { const task = (v.task || "").trim().slice(0, 300); if (!task) return need("task");
         const sp = ffStartParam(task);
-        if (sp === "ff") { try { navigator.clipboard.writeText(task); } catch (e) {} setStatus("Job copied. Tap Start in Telegram, then paste it."); }
-        return go("https://t.me/" + LAPTOP_BOT + "?start=" + sp); }
+        if (sp !== "ff") return go("https://t.me/" + LAPTOP_BOT + "?start=" + sp);
+        // Too long for a Telegram start link: DIYAN keeps it 15 min and the link carries a short id (v4.17, Ram Dec 18: no copy-paste).
+        setStatus("Sending the job to your laptop…");
+        return (async () => {
+          try {
+            const bt = await brainBearer(), r = await fetch("/api/laptop", { method: "POST", headers: { Authorization: "Bearer " + bt, "Content-Type": "application/json" },
+              body: JSON.stringify({ task }) }), j = await r.json();
+            if (!r.ok || !j.start) throw new Error(j.error || r.status);
+            setStatus("Tap Start in Telegram. Your laptop replies there within seconds; no reply means the laptop is off.");
+            go("https://t.me/" + LAPTOP_BOT + "?start=" + j.start);
+          } catch (e) { try { navigator.clipboard.writeText(task); } catch (x) {} setStatus("Job copied. Tap Start in Telegram, then paste it."); go("https://t.me/" + LAPTOP_BOT + "?start=ff"); }
+        })(); }
       go("https://t.me/" + LAPTOP_BOT + "?start=" + (c === "open" && app ? "open_" + app : c)); } },
 };
 function need(field) { setStatus("Please fill in the " + field + " first."); }
@@ -1998,7 +2025,7 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.16";
+const VERSION = "4.17";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 </body>
