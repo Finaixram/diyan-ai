@@ -2,7 +2,9 @@
 // - Keys are NOT in this repo and NOT typed by anyone: GitHub's own workflow (finaixram-youtube-pipeline,
 //   .github/workflows/diyan_keys.yml) proves who it is with a GitHub OIDC token and sends the saved GitHub
 //   secrets to /api/keys, which keeps them in a PRIVATE Vercel Blob store connected only to this project.
-// - Only Ram's signed-in DIYAN account gets answers (Supabase token -> e-mail SHA-256 must match OWNER).
+// - Only Ram gets answers. Sign-in (Dec 18, Ram picked "Telegram method"): /api/login sends a 6-digit code to Ram's
+//   Telegram chat with his pipeline bot; the right code earns a signed DIYAN session token (dy1.…). The old Supabase
+//   sign-in is kept as a fallback but its project no longer resolves.
 "use strict";
 const crypto = require("crypto");
 
@@ -12,6 +14,8 @@ const SB_KEY = "sb_publishable_Km5-GTukDS2DvP-Rc4T1tw_FioaoIoH";                
 const ORIGIN = "https://diyan-ai.vercel.app";
 const KEYS_PATH = "brain/keys.json";
 const PROVIDERS = { GROQ_API_KEY: 1, GEMINI_API_KEY: 1, NVIDIA_NIM_API_KEY: 1, CEREBRAS_API_KEY: 1 };
+// Other secrets the brain may hold, each with the shape it must have.
+const EXTRA = { TELEGRAM_BOT_TOKEN: /^\d{5,15}:[A-Za-z0-9_-]{30,60}$/, TELEGRAM_CHAT_ID: /^-?\d{3,20}$/ };
 
 function cors(req, res) {
   const o = req.headers.origin;
@@ -49,7 +53,9 @@ async function saveKeys(incoming) {
   const { put } = require("@vercel/blob");
   const keys = Object.assign({}, await getKeys().catch(() => ({})));
   for (const [k, v] of Object.entries(incoming || {})) {
-    if (PROVIDERS[k] && typeof v === "string" && v.trim().length >= 10 && v.trim().length <= 400) keys[k] = v.trim();
+    if (typeof v !== "string") continue;
+    if (PROVIDERS[k] && v.trim().length >= 10 && v.trim().length <= 400) keys[k] = v.trim();
+    else if (EXTRA[k] && EXTRA[k].test(v.trim())) keys[k] = v.trim();
   }
   await put(KEYS_PATH, JSON.stringify(keys), { access: "private", allowOverwrite: true, addRandomSuffix: false,
                                               contentType: "application/json", cacheControlMaxAge: 60 });
@@ -82,13 +88,33 @@ async function verifyGithub(token) {
   return claims;
 }
 
+// ── signed DIYAN tokens (HMAC; the secret is derived from this project's private Blob token, never in git) ──
+function secret() {
+  const base = process.env.BLOB_READ_WRITE_TOKEN;
+  if (!base) throw new Error("no server secret");
+  return crypto.createHash("sha256").update("diyan-session-v1|" + base).digest();
+}
+const b64e = b => Buffer.from(b).toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const mac = data => b64e(crypto.createHmac("sha256", secret()).update(data).digest());
+function sign(obj) { const body = b64e(JSON.stringify(obj)); return "dy1." + body + "." + mac(body); }
+function unsign(tok) {
+  const m = /^dy1\.([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/.exec(String(tok || ""));
+  if (!m) return null;
+  const want = Buffer.from(mac(m[1])), got = Buffer.from(m[2]);
+  if (want.length !== got.length || !crypto.timingSafeEqual(want, got)) return null;
+  try { const o = JSON.parse(b64u(m[1]).toString()); return o.exp > Date.now() ? o : null; } catch { return null; }
+}
+
 // ── owner (Ram's DIYAN sign-in) ──────────────────────────────────────────────
 const seen = new Map(), calls = [];
 async function ownerOnly(req) {
   const auth = req.headers.authorization || "";
   if (!/^bearer /i.test(auth)) return [401, "sign in to DIYAN first"];
   const tok = auth.slice(7).trim(), th = crypto.createHash("sha256").update(tok).digest("hex"), now = Date.now();
-  if (!(seen.get(th) > now)) {
+  if (tok.startsWith("dy1.")) {
+    const o = unsign(tok);
+    if (!o || o.k !== "s" || o.sub !== "owner") return [401, "sign in to DIYAN again"];
+  } else if (!(seen.get(th) > now)) {
     const r = await fetch(SB_URL + "/auth/v1/user", { headers: { apikey: SB_KEY, Authorization: "Bearer " + tok } });
     const email = r.ok ? String((await r.json()).email || "").trim().toLowerCase() : "";
     if (crypto.createHash("sha256").update(email).digest("hex") !== OWNER) return [403, "this DIYAN brain answers its owner only"];
@@ -100,4 +126,4 @@ async function ownerOnly(req) {
   return null;
 }
 
-module.exports = { cors, send, getKeys, saveKeys, verifyGithub, ownerOnly, PROVIDERS };
+module.exports = { cors, send, getKeys, saveKeys, verifyGithub, ownerOnly, sign, unsign, PROVIDERS };

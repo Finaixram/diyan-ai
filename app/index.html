@@ -288,7 +288,7 @@ function saveLocal() { localStorage.setItem(localKey(), JSON.stringify(history.s
 
 async function loadCloud() {
   cloudOK = false;
-  if (!sb || !user) return;
+  if (!sb || !user || user.id === "owner") return;                  // Telegram sign-in: chats stay on this device
   const { data, error } = await sb.from(TABLE).select("role, content, created_at")
     .order("created_at", { ascending: false }).limit(KEEP_LOCAL);
   if (error) { console.warn("cloud memory off:", error.message); return; }   // table not set up yet
@@ -349,17 +349,14 @@ function clearKey() { aiKey = groqKey = ""; ["diyan_ai_key", "diyan_groq_key", "
 function setStt(v) { sttEngine = v; localStorage.setItem("diyan_stt", v); setStatus("Speech input: " + v); }
 function openAccount() {
   const card = $("sheet-card");
-  if (!sb) {
-    card.innerHTML = '<h2>Sign-in unavailable</h2><p>The sign-in service didn\'t load. Check your connection and reload.</p><button class="btn ghost" onclick="closeSheet()">Close</button>' + settingsHTML();
-  } else if (user) {
+  if (user) {
     card.innerHTML = `<h2>Your account</h2><p>Signed in as <b></b>.<br>${cloudOK ? "Your chats are private to you and synced." : "Chats are saved on this device."}</p>
       <div class="row"><button class="btn ghost" onclick="signOut()">Sign out</button>
       <button class="btn danger" onclick="forgetAll()">Delete all my chats</button></div>` + settingsHTML();
-    card.querySelector("b").textContent = user.email || "you";
+    card.querySelector("b").textContent = user.email || (user.id === "owner" ? "you (Telegram)" : "you");
   } else {
-    card.innerHTML = `<h2>Sign in to DIYAN</h2><p>Enter your email. We'll send you a sign-in link, so there's no password to remember.</p>
-      <input id="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com">
-      <div class="row"><button class="btn" onclick="sendLink()">Send sign-in link</button>
+    card.innerHTML = `<h2>Sign in to DIYAN</h2><p>DIYAN sends a 6-digit code to your Telegram. Type it here to sign in on this device.</p>
+      <div class="row"><button class="btn" id="tg-send" onclick="sendCode()">Send code to my Telegram</button>
       <button class="btn ghost" onclick="closeSheet()">Keep using as guest</button>
       <button class="btn danger" onclick="forgetAll()">Delete chats on this device</button></div>
       <p class="small">Your chats are only ever visible to you.</p>` + settingsHTML();
@@ -368,20 +365,41 @@ function openAccount() {
   $("sheet").classList.add("open");
   card.scrollTop = 0;   // open at the top, so the email box is the first thing seen (Ram, Dec 18: box was hidden above the screen)
 }
-async function sendLink() {
-  const email = ($("email").value || "").trim();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { $("email").focus(); return; }
-  const redirect = location.origin + location.pathname;
-  const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: redirect } });
-  $("sheet-card").innerHTML = error
-    ? `<h2>Couldn't send the link</h2><p></p><button class="btn ghost" onclick="openAccount()">Try again</button>`
-    : `<h2>Check your email</h2><p>We sent a sign-in link to <b></b>. Open it on this device to finish signing in.</p><button class="btn ghost" onclick="closeSheet()">OK</button>`;
-  const slot = $("sheet-card").querySelector(error ? "p" : "b");
-  slot.textContent = error ? error.message : email;
+// ─── TELEGRAM SIGN-IN (Ram, Dec 18: "Now try telegram method") ──────────────
+// The brain sends a code to Ram's Telegram; the right code returns a signed DIYAN token kept on this device.
+const OWNER_USER = { id: "owner", email: "" };
+function ownerTok() { const t = localStorage.getItem("diyan_owner_token") || "";
+  try { const p = JSON.parse(atob(t.split(".")[1].replace(/-/g, "+").replace(/_/g, "/"))); return p.exp > Date.now() ? t : ""; } catch { return ""; } }
+let tgChallenge = "";
+async function loginCall(payload) {
+  const r = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+  let j = {}; try { j = await r.json(); } catch {}
+  if (!r.ok) throw new Error(j.error || "HTTP " + r.status);
+  return j;
 }
-async function signOut() { await sb.auth.signOut(); closeSheet(); }
+async function sendCode() {
+  const btn = $("tg-send"); if (btn) { btn.disabled = true; btn.textContent = "Sending…"; }
+  try { tgChallenge = (await loginCall({ step: "send" })).challenge; }
+  catch (e) { $("sheet-card").innerHTML = `<h2>Couldn't send the code</h2><p></p><button class="btn ghost" onclick="openAccount()">Try again</button>`;
+    $("sheet-card").querySelector("p").textContent = e.message; return; }
+  $("sheet-card").innerHTML = `<h2>Check Telegram</h2><p>DIYAN sent a 6-digit code to your Telegram. Type it here. It works for 5 minutes.</p>
+    <input id="tg-code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code">
+    <p class="small" id="tg-msg"></p>
+    <div class="row"><button class="btn" onclick="checkCode()">Sign in</button>
+    <button class="btn ghost" onclick="openAccount()">Send a new code</button></div>`;
+  $("tg-code").focus();
+}
+async function checkCode() {
+  const code = ($("tg-code").value || "").replace(/\D/g, "");
+  if (code.length !== 6) { $("tg-msg").textContent = "Type all 6 digits."; return; }
+  try { const { token } = await loginCall({ step: "verify", challenge: tgChallenge, code });
+    localStorage.setItem("diyan_owner_token", token); closeSheet(); await onAuth({ user: OWNER_USER }); setStatus("Signed in. DIYAN's free brain is on."); }
+  catch (e) { $("tg-msg").textContent = e.message; }
+}
+async function signOut() { localStorage.removeItem("diyan_owner_token"); if (sb) await sb.auth.signOut().catch(() => {}); closeSheet(); await onAuth(null); }
 
 async function onAuth(session) {
+  if (!session && ownerTok()) session = { user: OWNER_USER };      // Telegram sign-in wins over an empty Supabase session
   const was = user && user.id;
   user = session ? session.user : null;
   if ((user && user.id) === was) return;
@@ -490,9 +508,10 @@ async function readSSE(r, pick, onDelta) {
 // DIYAN brain on Vercel (Dec 18): the keys live there, sent by Ram's own GitHub workflow, so no key box is needed.
 // Answers only Ram's signed-in account; anyone else falls back to their own key box.
 async function streamBrain(messages, onDelta, live) {
-  const s = sb && (await sb.auth.getSession()).data.session;
-  if (!s) throw new Error("not signed in");
-  const r = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + s.access_token },
+  const s = !ownerTok() && sb && (await sb.auth.getSession()).data.session;
+  const bearer = ownerTok() || (s && s.access_token);
+  if (!bearer) throw new Error("not signed in");
+  const r = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + bearer },
     body: JSON.stringify({ messages, live }) });
   if (!r.ok) throw new Error("Brain HTTP " + r.status);
   let err = "";
@@ -1169,12 +1188,13 @@ async function toggleWhisper() {
 
 // ─── START ────────────────────────────────────────────────────────────────
 drawLangs(); loadLocal(); loadFacts(); memNote(); drawChat(); drawFace(0);
+if (ownerTok()) onAuth({ user: OWNER_USER });                       // Telegram sign-in needs no Supabase
 try {
   sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, detectSessionInUrl: true, flowType: "pkce" } });
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.7";
+const VERSION = "4.8";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 </body>
