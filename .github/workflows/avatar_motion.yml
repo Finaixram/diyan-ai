@@ -1,0 +1,45 @@
+# Makes DIYAN's idle head-turn, smile and funny-face clips from app/avatar-hd.jpg with LivePortrait (CPU, free).
+# Runs only on the avatar-motion branch; results come back as a downloadable artifact, nothing is deployed.
+name: avatar-motion
+on:
+  push:
+    branches: [avatar-motion]
+    paths: ["tools/avatar_motion/**", ".github/workflows/avatar_motion.yml"]
+  workflow_dispatch:
+jobs:
+  make:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.10" }
+      - name: LivePortrait + weights
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          git clone -q --depth 1 https://github.com/KwaiVGI/LivePortrait.git lp
+          pip install -q --extra-index-url https://download.pytorch.org/whl/cpu torch==2.3.0 torchvision==0.18.0
+          pip install -q onnxruntime==1.18.0 numpy==1.26.4 pyyaml opencv-python-headless==4.10.0.84 scipy==1.13.1 imageio==2.34.2 \
+            tqdm rich ffmpeg-python onnx==1.16.1 scikit-image==0.24.0 albumentations==1.4.10 matplotlib imageio-ffmpeg tyro==0.8.5 pykalman pillow "huggingface_hub[cli]"
+          huggingface-cli download KwaiVGI/LivePortrait --local-dir lp/pretrained_weights --exclude "*.git*" "README.md" "docs/*" "liveportrait_animals/*"
+      - name: Make clips
+        working-directory: lp
+        env: { CLIPS: "${{ vars.AVATAR_CLIPS }}" }
+        run: python ../tools/avatar_motion/motion.py ../app/avatar-hd.jpg ../out
+      - name: Pack
+        run: |
+          cd out
+          for d in idle brow wink tilt grin; do
+            [ -d "$d" ] || continue
+            ffmpeg -loglevel error -y -framerate 24 -i "$d/%04d.png" -vf "scale=720:720:flags=lanczos,format=yuv420p" -c:v libx264 -profile:v main -crf 19 -preset slow -movflags +faststart "face_$d.mp4"
+          done
+          ls -la
+      - uses: actions/upload-artifact@v4
+        with:
+          name: avatar-motion
+          path: |
+            out/*.mp4
+            out/*.png
+            out/gaze_test/*.png
+            out/meta.json
+          retention-days: 7
