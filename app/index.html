@@ -474,17 +474,21 @@ function openAccount() {
   const card = $("sheet-card");
   if (user) {
     card.innerHTML = `<h2>Your account</h2><p>Signed in as <b></b>.<br>${cloudOK ? "Your chats are private to you and synced." : "Chats are saved on this device."}</p>
+      ${user.id === "owner" && !(sb && user.email) ? `<p class="small" style="margin-top:14px"><b>Sign in with your Gmail</b> (or any email): DIYAN emails you a sign-in link.</p>
+      <input id="email" type="email" inputmode="email" autocomplete="email" placeholder="yourname@gmail.com">
+      <button class="btn ghost" onclick="sendLink()">Send Gmail sign-in link</button>` : ""}
       <div class="row"><button class="btn ghost" onclick="signOut()">Sign out</button>
       <button class="btn danger" onclick="forgetAll()">Delete all my chats</button></div>` + settingsHTML();
     card.querySelector("b").textContent = user.email || (user.id === "owner" ? "you (Telegram)" : "you");
   } else {
-    card.innerHTML = `<h2>Sign in to DIYAN</h2><p>DIYAN sends a 6-digit code to your Telegram. Type it here to sign in on this device.</p>
-      <div class="row"><button class="btn" id="tg-send" onclick="sendCode()">Send code to my Telegram</button>
-      <button class="btn ghost" onclick="closeSheet()">Keep using as guest</button>
+    card.innerHTML = `<h2>Sign in to DIYAN</h2><p>Pick either way to sign in on this device.</p>
+      <p class="small"><b>Sign in with Telegram</b>: DIYAN sends a 6-digit code to your Telegram.</p>
+      <div class="row"><button class="btn" id="tg-send" onclick="sendCode()">Send code to my Telegram</button></div>
+      <p class="small" style="margin-top:14px"><b>Sign in with your Gmail</b> (or any email): DIYAN emails you a sign-in link.</p>
+      <input id="email" type="email" inputmode="email" autocomplete="email" placeholder="yourname@gmail.com">
+      <button class="btn ghost" onclick="sendLink()">Send Gmail sign-in link</button>
+      <div class="row" style="margin-top:14px"><button class="btn ghost" onclick="closeSheet()">Keep using as guest</button>
       <button class="btn danger" onclick="forgetAll()">Delete chats on this device</button></div>
-      <p class="small">Or sign in with email, so your chats follow you to every device:</p>
-      <input id="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com">
-      <button class="btn ghost" onclick="sendLink()">Send email sign-in link</button>
       <p class="small">Your chats are only ever visible to you.</p>` + settingsHTML();
   }
   fillFacts();
