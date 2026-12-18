@@ -2129,6 +2129,9 @@ function motionInit() {
     if (MOTION.cur && MOTION.cur !== MOTION.idle) motionStop(); };
   ["pointerdown", "keydown", "touchstart"].forEach(ev => addEventListener(ev, used, { passive: true }));
 }
+if (/[?&]motiondbg\b/.test(location.search)) setInterval(() => { const v = MOTION.cur;   // preview only: show which clip plays
+  setStatus(v ? "motion: " + (v.src ? MOTION_FILES.fun[MOTION.fun.indexOf(v)] || "idle" : "?") + " t=" + v.currentTime.toFixed(1) + " fade=" + MOTION.fade.toFixed(2) + " ready=" + v.readyState
+    : "motion: none (idle ready=" + (MOTION.idle && MOTION.idle.readyState) + ")"); }, 500);
 function motionStop() { const v = MOTION.cur; if (v) { v.pause(); } MOTION.cur = null; MOTION.fade = 0; }
 function motionPlay(v) {
   if (!v || !v.src || v.readyState < 2) return false;
