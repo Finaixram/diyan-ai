@@ -2,6 +2,7 @@
 fine for the free DIYAN app). Run from inside a LivePortrait checkout:  python motion.py <face.jpg> <outdir>
 Every clip starts and ends on the neutral face, so the app can cross-fade between the still photo and the clips."""
 import sys, os, math, types, json
+sys.path.insert(0, os.getcwd())   # run from inside the LivePortrait checkout
 sys.modules.setdefault("gradio", types.SimpleNamespace(Error=Exception, Info=print, update=lambda **k: k))
 import numpy as np, cv2, torch
 from src.gradio_pipeline import GradioPipeline
