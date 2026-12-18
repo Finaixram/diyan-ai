@@ -1134,15 +1134,16 @@ function drawMouth(c, jaw, wide, press) {
     const sw = 150, sh = 40, sx = cx - sw / 2, sy = top - 18;
     o.drawImage(faceImg, sx, sy, sw, sh, cx - sw * wf / 2, sy + sh * (1 - vf) / 2, sw * wf, sh * vf);
     o.globalCompositeOperation = "destination-in";
-    const lg = o.createRadialGradient(cx, top, 6, cx, top, 66); lg.addColorStop(0, "#000"); lg.addColorStop(0.6, "#000"); lg.addColorStop(1, "rgba(0,0,0,0)");
-    o.fillStyle = lg; o.fillRect(0, 0, 320, 320); c.drawImage(faceOff, 0, 0);
+    o.save(); o.translate(cx, top); o.scale(1.6, 0.6);          // oval mask: lips fully covered, edges fade into the cheeks
+    const lg = o.createRadialGradient(0, 0, 4, 0, 0, 60); lg.addColorStop(0, "#000"); lg.addColorStop(0.78, "#000"); lg.addColorStop(1, "rgba(0,0,0,0)");
+    o.fillStyle = lg; o.fillRect(-100, -100, 200, 200); o.restore(); c.drawImage(faceOff, 0, 0);
   }
   if (press > 0.05) {                                   // pressed lips: a soft darker seam
     c.strokeStyle = `rgba(95,40,38,${0.45 * press})`; c.lineWidth = 2; c.beginPath();
     c.moveTo(cx - half * 0.62 * wf, top + 1); c.quadraticCurveTo(cx, top + 3, cx + half * 0.62 * wf, top + 1); c.stroke();
   }
   if (jaw < 0.02) return;
-  const dy = 13 * jaw, hw = half * (0.6 + 0.2 * wide) * (1 - 0.1 * press), round = Math.max(0, -wide);
+  const dy = 21 * jaw, hw = half * (0.62 + 0.2 * wide) * (1 - 0.1 * press), round = Math.max(0, -wide);
   const L = cx - hw, Rr = cx + hw, mid = top + dy * 0.5;
   const shape = () => { c.beginPath(); c.moveTo(L, mid);
     c.bezierCurveTo(L + hw * (0.25 - 0.15 * round), top - dy * 0.12, Rr - hw * (0.25 - 0.15 * round), top - dy * 0.12, Rr, mid);
