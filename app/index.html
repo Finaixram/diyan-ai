@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>DIYAN</title>
 <meta name="description" content="DIYAN, a personal AI assistant that speaks Hindi, English, Tamil, Malayalam, Arabic and Tanglish.">
 <link rel="manifest" href="manifest.json">
@@ -167,6 +167,22 @@ body::before{background:radial-gradient(38% 30% at 18% 12%,#06b6d4cc,transparent
 .hero .r3{display:none}
 @media (max-width:899px){.hero{height:calc(var(--fs) + 84px)}}
 .hero #aura{z-index:0}
+/* v4.11 (Ram: "screen zoom out ... Fix the screen so portrait and landscape according to the orientation. Ensure fixed screen"):
+   the effects canvas is the size of the screen itself, so the page can never be wider than the phone. */
+html{overflow:hidden;overscroll-behavior:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{overflow:hidden;overscroll-behavior:none;position:fixed;inset:0;width:100%;touch-action:pan-x pan-y}
+.hero #aura{position:fixed;left:0;top:0;width:100vw;height:100vh;height:100dvh;max-width:none}
+.app{width:100%;max-width:min(1200px,100vw);overflow:hidden}
+/* phone turned sideways: DIYAN's face on the left, chat on the right */
+@media (max-width:999px) and (orientation:landscape) and (max-height:560px){
+  .app{grid-template-columns:minmax(200px,38vw) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:8px;padding:6px 10px calc(6px + env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left))}
+  .side{flex-direction:row;flex-wrap:wrap;justify-content:space-between;align-content:flex-start;gap:8px;padding:6px 4px;border:0;min-height:0;overflow:hidden}
+  .who{order:1}.acct{order:2}.langbtn{order:2;margin:0 0 0 auto}
+  .hero{order:3;flex:0 0 100%;height:calc(100dvh - 70px);--fs:min(170px,calc(100dvh - 150px),30vw)}
+  body.typing .hero{--fs:min(120px,calc(100dvh - 150px))}
+  .face.talking{width:var(--fs);height:var(--fs)}
+  body.langs-open #langs-top{top:10px}
+}
 /* v4.9 CGI chat (Ram: "let this CGI graphics in chat box also"): glowing animated edges on bubbles and the input bar,
    a light sweep over each new message, a soft energy glow behind the chat. Text stays on darker glass so it reads well. */
 @property --ang{syntax:"<angle>";inherits:false;initial-value:0deg}
@@ -225,7 +241,7 @@ body.langs-open .langbtn{background:rgba(34,211,238,.25)}
   <aside class="side">
     <div class="who"><h1>DIYAN</h1><p id="who-sub">Your personal AI</p></div>
     <div class="hero" id="hero"><canvas id="aura" width="1000" height="1000" aria-hidden="true"></canvas><div class="sweep"></div><div class="ring r1"></div><div class="ring r2"></div>
-      <div class="face" id="face"><canvas id="facecv" width="320" height="320" aria-label="DIYAN"></canvas><span class="dot"></span></div></div>
+      <div class="face" id="face"><canvas id="facecv" width="960" height="960" aria-label="DIYAN"></canvas><span class="dot"></span></div></div>
     <div class="langs" id="langs-side"></div>
     <button class="langbtn" id="lang-btn" onclick="toggleLangs()" aria-label="Change language"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.8 3 2.8 15 0 18M12 3c-2.8 3-2.8 15 0 18"/></svg><span id="lang-code">EN</span></button>
     <button class="acct" id="acct-btn" onclick="openAccount()">Sign in</button>
@@ -1135,6 +1151,8 @@ async function speak(text) {
 
 // ─── LIP-SYNC FACE (2D: the jaw opens on vowels, closes on m/b/p, following the spoken words) ──
 const faceImg = new Image(); faceImg.src = "avatar.jpg";
+// v4.11 HD face (Ram: "Graphics quality bad increase to 8k level"): the same frame at 960 px from the original 1080p video
+const faceHi = new Image(); faceHi.src = "avatar-hd.jpg"; const FS = 3, WS = 2;   // face canvas 3x, mouth warp 2x
 const MOUTH = { y: 248, cx: 162, half: 52, chin: 306 };   // in avatar.jpg pixels (320x320)
 const EYES = [[113, 157], [217, 157]];                 // eye centres in avatar.jpg pixels
 const faceOff = document.createElement("canvas"); faceOff.width = faceOff.height = 320;
@@ -1164,15 +1182,21 @@ function visOf(ch) {
 let lipQueue = [], lipTimer = null, lipFallback = null;
 function drawFace(open, blink = 0, t = 0) {
   const cv = $("facecv"); if (!cv || !faceImg.complete) return; const c = cv.getContext("2d");
+  const hi = faceHi.complete && faceHi.naturalWidth ? faceHi : faceImg, hs = hi.naturalWidth / 320;
   const talk = face.jaw > 0.05 ? 1 : 0.4;            // head moves a little more while talking
-  c.clearRect(0, 0, 320, 320); c.save();
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); c.save(); c.scale(cv.width / 320, cv.height / 320);
+  c.imageSmoothingQuality = "high";
   c.translate(160 + Math.sin(t / 900) * 2 * talk, 160 + Math.sin(t / 1300) * 1.5 * talk); c.rotate(Math.sin(t / 1700) * 0.012 * talk); c.translate(-160, -160);
-  c.drawImage(warpReady && (face.jaw > 0.01 || Math.abs(face.wide) > 0.03 || face.press > 0.03) ? warpMouth(face.jaw, face.wide, face.press) : faceImg, -4, -4, 328, 328);
+  c.drawImage(hi, -4, -4, 328, 328);
+  if (warpReady && (face.jaw > 0.01 || Math.abs(face.wide) > 0.03 || face.press > 0.03)) {   // only the mouth patch is re-drawn, feathered in
+    warpMouth(face.jaw, face.wide, face.press); const { x0, y0, w, h } = WARP, m = 328 / 320;
+    c.drawImage(warpPatch(), -4 + x0 * m, -4 + y0 * m, w * m, h * m);
+  }
   if (blink > 0.02) {                                   // eyelids: skin from just above each eye slides down, inside an eye-shaped clip
     for (const [ex, ey] of EYES) {
       const rx = 31, ry = 15, lidTop = ey - ry, h = 1.8 * ry * blink;
       c.save(); c.beginPath(); c.ellipse(ex, ey, rx, ry, 0, 0, Math.PI * 2); c.clip();
-      c.drawImage(faceImg, ex - rx, lidTop - 16, 2 * rx, 12, ex - rx - 4, lidTop - 4, 2 * rx + 8, h + 4);
+      c.drawImage(hi, (ex - rx) * hs, (lidTop - 16) * hs, 2 * rx * hs, 12 * hs, ex - rx - 4, lidTop - 4, 2 * rx + 8, h + 4);
       c.strokeStyle = "rgba(40,22,18,.85)"; c.lineWidth = 2.2; c.beginPath();
       c.ellipse(ex, lidTop + h - 4, rx * 0.92, ry * 0.3, 0, 0.05 * Math.PI, 0.95 * Math.PI); c.stroke();
       c.restore();
@@ -1206,30 +1230,51 @@ function buildFaceMask() {
 const WARP = { x0: 80, y0: 206, w: 164, h: 112 };
 let warpReady = false, warpCv, warpCtx, warpBase, warpOut, seam = [];
 function warpInit() {
-  warpCv = document.createElement("canvas"); warpCv.width = warpCv.height = 320;
-  warpCtx = warpCv.getContext("2d", { willReadFrequently: true }); warpCtx.drawImage(faceImg, 0, 0, 320, 320);
-  const { x0, y0, w, h } = WARP; warpBase = warpCtx.getImageData(x0, y0, w, h); warpOut = warpCtx.createImageData(w, h);
-  const d = warpBase.data, raw = [];
+  const s320 = document.createElement("canvas"); s320.width = s320.height = 320;
+  const sc = s320.getContext("2d", { willReadFrequently: true }); sc.drawImage(faceImg, 0, 0, 320, 320);
+  const { x0, y0, w, h } = WARP, d = sc.getImageData(x0, y0, w, h).data, raw = [];
   for (let x = 0; x < w; x++) { let best = 1e9, by = 248 - y0;                     // the lip seam = darkest row near the mouth
     for (let y = 238 - y0; y <= 256 - y0; y++) { const i = (y * w + x) * 4, l = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; if (l < best) { best = l; by = y; } }
     raw.push(by); }
   seam = raw.map((_, x) => { let s = 0, n = 0; for (let k = -11; k <= 11; k++) { const v = raw[x + k]; if (v !== undefined) { s += v; n++; } } return s / n; });
+  warpCv = document.createElement("canvas"); warpCv.width = warpCv.height = 320 * WS;
+  warpCtx = warpCv.getContext("2d", { willReadFrequently: true }); warpBaseFrom();
+  patchCv = document.createElement("canvas"); patchCv.width = w * WS; patchCv.height = h * WS; patchCtx = patchCv.getContext("2d");
+  featherCv = document.createElement("canvas"); featherCv.width = w * WS; featherCv.height = h * WS;   // soft left, right and top edges
+  const fc = featherCv.getContext("2d"), W2 = w * WS, H2 = h * WS, m = 0.12;
+  const gx = fc.createLinearGradient(0, 0, W2, 0); gx.addColorStop(0, "rgba(0,0,0,0)"); gx.addColorStop(m, "#000"); gx.addColorStop(1 - m, "#000"); gx.addColorStop(1, "rgba(0,0,0,0)");
+  fc.fillStyle = gx; fc.fillRect(0, 0, W2, H2); fc.globalCompositeOperation = "destination-in";
+  const gy = fc.createLinearGradient(0, 0, 0, H2); gy.addColorStop(0, "rgba(0,0,0,0)"); gy.addColorStop(m, "#000"); gy.addColorStop(1, "#000");
+  fc.fillStyle = gy; fc.fillRect(0, 0, W2, H2);
   warpReady = true;
 }
+let patchCv, patchCtx, featherCv;
+function warpBaseFrom() {                       // the mouth area of the HD photo at 2x, re-read once the HD photo has loaded
+  const src = faceHi.complete && faceHi.naturalWidth ? faceHi : faceImg, { x0, y0, w, h } = WARP;
+  warpCtx.imageSmoothingQuality = "high"; warpCtx.drawImage(src, 0, 0, 320 * WS, 320 * WS);
+  warpBase = warpCtx.getImageData(x0 * WS, y0 * WS, w * WS, h * WS); warpOut = warpCtx.createImageData(w * WS, h * WS);
+}
+faceHi.onload = () => { if (warpReady) warpBaseFrom(); };
+function warpPatch() {
+  const { x0, y0, w, h } = WARP; patchCtx.globalCompositeOperation = "source-over"; patchCtx.clearRect(0, 0, patchCv.width, patchCv.height);
+  patchCtx.drawImage(warpCv, x0 * WS, y0 * WS, w * WS, h * WS, 0, 0, w * WS, h * WS);
+  patchCtx.globalCompositeOperation = "destination-in"; patchCtx.drawImage(featherCv, 0, 0); return patchCv;
+}
+const seamAt = x => { const i = Math.max(0, Math.min(seam.length - 1.001, x)), a = i | 0; return seam[a] + (seam[Math.min(seam.length - 1, a + 1)] - seam[a]) * (i - a); };
 function warpMouth(jaw, wide, press) {
-  const { x0, y0, w, h } = WARP, src = warpBase.data, out = warpOut.data, cx = 162 - x0;
+  const { x0, y0, w, h } = WARP, src = warpBase.data, out = warpOut.data, cx = 162 - x0, W2 = w * WS, H2 = h * WS;
   const gap = 22 * jaw, ow = 56 * (wide >= 0 ? 0.8 + 0.15 * wide : 0.8 + 0.32 * wide), round = Math.max(0, -wide);
-  const sample = (sx, sy, o) => {                                         // smooth (bilinear) read, so nothing looks pixelated
-    sx = Math.max(0, Math.min(w - 1.001, sx)); sy = Math.max(0, Math.min(h - 1.001, sy));
-    const xi = sx | 0, yi = sy | 0, fx = sx - xi, fy = sy - yi, i = (yi * w + xi) * 4, j = i + w * 4;
+  const sample = (sx, sy, o) => {                                         // smooth (bilinear) read at 2x, so nothing looks pixelated
+    sx = Math.max(0, Math.min(W2 - 1.001, (sx + 0.5) * WS - 0.5)); sy = Math.max(0, Math.min(H2 - 1.001, (sy + 0.5) * WS - 0.5));
+    const xi = sx | 0, yi = sy | 0, fx = sx - xi, fy = sy - yi, i = (yi * W2 + xi) * 4, j = i + W2 * 4;
     for (let k = 0; k < 3; k++) out[o + k] = (src[i + k] * (1 - fx) + src[i + 4 + k] * fx) * (1 - fy) + (src[j + k] * (1 - fx) + src[j + 4 + k] * fx) * fy;
     out[o + 3] = 255; };
-  for (let x = 0; x < w; x++) {
-    const u = (x - cx) / ow, prof = Math.abs(u) < 1 ? Math.pow(1 - u * u, round > 0.3 ? 0.35 : 0.6) : 0;
-    const G = gap * prof, U = G * 0.36, jd = 15 * jaw * Math.exp(-Math.pow((x - cx) / 72, 2)), L = G * 0.64 + jd * 0.5, ys = seam[x];
+  for (let X = 0; X < W2; X++) {
+    const x = (X + 0.5) / WS - 0.5, u = (x - cx) / ow, prof = Math.abs(u) < 1 ? Math.pow(1 - u * u, round > 0.3 ? 0.35 : 0.6) : 0;
+    const G = gap * prof, U = G * 0.36, jd = 15 * jaw * Math.exp(-Math.pow((x - cx) / 72, 2)), L = G * 0.64 + jd * 0.5, ys = seamAt(x);
     const top = ys - U, bot = ys + L;
-    for (let y = 0; y < h; y++) {
-      const o = (y * w + x) * 4, near = Math.exp(-Math.pow((y - ys) / 16, 2));
+    for (let Y = 0; Y < H2; Y++) {
+      const y = (Y + 0.5) / WS - 0.5, o = (Y * W2 + X) * 4, near = Math.exp(-Math.pow((y - ys) / 16, 2));
       const wf = 1 + 0.08 * wide * near * Math.exp(-Math.pow((x - cx) / 60, 2)), sxx = cx + (x - cx) / wf;           // spread / pucker the lips sideways
       if (y < top) {                                                       // above: upper lip lifts, fading out towards the nose
         const dd = top - y; let sy = y + (U - Math.min(2.5, U)) * Math.exp(-Math.pow(dd / 14, 2));   // keep the lip's own colour at its edge, skin above stretches gently
@@ -1255,7 +1300,8 @@ function warpMouth(jaw, wide, press) {
       }
     }
   }
-  warpCtx.putImageData(warpOut, x0, y0);
+  warpCtx.putImageData(warpOut, x0 * WS, y0 * WS);
+  warpCtx.save(); warpCtx.scale(WS, WS);
   if (jaw > 0.05) {                                                        // realism: a soft sheen on the lower lip, a faint crease above the upper lip
     const lx = x0 + cx, ly = y0 + seam[cx | 0] + gap * 0.64 + 5;
     const sh = warpCtx.createRadialGradient(lx, ly, 1, lx, ly, ow * 0.7); sh.addColorStop(0, `rgba(255,225,215,${0.16 * jaw})`); sh.addColorStop(1, "rgba(255,225,215,0)");
@@ -1265,6 +1311,7 @@ function warpMouth(jaw, wide, press) {
     cr.addColorStop(0, "rgba(70,35,30,0)"); cr.addColorStop(0.6, `rgba(70,35,30,${0.10 * jaw})`); cr.addColorStop(1, "rgba(70,35,30,0)");
     warpCtx.fillStyle = cr; warpCtx.fillRect(x0 + cx - ow * 0.8, uy - 6, ow * 1.6, 10);
   }
+  warpCtx.restore();
   return warpCv;
 }
 // Around the face: a ring of light bars that breathe when idle and dance with the voice, orbiting sparks, turning arcs.
@@ -1273,25 +1320,28 @@ const aura = { level: 0, sparks: Array.from({ length: 26 }, (_, i) => ({ a: Math
 // v4.9 round 4 (Ram: "round graphics ... reach every corner and side of the diyan window"): the aura canvas is sized to the
 // distance from DIYAN's face to the farthest window corner, so the ring art fades out right across the screen.
 let auraKey = "";
-function auraFit() {
+function auraFit() {          // v4.11: the canvas is exactly the screen (sharp, high-DPI); the ring art is drawn round the face's centre
   const cv = $("aura"), f = $("face"); if (!cv || !f) return; const b = f.getBoundingClientRect(); if (!b.width) return;
+  const vw = innerWidth, vh = innerHeight, k = Math.max(1, Math.min(2, devicePixelRatio || 1, Math.sqrt(3.6e6 / (vw * vh))));
   const cx = b.left + b.width / 2, cy = b.top + b.height / 2;
-  const r = Math.max(Math.hypot(cx, cy), Math.hypot(innerWidth - cx, cy), Math.hypot(cx, innerHeight - cy), Math.hypot(innerWidth - cx, innerHeight - cy));
-  const css = Math.ceil(2 * r), key = css + "|" + Math.round(b.width); if (key === auraKey) return; auraKey = key;
-  cv.style.width = cv.style.height = css + "px"; cv.width = cv.height = Math.min(1400, Math.round(css * Math.min(1.2, devicePixelRatio || 1)));
+  const r = Math.max(Math.hypot(cx, cy), Math.hypot(vw - cx, cy), Math.hypot(cx, vh - cy), Math.hypot(vw - cx, vh - cy));
+  aura.css = 2 * r; aura.vfull = Math.ceil(2 * r * k); aura.ox = cx * k - aura.vfull / 2; aura.oy = cy * k - aura.vfull / 2;
+  const key = vw + "x" + vh + "|" + k; if (key !== auraKey) { auraKey = key; cv.width = Math.round(vw * k); cv.height = Math.round(vh * k); }
 }
 addEventListener("resize", () => { auraKey = ""; auraFit(); });
+addEventListener("orientationchange", () => setTimeout(() => { auraKey = ""; auraFit(); bgSize(); }, 250));
 function drawAura(t) {
-  if (!(t % 1000 < 20) && auraKey) {} else auraFit();
-  const cv = $("aura"); if (!cv || !cv.offsetWidth) return; const c = cv.getContext("2d"), full = cv.width, C = full / 2;
+  auraFit();
+  const cv = $("aura"); if (!cv || !aura.vfull) return; const c = cv.getContext("2d"), full = aura.vfull, C = full / 2;
   // the ring art is laid out in a frame just round the face (W); the canvas is bigger (Ram: "spread to entire screen"),
   // so rays, sparks and particles travel outward and fade away like light (aura.out = edge of the canvas)
-  const W = full * (($("face").offsetWidth || 170) + 110) / cv.offsetWidth; aura.out = full / 2;
+  const W = full * (($("face").offsetWidth || 170) + 110) / aura.css; aura.out = full / 2;
   const talking = $("face").classList.contains("talking");
   aura.level += ((talking ? 0.35 + face.open * 0.9 : 0) - aura.level) * 0.15;
   const breath = 0.5 + 0.5 * Math.sin(t / 670);                          // same 4.2 s rhythm as the glow
   const R = W * 0.355;                                                 // just outside the face circle
-  c.clearRect(0, 0, full, full); c.save(); c.globalCompositeOperation = "lighter";
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); c.setTransform(1, 0, 0, 1, aura.ox, aura.oy);
+  c.save(); c.globalCompositeOperation = "lighter";
   const N = 72;                                                        // voice ring
   for (let i = 0; i < N; i++) {
     const a = i / N * 6.283 - 1.571, wave = Math.sin(i * 0.9 + t / 180) * 0.5 + Math.sin(i * 2.3 - t / 260) * 0.5;
@@ -1438,7 +1488,7 @@ function drawCGI2(c, W, C, R, t, breath) {
 // with depth, flowing energy streams, light beams from DIYAN's face, HUD circles and data lines, shooting streaks.
 // Drawn behind the glass at most 30 frames a second, at modest resolution, and paused when the app is hidden.
 const bg = { last: 0, stars: [], streaks: [], W: 0, H: 0 };
-function bgSize() { const cv = $("bgfx"); if (!cv) return; const k = Math.min(1.5, window.devicePixelRatio || 1);
+function bgSize() { const cv = $("bgfx"); if (!cv) return; const k = Math.max(1, Math.min(2, window.devicePixelRatio || 1, Math.sqrt(3.6e6 / (innerWidth * innerHeight))));
   bg.W = cv.width = Math.round(innerWidth * k); bg.H = cv.height = Math.round(innerHeight * k); bg.k = k;
   bg.stars = Array.from({ length: Math.round(innerWidth * innerHeight / 5000) }, () => ({ x: Math.random(), y: Math.random(), z: 0.2 + Math.random() * 0.8, h: Math.random() })); }
 addEventListener("resize", bgSize); bgSize();
@@ -1518,7 +1568,7 @@ function lipDemo() {
   const saved = { jaw: face.jaw, wide: face.wide, press: face.press };
   list.forEach(([label, v], i) => { const [j, w, p] = VIS[v]; face.jaw = j; face.wide = w; face.press = p; drawFace(j, 0, 0);
     const x = (i % 4) * S, y = Math.floor(i / 4) * (S + 20);
-    oc.save(); oc.beginPath(); oc.rect(x + 4, y + 4, S - 8, S - 8); oc.clip(); oc.drawImage($("facecv"), 60, 150, 200, 170, x + 4, y + 4, S - 8, (S - 8) * 0.85); oc.restore();
+    oc.save(); oc.beginPath(); oc.rect(x + 4, y + 4, S - 8, S - 8); oc.clip(); oc.drawImage($("facecv"), 60 * FS, 150 * FS, 200 * FS, 170 * FS, x + 4, y + 4, S - 8, (S - 8) * 0.85); oc.restore();
     oc.fillStyle = "#e0f2fe"; oc.font = "600 18px system-ui"; oc.textAlign = "center"; oc.fillText(label, x + S / 2, y + S + 12); });
   Object.assign(face, saved);
   out.style.cssText = "position:fixed;inset:0;margin:auto;z-index:99;max-width:100vw;background:#0b1020"; document.body.appendChild(out);
