@@ -163,7 +163,7 @@ body::before{background:radial-gradient(38% 30% at 18% 12%,#06b6d4cc,transparent
 .msg.me{background:linear-gradient(135deg,rgba(34,211,238,.42),rgba(99,102,241,.38));border:1px solid rgba(255,255,255,.25)}
 .act input,.bar input{background:rgba(255,255,255,.07)!important;border-color:rgba(255,255,255,.16)!important}
 .chip,.acct,.round:not(.mic){background:rgba(255,255,255,.08)!important;border-color:rgba(255,255,255,.18)!important}
-.hero #aura{position:absolute;width:calc(var(--fs) + 110px);height:calc(var(--fs) + 110px);pointer-events:none;z-index:1}
+.hero #aura{position:absolute;width:calc(var(--fs) + 340px);height:calc(var(--fs) + 340px);pointer-events:none;z-index:1}
 .hero .r3{display:none}
 @media (max-width:899px){.hero{height:calc(var(--fs) + 96px)}}
 /* v4.9 CGI chat (Ram: "let this CGI graphics in chat box also"): glowing animated edges on bubbles and the input bar,
@@ -198,7 +198,7 @@ body::before{background:radial-gradient(38% 30% at 18% 12%,#06b6d4cc,transparent
 <div class="app">
   <aside class="side">
     <div class="who"><h1>DIYAN</h1><p id="who-sub">Your personal AI</p></div>
-    <div class="hero" id="hero"><canvas id="aura" width="720" height="720" aria-hidden="true"></canvas><div class="sweep"></div><div class="ring r1"></div><div class="ring r2"></div>
+    <div class="hero" id="hero"><canvas id="aura" width="1000" height="1000" aria-hidden="true"></canvas><div class="sweep"></div><div class="ring r1"></div><div class="ring r2"></div>
       <div class="face" id="face"><canvas id="facecv" width="320" height="320" aria-label="DIYAN"></canvas><span class="dot"></span></div></div>
     <div class="langs" id="langs-side"></div>
     <button class="acct" id="acct-btn" onclick="openAccount()">Sign in</button>
@@ -1207,12 +1207,15 @@ function warpMouth(jaw, wide, press) {
 const aura = { level: 0, sparks: Array.from({ length: 26 }, (_, i) => ({ a: Math.random() * 6.283, r: 0.80 + Math.random() * 0.17,
   v: (0.18 + Math.random() * 0.35) * (i % 2 ? 1 : -1), s: 0.6 + Math.random() * 1.6, h: [190, 265, 175, 40][i % 4] })) };
 function drawAura(t) {
-  const cv = $("aura"); if (!cv || !cv.offsetWidth) return; const c = cv.getContext("2d"), W = cv.width, C = W / 2;
+  const cv = $("aura"); if (!cv || !cv.offsetWidth) return; const c = cv.getContext("2d"), full = cv.width, C = full / 2;
+  // the ring art is laid out in a frame just round the face (W); the canvas is bigger (Ram: "spread to entire screen"),
+  // so rays, sparks and particles travel outward and fade away like light (aura.out = edge of the canvas)
+  const W = full * (($("face").offsetWidth || 170) + 110) / cv.offsetWidth; aura.out = full / 2;
   const talking = $("face").classList.contains("talking");
   aura.level += ((talking ? 0.35 + face.open * 0.9 : 0) - aura.level) * 0.15;
   const breath = 0.5 + 0.5 * Math.sin(t / 670);                          // same 4.2 s rhythm as the glow
   const R = W * 0.355;                                                 // just outside the face circle
-  c.clearRect(0, 0, W, W); c.save(); c.beginPath(); c.arc(C, C, W * 0.5, 0, 6.283); c.clip(); c.globalCompositeOperation = "lighter";   // everything stays inside a circle: no square edges
+  c.clearRect(0, 0, full, full); c.save(); c.globalCompositeOperation = "lighter";
   const N = 72;                                                        // voice ring
   for (let i = 0; i < N; i++) {
     const a = i / N * 6.283 - 1.571, wave = Math.sin(i * 0.9 + t / 180) * 0.5 + Math.sin(i * 2.3 - t / 260) * 0.5;
@@ -1232,7 +1235,11 @@ function drawAura(t) {
     for (let j = 0; j < 6; j++) { const a = p.a - p.v * j * 0.05, x = C + Math.cos(a) * rr, y = C + Math.sin(a) * rr;
       c.fillStyle = `hsla(${p.h},100%,70%,${(0.7 - j * 0.11) * (0.6 + 0.4 * breath)})`; c.beginPath(); c.arc(x, y, W * 0.0045 * p.s * (1 - j * 0.13), 0, 6.283); c.fill(); }
   }
-  c.restore(); c.globalCompositeOperation = "source-over";
+  c.restore();
+  // dissipate: full strength near the face, fading smoothly to nothing at the canvas edge (no hard edge anywhere)
+  c.globalCompositeOperation = "destination-in";
+  const fade = c.createRadialGradient(C, C, W * 0.42, C, C, full / 2); fade.addColorStop(0, "#000"); fade.addColorStop(0.55, "rgba(0,0,0,.45)"); fade.addColorStop(1, "rgba(0,0,0,0)");
+  c.fillStyle = fade; c.fillRect(0, 0, full, full); c.globalCompositeOperation = "source-over";
 }
 // v4.8 "Hollywood CGI" layers around the face (Ram, Dec 18: "Add more cgi effects on diyan face round").
 // All drawn on the same canvas each frame with additive light, a few hundred cheap shapes at most, so phones stay smooth.
@@ -1246,8 +1253,8 @@ function drawCGI(c, W, C, R, t, breath) {
   // 1. god rays: soft beams of light turning slowly behind everything
   c.save(); c.translate(C, C); c.rotate(t / 14000);
   for (let i = 0; i < 16; i++) { c.rotate(6.283 / 16);
-    const g = c.createLinearGradient(R * 0.9, 0, W * 0.5, 0); g.addColorStop(0, `rgba(165,243,252,${0.28 * pulse})`); g.addColorStop(1, "rgba(103,232,249,0)");
-    c.fillStyle = g; c.beginPath(); c.moveTo(R * 0.9, -W * 0.006); c.lineTo(W * 0.5, -W * 0.05); c.lineTo(W * 0.5, W * 0.05); c.lineTo(R * 0.9, W * 0.006); c.fill(); }
+    const OUT = aura.out || W * 0.5, g = c.createLinearGradient(R * 0.9, 0, OUT, 0); g.addColorStop(0, `rgba(165,243,252,${0.28 * pulse})`); g.addColorStop(1, "rgba(103,232,249,0)");
+    c.fillStyle = g; c.beginPath(); c.moveTo(R * 0.9, -W * 0.006); c.lineTo(OUT, -OUT * 0.09); c.lineTo(OUT, OUT * 0.09); c.lineTo(R * 0.9, W * 0.006); c.fill(); }
   c.restore();
   // 2. plasma halo: a strong double bloom hugging the face edge
   const g = c.createRadialGradient(C, C, R * 0.84, C, C, R * 1.4);
@@ -1281,10 +1288,10 @@ function drawCGI(c, W, C, R, t, breath) {
   cgi.waves = cgi.waves.filter(w0 => t - w0 < 1500);
   for (const w0 of cgi.waves) { const k = (t - w0) / 1500;
     c.strokeStyle = `rgba(207,250,254,${(1 - k)})`; c.lineWidth = W * 0.012 * (1 - k) + 0.5;
-    c.beginPath(); c.arc(C, C, R * (0.98 + k * 0.48), 0, 6.283); c.stroke(); }
+    c.beginPath(); c.arc(C, C, R * (0.98 + k * 1.3), 0, 6.283); c.stroke(); }
   // 7. embers: many sparks flying outward from the face, gold to cyan, faster when DIYAN speaks
   for (const e of cgi.embers) { e.d += e.v * 0.007 * (1 + lv * 3); if (e.d > 1) { e.d = 0; e.a = Math.random() * 6.283; }
-    const r = R * (1.0 + e.d * 0.42), x = C + Math.cos(e.a + e.d * 0.7) * r, y = C + Math.sin(e.a + e.d * 0.7) * r;
+    const r = R * (1.0 + e.d * 1.7), x = C + Math.cos(e.a + e.d * 0.7) * r, y = C + Math.sin(e.a + e.d * 0.7) * r;
     c.fillStyle = `hsla(${e.h < 0.5 ? 40 : 190},100%,${70 + 20 * (1 - e.d)}%,${(1 - e.d) * 0.95})`;
     c.beginPath(); c.arc(x, y, W * 0.0065 * e.s * (1 - e.d * 0.5), 0, 6.283); c.fill(); }
   // 8. electric arcs: bright forked bolts crackling round the ring, often while talking
@@ -1296,9 +1303,9 @@ function drawCGI(c, W, C, R, t, breath) {
     for (const [lw, col] of [[W * 0.03, `rgba(56,189,248,${0.35 * f})`], [W * 0.012, `rgba(165,243,252,${0.7 * f})`], [W * 0.004, `rgba(255,255,255,${f})`]]) {
       c.strokeStyle = col; c.lineWidth = lw; c.lineJoin = "round"; c.beginPath(); bl.pts.forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.stroke(); } }
   // 9. anamorphic lens streak through the face, glowing with the breath
-  const fl = c.createLinearGradient(C - W * 0.5, 0, C + W * 0.5, 0);
+  const fl = c.createLinearGradient(0, 0, C * 2, 0);
   fl.addColorStop(0, "rgba(56,189,248,0)"); fl.addColorStop(0.5, `rgba(240,249,255,${0.45 * pulse})`); fl.addColorStop(1, "rgba(56,189,248,0)");
-  c.fillStyle = fl; c.fillRect(0, C - W * 0.008, W, W * 0.016);
+  c.fillStyle = fl; c.fillRect(0, C - W * 0.008, C * 2, W * 0.016);
   // 10. lens ghosts: soft coloured discs along the flare line, drifting with the comet
   const gx = Math.cos(t / 900) * W * 0.4;
   for (const [m, r0, col] of [[1, 0.05, "56,189,248"], [-0.6, 0.035, "168,85,247"], [0.4, 0.025, "245,158,11"]]) {
@@ -1318,7 +1325,7 @@ function drawCGI2(c, W, C, R, t, breath) {
   c.stroke();
   // b. particle swirl: a galaxy of dots spiralling inward towards the face
   for (const p of cgi2.swirl) { p.r -= 0.0025 * (1 + lv * 2); if (p.r < 0) p.r = 1;
-    const a = p.a + t / 2500 + (1 - p.r) * 2.2, r = R * (1.02 + p.r * 0.45);
+    const a = p.a + t / 2500 + (1 - p.r) * 2.2, r = R * (1.02 + p.r * 1.5);
     c.fillStyle = `hsla(${200 + p.r * 80},100%,75%,${(1 - p.r) * 0.9 * (0.6 + 0.4 * breath)})`;
     c.beginPath(); c.arc(C + Math.cos(a) * r, C + Math.sin(a) * r, W * 0.003 * p.s, 0, 6.283); c.fill(); }
   // c. hex shield: a faint honeycomb ring that flickers on and off
@@ -1340,10 +1347,10 @@ function drawCGI2(c, W, C, R, t, breath) {
   c.setLineDash([W * 0.01, W * 0.018]); c.lineDashOffset = -t / 40; c.strokeStyle = "rgba(103,232,249,.45)"; c.lineWidth = W * 0.003;
   c.beginPath(); c.arc(C, C, W * 0.455, 0, 6.283); c.stroke(); c.setLineDash([]);
   // g. holographic scan band: a bright band sweeping down through the rings
-  const sy = ((t / 2600) % 1) * W, sg = c.createLinearGradient(0, sy - W * 0.05, 0, sy + W * 0.05);
+  const sy = ((t / 2600) % 1) * C * 2, sg = c.createLinearGradient(0, sy - W * 0.05, 0, sy + W * 0.05);
   sg.addColorStop(0, "rgba(34,211,238,0)"); sg.addColorStop(0.5, `rgba(165,243,252,${0.22 + lv * 0.2})`); sg.addColorStop(1, "rgba(34,211,238,0)");
-  c.save(); c.beginPath(); c.arc(C, C, W * 0.5, 0, 6.283); c.arc(C, C, R * 0.95, 0, 6.283, true); c.clip();
-  c.fillStyle = sg; c.fillRect(0, sy - W * 0.05, W, W * 0.1);
+  c.save(); c.beginPath(); c.arc(C, C, aura.out, 0, 6.283); c.arc(C, C, R * 0.95, 0, 6.283, true); c.clip();
+  c.fillStyle = sg; c.fillRect(0, sy - W * 0.05, C * 2, W * 0.1);
   // h. glitch slices: now and then a thin strip of the rings jumps sideways, like a hologram flicker
   if ((t % 2300) < 120) { for (let k = 0; k < 3; k++) { const y = (Math.sin(t * 0.37 + k * 9) * 0.5 + 0.5) * W, h = W * 0.012;
     c.drawImage(c.canvas, 0, y, W, h, (Math.random() - 0.5) * W * 0.04, y, W, h); } }
