@@ -1130,7 +1130,7 @@ function drawAura(t) {
     c.strokeStyle = ["rgba(34,211,238,.55)", "rgba(245,166,35,.45)", "rgba(168,85,247,.45)"][k]; c.lineWidth = W * (0.004 - k * 0.0008);
     for (let s = 0; s < 5 + k * 2; s++) { const a0 = rot + s * 6.283 / (5 + k * 2); c.beginPath(); c.arc(C, C, rr, a0, a0 + 0.55 - k * 0.12); c.stroke(); }
   }
-  drawCGI(c, W, C, R, t, breath);                                       // v4.8 film-style layers
+  drawCGI(c, W, C, R, t, breath); drawCGI2(c, W, C, R, t, breath);                                       // v4.8 film-style layers
   for (const p of aura.sparks) {                                       // orbiting sparks with a short tail
     p.a += p.v * 0.016 * (1 + aura.level * 1.5); const rr = W * 0.5 * p.r;
     for (let j = 0; j < 6; j++) { const a = p.a - p.v * j * 0.05, x = C + Math.cos(a) * rr, y = C + Math.sin(a) * rr;
@@ -1208,6 +1208,50 @@ function drawCGI(c, W, C, R, t, breath) {
   for (const [m, r0, col] of [[1, 0.05, "56,189,248"], [-0.6, 0.035, "168,85,247"], [0.4, 0.025, "245,158,11"]]) {
     const x = C + gx * m, gg = c.createRadialGradient(x, C, 0, x, C, W * r0); gg.addColorStop(0, `rgba(${col},${0.3 * pulse})`); gg.addColorStop(1, `rgba(${col},0)`);
     c.fillStyle = gg; c.beginPath(); c.arc(x, C, W * r0, 0, 6.283); c.fill(); }
+}
+// v4.9 more effect types (Ram: "And lot of effects"): voice waveform ring, particle swirl, hex shield, HUD reticle,
+// orbiting HUD text, holographic scan band, dashed outer ring, glitch slices. Still a few hundred shapes a frame.
+const cgi2 = { swirl: Array.from({ length: 70 }, (_, i) => ({ a: i / 70 * 6.283 * 3, r: Math.random(), s: 0.5 + Math.random() })),
+  words: ["DIYAN", "ONLINE", "HINDI · EN · TA · ML · AR", "VOICE ACTIVE", "BRAIN · VERCEL", "SYNC 100%"] };
+function drawCGI2(c, W, C, R, t, breath) {
+  const lv = aura.level;
+  // a. voice waveform ring: a wobbling circle that ripples like a sound wave
+  c.strokeStyle = `rgba(52,211,153,${0.55 + 0.3 * breath})`; c.lineWidth = W * 0.003; c.beginPath();
+  for (let i = 0; i <= 180; i++) { const a = i / 180 * 6.283, w = Math.sin(a * 8 + t / 140) * (0.012 + lv * 0.05) + Math.sin(a * 13 - t / 210) * 0.008;
+    const r = R * (1.27 + w); i ? c.lineTo(C + Math.cos(a) * r, C + Math.sin(a) * r) : c.moveTo(C + Math.cos(a) * r, C + Math.sin(a) * r); }
+  c.stroke();
+  // b. particle swirl: a galaxy of dots spiralling inward towards the face
+  for (const p of cgi2.swirl) { p.r -= 0.0025 * (1 + lv * 2); if (p.r < 0) p.r = 1;
+    const a = p.a + t / 2500 + (1 - p.r) * 2.2, r = R * (1.02 + p.r * 0.45);
+    c.fillStyle = `hsla(${200 + p.r * 80},100%,75%,${(1 - p.r) * 0.9 * (0.6 + 0.4 * breath)})`;
+    c.beginPath(); c.arc(C + Math.cos(a) * r, C + Math.sin(a) * r, W * 0.003 * p.s, 0, 6.283); c.fill(); }
+  // c. hex shield: a faint honeycomb ring that flickers on and off
+  c.strokeStyle = `rgba(125,211,252,${0.16 + 0.12 * Math.sin(t / 300)})`; c.lineWidth = W * 0.0015;
+  for (let i = 0; i < 36; i++) { const a = i / 36 * 6.283 + t / 20000, hx = C + Math.cos(a) * R * 1.36, hy = C + Math.sin(a) * R * 1.36, hs = W * 0.014;
+    c.beginPath(); for (let k = 0; k <= 6; k++) { const q = k / 6 * 6.283 + a; k ? c.lineTo(hx + Math.cos(q) * hs, hy + Math.sin(q) * hs) : c.moveTo(hx + Math.cos(q) * hs, hy + Math.sin(q) * hs); } c.stroke(); }
+  // d. HUD reticle: four bracket markers locking on, turning slowly
+  c.save(); c.translate(C, C); c.rotate(-t / 6000); c.strokeStyle = "rgba(250,204,21,.85)"; c.lineWidth = W * 0.004;
+  for (let k = 0; k < 4; k++) { c.rotate(1.5708); const rr = R * (1.44 + 0.03 * Math.sin(t / 400));
+    c.beginPath(); c.moveTo(rr, -W * 0.03); c.lineTo(rr + W * 0.02, -W * 0.03); c.lineTo(rr + W * 0.02, W * 0.03); c.lineTo(rr, W * 0.03); c.stroke();
+    c.fillStyle = "rgba(250,204,21,.9)"; c.beginPath(); c.moveTo(rr - W * 0.012, 0); c.lineTo(rr - W * 0.024, -W * 0.008); c.lineTo(rr - W * 0.024, W * 0.008); c.fill(); }
+  c.restore();
+  // e. orbiting HUD text: small status words travelling round the outside
+  c.save(); c.font = `600 ${Math.round(W * 0.021)}px system-ui, sans-serif`; c.fillStyle = "rgba(186,230,253,.85)"; c.textAlign = "center"; c.textBaseline = "middle";
+  cgi2.words.forEach((w, i) => { const a = t / 9000 + i / cgi2.words.length * 6.283, rr = W * 0.475;
+    c.save(); c.translate(C + Math.cos(a) * rr, C + Math.sin(a) * rr); c.rotate(a + 1.5708); c.fillText(w, 0, 0); c.restore(); });
+  c.restore();
+  // f. dashed outer ring turning one way, with a bright marker
+  c.setLineDash([W * 0.01, W * 0.018]); c.lineDashOffset = -t / 40; c.strokeStyle = "rgba(103,232,249,.45)"; c.lineWidth = W * 0.003;
+  c.beginPath(); c.arc(C, C, W * 0.455, 0, 6.283); c.stroke(); c.setLineDash([]);
+  // g. holographic scan band: a bright band sweeping down through the rings
+  const sy = ((t / 2600) % 1) * W, sg = c.createLinearGradient(0, sy - W * 0.05, 0, sy + W * 0.05);
+  sg.addColorStop(0, "rgba(34,211,238,0)"); sg.addColorStop(0.5, `rgba(165,243,252,${0.22 + lv * 0.2})`); sg.addColorStop(1, "rgba(34,211,238,0)");
+  c.save(); c.beginPath(); c.arc(C, C, W * 0.5, 0, 6.283); c.arc(C, C, R * 0.95, 0, 6.283, true); c.clip();
+  c.fillStyle = sg; c.fillRect(0, sy - W * 0.05, W, W * 0.1);
+  // h. glitch slices: now and then a thin strip of the rings jumps sideways, like a hologram flicker
+  if ((t % 2300) < 120) { for (let k = 0; k < 3; k++) { const y = (Math.sin(t * 0.37 + k * 9) * 0.5 + 0.5) * W, h = W * 0.012;
+    c.drawImage(c.canvas, 0, y, W, h, (Math.random() - 0.5) * W * 0.04, y, W, h); } }
+  c.restore();
 }
 function faceLoop(t) {
   const target = face.sourceLevel ? face.sourceLevel() : face.target;
