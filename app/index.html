@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content">
 <title>DIYAN</title>
 <meta name="description" content="DIYAN, a personal AI assistant that speaks Hindi, English, Tamil, Malayalam, Arabic and Tanglish.">
 <link rel="manifest" href="manifest.json">
@@ -147,7 +147,6 @@ body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
   .who{order:1}.acct{order:2}
   .hero{order:3;flex-basis:100%;height:calc(var(--fs) + 64px);--fs:min(230px,52vw)}
   .face.talking{width:var(--fs);height:var(--fs)}
-  body.typing .hero{--fs:84px}
 }
 @media (min-width:900px){.hero{--fs:250px;height:330px;width:100%}.face{width:var(--fs);height:var(--fs)}}
 
@@ -167,6 +166,12 @@ body::before{background:radial-gradient(38% 30% at 18% 12%,#06b6d4cc,transparent
 .hero .r3{display:none}
 @media (max-width:899px){.hero{height:calc(var(--fs) + 84px)}}
 .hero #aura{z-index:0}
+#intro{position:fixed;inset:0;z-index:9999;background:radial-gradient(60% 50% at 50% 44%,#0b1a33,#030712);transition:opacity .6s ease;pointer-events:none}
+#intro canvas{width:100%;height:100%;display:block}
+#intro .intro-name{position:absolute;left:0;right:0;top:calc(44% + min(24vw,24vh) + 26px);text-align:center;color:#e0f7ff;font:800 26px/1 var(--font,system-ui);
+  letter-spacing:.6em;text-indent:.6em;text-shadow:0 0 18px #22d3ee,0 0 40px #6366f1;opacity:0;animation:introName 1.2s .8s ease forwards}
+@keyframes introName{from{opacity:0;letter-spacing:1.2em}to{opacity:1;letter-spacing:.6em}}
+#intro.done{opacity:0}
 /* v4.11 (Ram: "screen zoom out ... Fix the screen so portrait and landscape according to the orientation. Ensure fixed screen"):
    the effects canvas is the size of the screen itself, so the page can never be wider than the phone. */
 html{overflow:hidden;overscroll-behavior:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
@@ -179,7 +184,6 @@ body{overflow:hidden;overscroll-behavior:none;position:fixed;inset:0;width:100%;
   .side{flex-direction:row;flex-wrap:wrap;justify-content:space-between;align-content:flex-start;gap:8px;padding:6px 4px;border:0;min-height:0;overflow:hidden}
   .who{order:1}.acct{order:2}.langbtn{order:2;margin:0 0 0 auto}
   .hero{order:3;flex:0 0 100%;height:calc(100dvh - 70px);--fs:min(170px,calc(100dvh - 150px),30vw)}
-  body.typing .hero{--fs:min(120px,calc(100dvh - 150px))}
   .face.talking{width:var(--fs);height:var(--fs)}
   body.langs-open #langs-top{top:10px}
 }
@@ -236,6 +240,46 @@ body.langs-open .langbtn{background:rgba(34,211,238,.25)}
 </style>
 </head>
 <body>
+<!-- v4.12 opening animation (Ram: "Add both" - an animated opening on Android 11 too): plays once each time DIYAN opens -->
+<div id="intro" aria-hidden="true"><canvas id="introcv"></canvas><div class="intro-name">DIYAN</div></div>
+<script>
+(function () {   // runs before the app: the ring spins up around DIYAN's face, light bursts out, then the app fades in
+  const box = document.getElementById("intro");
+  if (/[?&]nointro\b/.test(location.search) || matchMedia("(prefers-reduced-motion: reduce)").matches) { box.remove(); return; }
+  const cv = document.getElementById("introcv"), c = cv.getContext("2d"), img = new Image(); img.src = "avatar-hd.jpg";
+  const k = Math.min(2, devicePixelRatio || 1); let W, H;
+  const fit = () => { W = cv.width = innerWidth * k; H = cv.height = innerHeight * k; }; fit(); addEventListener("resize", fit);
+  const sparks = Array.from({ length: 70 }, () => ({ a: Math.random() * 6.283, d: 0.6 + Math.random() * 0.8, s: 0.5 + Math.random() * 1.5, h: [190, 200, 265, 45][Math.random() * 4 | 0] }));
+  const hold = parseFloat((location.search.match(/[?&]introhold=([\d.]+)/) || [])[1]);   // preview only: freeze at that point (0-1)
+  const T = 2100, t0 = performance.now() - (hold >= 0 ? hold * T : 0), ease = x => 1 - Math.pow(1 - Math.min(1, Math.max(0, x)), 3);
+  function frame(now) {
+    const t = now - t0, p = t / T, cx = W / 2, cy = H * 0.44, R = Math.min(W, H) * 0.22;
+    c.clearRect(0, 0, W, H); c.save(); c.globalCompositeOperation = "lighter";
+    const glow = c.createRadialGradient(cx, cy, R * 0.5, cx, cy, Math.max(W, H) * 0.7 * ease(p * 1.4));   // light opening out
+    glow.addColorStop(0, `rgba(34,211,238,${0.55 * ease(p * 2)})`); glow.addColorStop(0.3, `rgba(99,102,241,${0.25 * ease(p * 2)})`); glow.addColorStop(1, "rgba(0,0,0,0)");
+    c.fillStyle = glow; c.fillRect(0, 0, W, H);
+    for (const sp of sparks) {                                         // sparks fly in and settle on the ring
+      const q = ease(p * 1.6), r = R * (1.25 + sp.d * 3 * (1 - q)), a = sp.a + p * 2.2;
+      c.fillStyle = `hsla(${sp.h},95%,70%,${0.9 * Math.min(1, p * 3)})`; c.beginPath(); c.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, sp.s * k * (1.5 - q), 0, 6.283); c.fill(); }
+    for (let i = 0; i < 4; i++) {                                     // rings sweep round and lock in place
+      const q = ease(p * 1.8 - i * 0.12), rr = R * (1.08 + i * 0.12), sweep = 6.283 * q, rot = -1.571 + (1 - q) * 4 * (i % 2 ? -1 : 1) + now / (1600 + i * 500);
+      c.strokeStyle = ["#22d3ee", "#a78bfa", "#38bdf8", "#facc15"][i]; c.lineWidth = (i ? 2 : 5) * k; c.shadowColor = c.strokeStyle; c.shadowBlur = 18 * k;
+      c.beginPath(); c.arc(cx, cy, rr, rot, rot + sweep); c.stroke(); }
+    c.shadowBlur = 0;
+    if (p > 0.55 && p < 0.9) { const b = Math.sin((p - 0.55) / 0.35 * Math.PI);   // flash as it locks
+      const fl = c.createLinearGradient(0, cy, W, cy); fl.addColorStop(0, "rgba(0,0,0,0)"); fl.addColorStop(0.5, `rgba(186,230,253,${0.8 * b})`); fl.addColorStop(1, "rgba(0,0,0,0)");
+      c.fillStyle = fl; c.fillRect(0, cy - 2 * k, W, 4 * k); }
+    c.restore();
+    if (img.complete && img.naturalWidth) {                           // the face fades and scales in inside the ring
+      const q = ease((p - 0.15) * 1.8), r = R * (0.8 + 0.2 * q);
+      c.save(); c.globalAlpha = q; c.beginPath(); c.arc(cx, cy, r, 0, 6.283); c.clip(); c.drawImage(img, cx - r * 1.02, cy - r * 1.02, r * 2.04, r * 2.04); c.restore(); }
+    if (hold >= 0) { if (!img.complete) requestAnimationFrame(f2 => frame(now)); return; }
+    if (t < T) requestAnimationFrame(frame);
+    else { box.classList.add("done"); setTimeout(() => box.remove(), 650); }
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
 <canvas id="bgfx" aria-hidden="true"></canvas>
 <div class="app">
   <aside class="side">
@@ -430,17 +474,21 @@ function openAccount() {
   const card = $("sheet-card");
   if (user) {
     card.innerHTML = `<h2>Your account</h2><p>Signed in as <b></b>.<br>${cloudOK ? "Your chats are private to you and synced." : "Chats are saved on this device."}</p>
+      ${user.id === "owner" && !(sb && user.email) ? `<p class="small" style="margin-top:14px"><b>Sign in with your Gmail</b> (or any email): DIYAN emails you a sign-in link.</p>
+      <input id="email" type="email" inputmode="email" autocomplete="email" placeholder="yourname@gmail.com">
+      <button class="btn ghost" onclick="sendLink()">Send Gmail sign-in link</button>` : ""}
       <div class="row"><button class="btn ghost" onclick="signOut()">Sign out</button>
       <button class="btn danger" onclick="forgetAll()">Delete all my chats</button></div>` + settingsHTML();
     card.querySelector("b").textContent = user.email || (user.id === "owner" ? "you (Telegram)" : "you");
   } else {
-    card.innerHTML = `<h2>Sign in to DIYAN</h2><p>DIYAN sends a 6-digit code to your Telegram. Type it here to sign in on this device.</p>
-      <div class="row"><button class="btn" id="tg-send" onclick="sendCode()">Send code to my Telegram</button>
-      <button class="btn ghost" onclick="closeSheet()">Keep using as guest</button>
+    card.innerHTML = `<h2>Sign in to DIYAN</h2><p>Pick either way to sign in on this device.</p>
+      <p class="small"><b>Sign in with Telegram</b>: DIYAN sends a 6-digit code to your Telegram.</p>
+      <div class="row"><button class="btn" id="tg-send" onclick="sendCode()">Send code to my Telegram</button></div>
+      <p class="small" style="margin-top:14px"><b>Sign in with your Gmail</b> (or any email): DIYAN emails you a sign-in link.</p>
+      <input id="email" type="email" inputmode="email" autocomplete="email" placeholder="yourname@gmail.com">
+      <button class="btn ghost" onclick="sendLink()">Send Gmail sign-in link</button>
+      <div class="row" style="margin-top:14px"><button class="btn ghost" onclick="closeSheet()">Keep using as guest</button>
       <button class="btn danger" onclick="forgetAll()">Delete chats on this device</button></div>
-      <p class="small">Or sign in with email, so your chats follow you to every device:</p>
-      <input id="email" type="email" inputmode="email" autocomplete="email" placeholder="you@example.com">
-      <button class="btn ghost" onclick="sendLink()">Send email sign-in link</button>
       <p class="small">Your chats are only ever visible to you.</p>` + settingsHTML();
   }
   fillFacts();
@@ -916,8 +964,61 @@ function localActions(text) {
 }
 const REFUSAL = /can(no|')t\s+(directly\s+)?(access|control|set|open|make|send|call)|unable to\s+(access|set|open|send|make|call)|(don't|do not) have (access|the ability)|as an ai/i;
 
-function buildMessages(text) {
-  const sys = PERSONA + " " + lang.reply + " If the user clearly writes in another of those languages, answer in that language instead." +
+// v4.12 live weather (Ram, Dec 18: DIYAN made up a forecast before knowing where he was). Real numbers from Open-Meteo
+// (free, no key): the place he names, else the place he told DIYAN before, else this phone's location (asks once).
+const WEATHER_RE = /\b(weather|temperature|forecast|rain(ing|y)?|humid(ity)?)\b|வானிலை|மழை|வெயில்|मौसम|बारिश|तापमान|കാലാവസ്ഥ|മഴ|طقس|الطقس|مطر|حرارة/i;
+const WMO = { 0: "clear sky", 1: "mainly clear", 2: "partly cloudy", 3: "overcast", 45: "fog", 48: "fog", 51: "light drizzle", 53: "drizzle", 55: "heavy drizzle",
+  56: "freezing drizzle", 57: "freezing drizzle", 61: "light rain", 63: "rain", 65: "heavy rain", 66: "freezing rain", 67: "freezing rain", 71: "light snow", 73: "snow",
+  75: "heavy snow", 77: "snow grains", 80: "light rain showers", 81: "rain showers", 82: "heavy rain showers", 85: "snow showers", 86: "snow showers",
+  95: "thunderstorm", 96: "thunderstorm with hail", 99: "thunderstorm with hail" };
+const STOP = /\b(my|current|location|today|tomorrow|now|please|pls|weather|right|this|week|city|the|and|what|is|how)\b.*$/i;
+async function geocode(name) {
+  const r = await fetch("https://geocoding-api.open-meteo.com/v1/search?count=1&language=en&name=" + encodeURIComponent(name));
+  const g = r.ok && (await r.json()).results; return g && g[0] ? { name: g[0].name + (g[0].admin1 ? ", " + g[0].admin1 : ""), lat: g[0].latitude, lon: g[0].longitude } : null;
+}
+async function weatherPlace(text, bare) {      // {name, lat, lon}, or {name, q} when only the name is known, or null
+  let named = bare ? text.replace(/[.?!]/g, "") : (text.match(/\b(?:in|at|for|near)\s+([^\d,.?!]{3,40})/i) || [])[1];
+  if (named) named = named.replace(STOP, "").trim();
+  if (named && named.length >= 3) {
+    const p = (await geocode(named).catch(() => null)) || { name: named, q: named };
+    if (bare || /\b(my|i am|i'm|i live|current)\b/i.test(text)) localStorage.setItem("diyan_place", JSON.stringify(p));   // he said it's where he is
+    return p;
+  }
+  try { const p = JSON.parse(localStorage.getItem("diyan_place") || "null"); if (p && (p.lat || p.q)) return p; } catch {}
+  const f = facts.map(x => (x.match(/\b(?:lives? in|based in|located in|from|stays? in)\s+([A-Z][A-Za-z ]{2,30})/) || [])[1]).find(Boolean);
+  if (f) return (await geocode(f.trim()).catch(() => null)) || { name: f.trim(), q: f.trim() };
+  if (navigator.geolocation) {
+    const pos = await new Promise(ok => navigator.geolocation.getCurrentPosition(ok, () => ok(null), { timeout: 8000, maximumAge: 3600e3 }));
+    if (pos) { const p = { name: "your current location", lat: +pos.coords.latitude.toFixed(3), lon: +pos.coords.longitude.toFixed(3) };
+      localStorage.setItem("diyan_place", JSON.stringify(p)); return p; }
+  }
+  return null;
+}
+async function getWeather(p) {                 // straight from Open-Meteo on this phone; if that's busy, through DIYAN's server (Open-Meteo, then wttr.in)
+  if (p.lat) try {
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.lat}&longitude=${p.lon}&timezone=auto&forecast_days=3` +
+      "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max");
+    const w = await r.json();
+    if (r.ok && !w.error) { const c = w.current, d = w.daily;
+      return { source: "Open-Meteo", place: p.name, time: c.time.replace("T", " "), now: { t: c.temperature_2m, feels: c.apparent_temperature, desc: WMO[c.weather_code] || "mixed", hum: c.relative_humidity_2m, wind: c.wind_speed_10m },
+        days: d.time.map((t, i) => ({ date: t, desc: WMO[d.weather_code[i]] || "mixed", max: d.temperature_2m_max[i], min: d.temperature_2m_min[i], rain: d.precipitation_probability_max[i] })) }; }
+  } catch {}
+  const r = await fetch("/api/weather?" + (p.lat ? `lat=${p.lat}&lon=${p.lon}` : "q=" + encodeURIComponent(p.q || p.name)));
+  if (!r.ok) throw new Error("weather " + r.status);
+  const w = await r.json(); if (!w.place || p.lat) w.place = p.name; return w;
+}
+async function weatherFacts(text, bare) {
+  const p = await weatherPlace(text, bare);
+  if (!p) return " The user asked about the weather but you do NOT know where they are. Ask which city they are in. Never make up weather numbers.";
+  try {
+    const w = await getWeather(p), R = Math.round, n = w.now, day = d => d ? `${d.date}: ${d.desc}, high ${R(d.max)} °C, low ${R(d.min)} °C, chance of rain ${d.rain ?? "?"}%` : "";
+    return ` LIVE WEATHER for ${w.place}, from ${w.source} just now (${w.time}): now ${R(n.t)} °C (feels like ${R(n.feels)} °C), ${n.desc}, humidity ${n.hum}%, ` +
+      `wind ${R(n.wind)} km/h. Today ${day(w.days[0])}. Tomorrow ${day(w.days[1])}. Day after ${day(w.days[2])}. ` +
+      `Use ONLY these numbers, name the place and say it is live from ${w.source}, and keep it short. Never invent other weather numbers.`;
+  } catch (e) { return " You could not get live weather just now. Say so briefly and do not make up any weather numbers."; }
+}
+function buildMessages(text, extra = "") {
+  const sys = PERSONA + " " + lang.reply + " If the user clearly writes in another of those languages, answer in that language instead." + extra +
     (facts.length ? " What you remember about the user (use naturally when it helps): " + facts.join("; ") + "." : "") + MEM_RULE;
   return [{ role: "system", content: sys }, ...history.slice(-CONTEXT * 2).map(m => ({ role: m.role, content: m.content })), { role: "user", content: text }];
 }
@@ -933,7 +1034,11 @@ async function answer(text) {
   const t = document.createElement("div"); t.className = "typing"; t.textContent = "DIYAN is thinking…"; $("chat").appendChild(t);
   $("chat").scrollTop = $("chat").scrollHeight;
   // Questions about today (news, prices, weather, scores, Nifty...) go to Gemini with Google Search; the rest to Groq first for speed.
-  const live = /\b(today|now|latest|news|current|price|rate|weather|score|nifty|sensex|stock|share|gold|petrol|match|live|tomorrow|yesterday|who won|this week)\b|இன்று|आज|ഇന്ന്|اليوم/i.test(text);
+  const prev = history.length >= 2 ? history[history.length - 2] : null;         // he is answering "which city?" with just a name
+  const cityReply = !WEATHER_RE.test(text) && prev && prev.role === "user" && WEATHER_RE.test(prev.content) && text.trim().split(/\s+/).length <= 4 &&
+    /city|where|location|place|town|எந்த|எங்கே|कहाँ|शहर|എവിടെ|ഏത്|أين|مدينة/i.test(history[history.length - 1].content);
+  const wx = WEATHER_RE.test(text) ? await weatherFacts(text) : cityReply ? await weatherFacts(text, true) : "";
+  const live = !wx && /\b(today|now|latest|news|current|price|rate|weather|score|nifty|sensex|stock|share|gold|petrol|match|live|tomorrow|yesterday|who won|this week)\b|இன்று|आज|ഇന്ന്|اليوم/i.test(text);
   const gem = aiKey && keyKind() === "gemini" ? (m, d) => streamGemini(m, d, live) : null;
   const brain = user ? (m, d) => streamBrain(m, d, live) : null;
   const named = [["brain", brain]].concat(live ? [["gemini", gem], ["groq", groqKey && streamGroq]] : [["groq", groqKey && streamGroq], ["gemini", gem]]);
@@ -948,7 +1053,7 @@ async function answer(text) {
       t.remove(); bubble.style.display = ""; const v = visible(full); bubble.textContent = v; $("chat").scrollTop = $("chat").scrollHeight;
       if (!spoken) { const m = v.match(/^[\s\S]{12,}?[.!?।؟](\s|$)/); if (m) { spoken = m[0].length; say(m[0].trim()); } }   // voice starts with sentence one
     };
-    const messages = buildMessages(text);
+    const messages = buildMessages(text, wx);
     for (const fn of streamers) { try { out = await fn(messages, onDelta); if (out) break; } catch (e) { err = e.message; if (bubble.textContent) break; } }
     t.remove();
     if (out) {
@@ -1692,7 +1797,7 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.11";
+const VERSION = "4.12";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 </body>
