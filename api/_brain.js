@@ -15,7 +15,10 @@ const ORIGIN = "https://diyan-ai.vercel.app";
 const KEYS_PATH = "brain/keys.json";
 const PROVIDERS = { GROQ_API_KEY: 1, GEMINI_API_KEY: 1, NVIDIA_NIM_API_KEY: 1, CEREBRAS_API_KEY: 1 };
 // Other secrets the brain may hold, each with the shape it must have.
-const EXTRA = { TELEGRAM_BOT_TOKEN: /^\d{5,15}:[A-Za-z0-9_-]{30,60}$/, TELEGRAM_CHAT_ID: /^-?\d{3,20}$/ };
+const EXTRA = { TELEGRAM_BOT_TOKEN: /^\d{5,15}:[A-Za-z0-9_-]{30,60}$/, TELEGRAM_CHAT_ID: /^-?\d{3,20}$/,
+  // DIYAN's Google Drive sign-in (Ram, Dec 18: Drive "so I can acess it from anywhere"), made once on his laptop.
+  DIYAN_DRIVE_CLIENT_ID: /^[0-9]{6,20}-[a-z0-9]{10,64}\.apps\.googleusercontent\.com$/,
+  DIYAN_DRIVE_CLIENT_SECRET: /^[A-Za-z0-9_-]{16,80}$/, DIYAN_DRIVE_REFRESH_TOKEN: /^1\/\/[A-Za-z0-9_-]{20,400}$/ };
 
 function cors(req, res) {
   const o = req.headers.origin;
