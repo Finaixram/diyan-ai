@@ -1815,10 +1815,14 @@ function warpMouth(jaw, wide, press) {
         sample(sxx, y, o);
       } else {                                                             // the opening: warm red inside, never black
         const t = (y - top) / Math.max(0.5, bot - top), e = Math.min(t, 1 - t) * 2, edge = Math.min(1, Math.abs(u) > 0.7 ? (1 - Math.abs(u)) / 0.3 : 1);
-        let r = 182 - 34 * Math.pow(e, 0.8), g = 96 - 22 * Math.pow(e, 0.8), b = 98 - 20 * Math.pow(e, 0.8);   // 4.23 (Ram: "No black color inside mouth make it subtle"): soft warm pink, a little deeper in the middle
-        const TT = AV2 ? 0.34 : 0.22, TA = AV2 ? 0.62 : 0.28;              // v4.17: his new face shows his little top teeth when he talks, softly, never a white line
+        // 4.23 (Ram: "No black color inside mouth make it subtle", "Make it blend natural lips", "Don't make it bizarre"): the inside is
+        // his own lip colour (read just above and below the opening), only a little deeper towards the middle, so it blends in
+        sample(sxx, ys - 3, o); const ur = out[o], ug = out[o + 1], ub = out[o + 2]; sample(sxx, ys + 4, o);
+        const lr0 = (ur + out[o]) / 2, lg0 = (ug + out[o + 1]) / 2, lb0 = (ub + out[o + 2]) / 2, dk = 0.8 - 0.16 * Math.pow(e, 0.8);
+        let r = Math.max(96, lr0 * dk), g = Math.max(46, lg0 * dk * 0.94), b = Math.max(48, lb0 * dk * 0.96);
+        const TT = AV2 ? 0.3 : 0.22, TA = AV2 ? 0.38 : 0.28;              // v4.17: his new face shows his little top teeth when he talks, softly, never a white line
         if (t < TT && G > (AV2 ? 6 : 9)) { const a = Math.pow(1 - t / TT, 0.7) * TA * edge; r += (226 - r) * a; g += (214 - g) * a; b += (204 - b) * a; }
-        if (t > 0.62 && G > 6) { const a = Math.min(1, (t - 0.62) / 0.25) * 0.5; r += (196 - r) * a; g += (104 - g) * a; b += (110 - b) * a; }  // tongue
+        if (t > 0.62 && G > 6) { const a = Math.min(1, (t - 0.62) / 0.25) * 0.3; r += (lr0 * 0.95 - r) * a; g += (lg0 * 0.88 - g) * a; b += (lb0 * 0.9 - b) * a; }  // tongue
         if (t < 0.45) { const sh = 0.1 * (1 - t / 0.45); r *= 1 - sh; g *= 1 - sh; b *= 1 - sh; }   // soft shadow under the upper lip
         const ein = Math.min(y - top, bot - y);                              // distance from the nearest lip edge
         sample(sxx, y - top < bot - y ? ys - 3 : ys + 3, o);                  // lip colour just outside this edge
