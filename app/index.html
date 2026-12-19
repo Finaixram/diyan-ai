@@ -250,7 +250,7 @@ body.langs-open .langbtn{background:rgba(34,211,238,.25)}
 (function () {
   const box = document.getElementById("intro");
   if (/[?&]nointro\b/.test(location.search) || matchMedia("(prefers-reduced-motion: reduce)").matches) { box.remove(); return; }
-  const cv = document.getElementById("introcv"), c = cv.getContext("2d"), img = new Image(); img.src = "avatar-hd.jpg";
+  const cv = document.getElementById("introcv"), c = cv.getContext("2d"), img = new Image(); img.src = /[?&]oldface\b/.test(location.search) ? "avatar-hd.jpg" : "avatar2-hd.webp";   // 4.17: opening builds the new avatar face too (Ram, Dec 18)
   const k = Math.min(2, devicePixelRatio || 1); let W, H;
   const fit = () => { W = cv.width = innerWidth * k; H = cv.height = innerHeight * k; }; fit(); addEventListener("resize", fit);
   const R1 = () => Math.random();
@@ -1492,9 +1492,12 @@ async function speak(text) {
 }
 
 // ─── LIP-SYNC FACE (2D: the jaw opens on vowels, closes on m/b/p, following the spoken words) ──
-const faceImg = new Image(); faceImg.src = "avatar.jpg";
+// v4.17 new avatar (Ram, Dec 18-19: Flow-made DIYAN with the glowing seam, "like real avatar", turns his head both ways and
+// smiles at us while waiting). The front still is cut out of its green screen (alpha WebP); ?oldface brings back the old photo.
+const AV2 = !/[?&]oldface\b/.test(location.search);
+const faceImg = new Image(); faceImg.src = AV2 ? "avatar2.webp" : "avatar.jpg";
 // v4.11 HD face (Ram: "Graphics quality bad increase to 8k level"): the same frame at 960 px from the original 1080p video
-const faceHi = new Image(); faceHi.src = "avatar-hd.jpg"; const FS = 3, WS = 2;   // face canvas 3x, mouth warp 2x
+const faceHi = new Image(); faceHi.src = AV2 ? "avatar2-hd.webp" : "avatar-hd.jpg"; const FS = 3, WS = 2;   // face canvas 3x, mouth warp 2x
 const MOUTH = { y: 248, cx: 162, half: 52, chin: 306 };   // in avatar.jpg pixels (320x320)
 const EYES = [[113, 157], [217, 157]];                 // eye centres in avatar.jpg pixels
 const faceOff = document.createElement("canvas"); faceOff.width = faceOff.height = 320;
@@ -1529,13 +1532,16 @@ function drawFace(open, blink = 0, t = 0) {
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); c.save(); c.scale(cv.width / 320, cv.height / 320);
   c.imageSmoothingQuality = "high";
   c.translate(160 + Math.sin(t / 900) * 2 * talk, 160 + Math.sin(t / 1300) * 1.5 * talk); c.rotate(Math.sin(t / 1700) * 0.012 * talk); c.translate(-160, -160);
-  c.drawImage(hi, -4, -4, 328, 328);
-  if (warpReady && (face.jaw > 0.01 || Math.abs(face.wide) > 0.03 || face.press > 0.03)) {   // only the mouth patch is re-drawn, feathered in
+  const ma = moAlpha(t);
+  if (ma < 1) { c.globalAlpha = 1 - ma; c.drawImage(hi, -4, -4, 328, 328); c.globalAlpha = 1; }
+  if (ma > 0) { c.globalAlpha = ma; c.drawImage(mo.v, -4, -4, 328, 328); c.globalAlpha = 1; }
+  if (ma === 0 && warpReady && (face.jaw > 0.01 || Math.abs(face.wide) > 0.03 || face.press > 0.03)) {   // only the mouth patch is re-drawn, feathered in
     warpMouth(face.jaw, face.wide, face.press); const { x0, y0, w, h } = WARP, m = 328 / 320;
     c.drawImage(warpPatch(), -4 + x0 * m, -4 + y0 * m, w * m, h * m);
   }
-  drawBlink(c);
-  if (faceMask) { c.globalCompositeOperation = "destination-in"; c.drawImage(faceMask, -4, -4, 328, 328); c.globalCompositeOperation = "source-over"; }
+  if (ma === 0) drawBlink(c);
+  const mk = ma > 0 ? ovalMask : faceMask;      // a turned head reaches past the front face's outline, so clips use a soft oval
+  if (mk) { c.globalCompositeOperation = "destination-in"; c.drawImage(mk, -4, -4, 328, 328); c.globalCompositeOperation = "source-over"; }
   c.restore();
 }
 // v4.14c real blink (Ram, Dec 18: "Still able to see difference between original and this one. Rework on it."). DIYAN's face
@@ -1570,14 +1576,42 @@ function buildFaceMask() {
   for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
     const i = (y * S + x) * 4, L = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
     const e = Math.hypot((x - 163) / 112, (y - 182) / 128);
-    const lum = Math.min(1, Math.max(0, (L - 48) / 40)), core = Math.min(1, Math.max(0, (1.18 - e) / 0.18));
+    const lum = AV2 ? d[i + 3] / 255 : Math.min(1, Math.max(0, (L - 48) / 40)), core = Math.min(1, Math.max(0, (1.18 - e) / 0.18));
     const outer = Math.min(1, Math.max(0, (1.42 - e) / 0.24));
-    d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = 255 * Math.max(core, lum * outer) * outer;
+    d[i] = d[i + 1] = d[i + 2] = 255; d[i + 3] = 255 * (AV2 ? lum * outer : Math.max(core, lum * outer) * outer);
   }
   sc.putImageData(img, 0, 0);
   const m = document.createElement("canvas"); m.width = m.height = S; const mc = m.getContext("2d");
   mc.filter = "blur(3px)"; mc.drawImage(src, 0, 0); if (mc.filter !== "blur(3px)") mc.drawImage(src, 0, 0);
   faceMask = m;
+  const o = document.createElement("canvas"); o.width = o.height = S; const oc = o.getContext("2d");   // soft oval for the head-turn clips
+  const og = oc.createRadialGradient(0, 0, 0, 0, 0, 1); og.addColorStop(0, "#fff"); og.addColorStop(0.78, "#fff"); og.addColorStop(1, "rgba(255,255,255,0)");
+  oc.setTransform(112 * 1.42, 0, 0, 128 * 1.42, 163, 182); oc.fillStyle = og; oc.beginPath(); oc.arc(0, 0, 1, 0, 6.2832); oc.fill();
+  ovalMask = o;
+}
+// v4.17 head turns (Ram: "Turn and head half right and left like real avatar. And staring smiling at us.. Like somebody is there
+// waiting for our command."): while DIYAN is idle, every 8-14 s he turns to one side and back, blinks and smiles at the
+// viewer. Two cut-out clips (alpha WebM, one per side) cross-fade in and out of the still; talking stops a clip at once.
+let ovalMask = null;
+const mo = { v: null, i: 0, next: performance.now() + 4500, stopAt: 0,
+  clips: (AV2 && document.createElement("video").canPlayType('video/webm; codecs="vp9"')) ? ["turn_right.webm", "turn_left.webm"].map(src => {
+    const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.preload = "auto"; v.src = src; return v; }) : [] };
+const MO_FADE = 0.35;
+function moAlpha(t) {
+  const v = mo.v; if (!v || v.readyState < 2) return 0;
+  if (mo.stopAt) { const a = 1 - (t - mo.stopAt) / 250; if (a <= 0) { moEnd(t); return 0; } return Math.min(a, moFadeOf(v)); }
+  return moFadeOf(v);
+}
+function moFadeOf(v) { const d = v.duration || 1; return Math.max(0, Math.min(1, v.currentTime / MO_FADE, (d - v.currentTime) / MO_FADE)); }
+function moEnd(t) { if (mo.v) { mo.v.pause(); mo.v = null; } mo.stopAt = 0; mo.next = t + 8000 + Math.random() * 6000; }
+function moTick(t) {
+  if (!mo.clips.length) return;
+  const talking = !!face.sourceVis || face.jaw > 0.03 || lipQueue.length > 0;
+  if (mo.v) { if (talking && !mo.stopAt) mo.stopAt = t; if (mo.v.ended) moEnd(t); return; }
+  if (talking) { mo.next = Math.max(mo.next, t + 4000); return; }
+  if (t < mo.next || document.hidden) return;
+  const v = mo.clips[mo.i++ % mo.clips.length]; v.currentTime = 0; mo.v = v;
+  v.play().catch(() => moEnd(t));
 }
 // v4.9 lips that bend (Ram: "look like a line splited open"): every frame the area round the mouth is re-drawn pixel by
 // pixel from the photo with a smooth warp. The upper lip lifts, the lower lip and chin drop, lips spread for e/i and
@@ -1609,7 +1643,7 @@ function warpBaseFrom() {                       // the mouth area of the HD phot
   warpCtx.imageSmoothingQuality = "high"; warpCtx.drawImage(src, 0, 0, 320 * WS, 320 * WS);
   warpBase = warpCtx.getImageData(x0 * WS, y0 * WS, w * WS, h * WS); warpOut = warpCtx.createImageData(w * WS, h * WS);
 }
-faceHi.onload = () => { if (warpReady) warpBaseFrom(); setTimeout(blinkPrep, 300); };
+faceHi.onload = () => { if (warpReady) warpBaseFrom(); if (!AV2) setTimeout(blinkPrep, 300); };   // the old photo's blink frames don't fit the new face; his clips blink instead
 function warpPatch() {
   const { x0, y0, w, h } = WARP; patchCtx.globalCompositeOperation = "source-over"; patchCtx.clearRect(0, 0, patchCv.width, patchCv.height);
   patchCtx.drawImage(warpCv, x0 * WS, y0 * WS, w * WS, h * WS, 0, 0, w * WS, h * WS);
@@ -1917,6 +1951,7 @@ function faceLoop(t) {
   face.blinkAlpha = Math.min(1, pos / 1.5, (last - pos) / 3);                 // ease in from and back into the still photo
   if (BLINK_HOLD >= 0) { face.blinkIdx = BLINK_HOLD * last; face.blinkAlpha = 1; }
   face.blink = 0;
+  moTick(t);
   drawFace(face.open, face.blink, t);
   drawAura(t); drawBG(t);
   requestAnimationFrame(faceLoop);
@@ -2004,7 +2039,7 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.16.1";
+const VERSION = "4.17.0";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 </body>
