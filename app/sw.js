@@ -1,7 +1,7 @@
 // DIYAN app service worker: caches the app shell so it opens fast and installs as an app.
 // Chats and AI answers are never cached here.
-const CACHE = "diyan-app-v4-17-1";
-const SHELL = ["./", "index.html", "memory-guard.js", "manifest.json", "avatar.jpg", "avatar-hd.jpg", "avatar2.webp", "avatar2-hd.webp", "avatar2w-hd.webp", "blink.jpg", "blink-mask.png", "blink2.jpg", "blink2-mask.png", "icon-192.png", "icon-512.png"];
+const CACHE = "diyan-app-v4-17-2";
+const SHELL = ["./", "index.html", "memory-guard.js", "manifest.json", "avatar.jpg", "avatar-hd.jpg", "avatar2.webp", "avatar2-hd.webp", "avatar2w-hd.webp", "blink.jpg", "blink-mask.png", "blink2.jpg", "blink2-mask.png", "idle.webm", "icon-192.png", "icon-512.png"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(
   caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
