@@ -13,7 +13,12 @@
   const enc = new TextEncoder();
   const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
   const unhex = h => new Uint8Array(h.match(/../g).map(x => parseInt(x, 16)));
-  const cfg = () => { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { return null; } };
+  // 4.22 (Ram: "Save it to my account"): the same record (salted hash only, never the PIN) is kept in his DIYAN account too,
+  // so one PIN or pattern works on the phone and the laptop and survives a reinstall. "at" says which copy is newer;
+  // turning the lock off, or a "Forgot" reset, leaves {off:true, at} so the account copy is replaced, not brought back.
+  const raw = () => { try { return JSON.parse(localStorage.getItem(KEY) || "null"); } catch (e) { return null; } };
+  const cfg = () => { const r = raw(); return r && !r.off && r.hash ? r : null; };
+  function put(rec, quiet) { rec.at = rec.at || new Date().toISOString(); localStorage.setItem(KEY, JSON.stringify(rec)); if (!quiet && window.diyanLockChanged) try { diyanLockChanged(); } catch (e) {} }
   const mins = () => (cfg() || {}).mins || 5;
   async function derive(type, secret, salt, iter) {
     const k = await crypto.subtle.importKey("raw", enc.encode(type + ":" + secret), "PBKDF2", false, ["deriveBits"]);
@@ -21,7 +26,7 @@
   }
   async function save(type, secret, keepMins) {
     const salt = crypto.getRandomValues(new Uint8Array(16));
-    localStorage.setItem(KEY, JSON.stringify({ type, salt: hex(salt), iter: ITER, hash: await derive(type, secret, salt, ITER), mins: keepMins || mins() }));
+    put({ type, salt: hex(salt), iter: ITER, hash: await derive(type, secret, salt, ITER), mins: keepMins || mins(), at: new Date().toISOString() }, true);
     localStorage.removeItem(FAIL); localStorage.removeItem(SKIP);
   }
   async function check(secret) {
@@ -188,7 +193,7 @@ body.dlock-reset .sheet{z-index:9500}
     if (setupType === "pattern" && s.length < 4) { bodyFor("pattern"); return msg("Join at least 4 dots.", true); }
     if (first === null) { first = s; bodyFor(setupType); $("dl-h").textContent = "Confirm it"; return msg(setupType === "pin" ? "Type the same PIN again." : "Draw the same pattern again."); }
     if (s !== first) { first = null; bodyFor(setupType); $("dl-h").textContent = setupType === "pin" ? "Choose a PIN" : "Draw a pattern"; sfx.bad(); return msg("They didn't match. Start again.", true); }
-    await save(setupType, s); if (setupType === "pin") { const c = cfg(); c.len = s.length; localStorage.setItem(KEY, JSON.stringify(c)); }
+    await save(setupType, s); { const c = cfg(); if (setupType === "pin") c.len = s.length; put(c); }
     first = null; sfx.ok(); const cb = onDone; onDone = null; unlockNow(); if (window.setStatus) setStatus("Lock is on. DIYAN locks after " + mins() + " min idle and when reopened.");
     if (cb) cb();
   }
@@ -238,7 +243,7 @@ body.dlock-reset .sheet{z-index:9500}
     if (!u || !r) return;
     localStorage.removeItem(RESET); document.body.classList.remove("dlock-reset");
     if (Date.now() - r > 30 * 60e3) return;
-    localStorage.removeItem(KEY); localStorage.removeItem(FAIL); locked = false;
+    put({ off: true, at: new Date().toISOString() }); localStorage.removeItem(FAIL); locked = false;
     if (window.closeSheet) closeSheet();
     chooser(); msg("Signed in. Set a new PIN or pattern.");
   };
@@ -263,9 +268,22 @@ body.dlock-reset .sheet{z-index:9500}
   }
   window.diyanLockSet = t => { if (window.closeSheet) closeSheet(); setup(t); };
   window.diyanLockChange = () => confirmThen(() => setup(cfg().type === "pattern" ? "pattern" : "pin"));
-  window.diyanLockOff = () => confirmThen(() => { localStorage.removeItem(KEY); localStorage.setItem(SKIP, "1"); if (window.setStatus) setStatus("App lock is off."); });
-  window.diyanLockMins = v => { const c = cfg(); if (!c) return; c.mins = +v || 5; localStorage.setItem(KEY, JSON.stringify(c)); if (window.setStatus) setStatus("DIYAN locks after " + c.mins + " min idle."); };
+  window.diyanLockOff = () => confirmThen(() => { put({ off: true, at: new Date().toISOString() }); localStorage.setItem(SKIP, "1"); if (window.setStatus) setStatus("App lock is off."); });
+  window.diyanLockMins = v => { const c = cfg(); if (!c) return; c.mins = +v || 5; c.at = new Date().toISOString(); put(c); if (window.setStatus) setStatus("DIYAN locks after " + c.mins + " min idle."); };
   window.diyanLocked = () => locked || box.classList.contains("on");
+  const okRec = r => r && typeof r === "object" && typeof r.at === "string" && (r.off === true || (/^(pin|pattern)$/.test(r.type) && /^[0-9a-f]{32}$/.test(r.salt) && /^[0-9a-f]{64}$/.test(r.hash)));
+  window.diyanLockExport = () => { const r = raw(); return okRec(r) ? r : null; };
+  // An account copy that is newer than this device's wins; returns true when this device's copy is the newer one (push it).
+  window.diyanLockImport = function (rec) {
+    const mine = raw(), mineOk = okRec(mine);
+    if (!okRec(rec)) return mineOk;
+    if (mineOk && mine.at >= rec.at) return mine.at > rec.at;
+    const keep = { ...rec }; if (!keep.off) { keep.iter = Math.max(1000, +keep.iter || ITER); keep.mins = [1, 2, 5, 10, 15, 30].includes(+keep.mins) ? +keep.mins : 5; }
+    localStorage.setItem(KEY, JSON.stringify(keep));
+    if (!keep.off) { localStorage.removeItem(SKIP); if (mode === "choose" || !box.classList.contains("on")) { locked = false; lockNow(); } }
+    else if (locked && mode === "unlock") { unlockNow(); }
+    return false;
+  };
 
   // Animations: the same ring of breathing light bars, sparks and arcs as round DIYAN inside the app, and a security-only
   // background (Ram: "some animation on security pages also different kind"): a hex shield lattice, a radar sweep, rising code.
