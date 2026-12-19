@@ -1558,7 +1558,9 @@ function drawFace(open, blink = 0, t = 0) {
   }
   if (ma > 0) { c.globalAlpha = ma; c.drawImage(mo.v, -4, -4, 328, 328); c.globalAlpha = 1; }
   c.globalAlpha = sa;
-  if (ma === 0 && sa > 0.02 && warpReady && (face.jaw > 0.01 || Math.abs(face.wide) > 0.03 || face.press > 0.03)) {   // only the mouth patch is re-drawn, feathered in
+  const onVideo = AV2 && live && sa < 0.5;
+  if (ma === 0 && (sa > 0.02 || onVideo) && warpReady && (face.jaw > 0.01 || Math.abs(face.wide) > 0.03 || face.press > 0.03)) {   // only the mouth patch is re-drawn, feathered in
+    if (onVideo) { c.globalAlpha = 1; warpBaseFromVideo(); }
     warpMouth(face.jaw, face.wide, face.press); const { x0, y0, w, h } = WARP, m = 328 / 320;
     if (AV2) c.drawImage(warpPatch(), -4 + (x0 * WZ + WO[0]) * m, -4 + (y0 * WZ + WO[1]) * m, w * WZ * m, h * WZ * m);
     else c.drawImage(warpPatch(), -4 + x0 * m, -4 + y0 * m, w * m, h * m);
@@ -1670,7 +1672,7 @@ function idleTick(t) {
   if (!idleOk()) return;
   if (!idv.shown) idv.shown = t;
   const talking = !!face.sourceVis || face.jaw > 0.03 || lipQueue.length > 0;
-  idv.sa += ((talking ? 1 : 0) - idv.sa) * (talking ? 0.35 : 0.12);        // the photo only while he talks
+  idv.sa += (0 - idv.sa) * 0.35;                                          // 4.17.3: no photo at all, he talks on the live video too
   if (idl.paused && !mo.v && !document.hidden) idl.play().catch(() => {});
   if (t > idv.rateAt) { idl.playbackRate = 0.75 + Math.random() * 0.45; idv.rateAt = t + 1500 + Math.random() * 3500; }
 }
@@ -1766,6 +1768,23 @@ function warpBaseFrom() {                       // the mouth area of the HD phot
   warpBase = warpCtx.getImageData(x0 * WS, y0 * WS, w * WS, h * WS); warpOut = warpCtx.createImageData(w * WS, h * WS);
 }
 faceHi.onload = () => { if (warpReady) warpBaseFrom(); setTimeout(blinkPrep, 300); };
+// 4.17.3 (Ram: "Fix the last also"): while he talks, the lips move on the live video itself. Each frame the mouth area of the
+// current video frame is read (at the close-up scale the lip warp was built for), its lip line found again, and the same
+// warp opens, spreads and presses the lips. So the face keeps living while he speaks, with no switch to the photo.
+let seamV = null;
+function warpBaseFromVideo() {
+  const { x0, y0, w, h } = WARP, W2 = w * WS, H2 = h * WS;
+  warpCtx.save(); warpCtx.setTransform(WS / (2 * WZ) * 1, 0, 0, WS / (2 * WZ), -WS * WO[0] / WZ, -WS * WO[1] / WZ);
+  warpCtx.imageSmoothingQuality = "high"; warpCtx.clearRect(0, 0, 1e4, 1e4); warpCtx.drawImage(idl, 0, 0, 640, 640); warpCtx.restore();
+  warpBase = warpCtx.getImageData(x0 * WS, y0 * WS, W2, H2); if (!warpOut || warpOut.width !== W2) warpOut = warpCtx.createImageData(W2, H2);
+  const d = warpBase.data, raw = [];
+  for (let x = 0; x < w; x++) { let best = 1e9, by = 248 - y0;            // the lip line of this frame: darkest row near the mouth
+    for (let y = 238 - y0; y <= 256 - y0; y++) { const i = ((y * WS) * W2 + x * WS) * 4, l = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; if (l < best) { best = l; by = y; } }
+    raw.push(by); }
+  const sm = raw.map((_, x) => { let a = 0, n = 0; for (let k = -11; k <= 11; k++) { const v = raw[x + k]; if (v !== undefined) { a += v; n++; } } return a / n; });
+  seamV = seamV && seamV.length === sm.length ? seamV.map((v, i) => v * 0.7 + sm[i] * 0.3) : sm;   // steady from frame to frame
+  seam = seamV;
+}
 function warpPatch() {
   const { x0, y0, w, h } = WARP; patchCtx.globalCompositeOperation = "source-over"; patchCtx.clearRect(0, 0, patchCv.width, patchCv.height);
   patchCtx.drawImage(warpCv, x0 * WS, y0 * WS, w * WS, h * WS, 0, 0, w * WS, h * WS);
@@ -2079,14 +2098,14 @@ function faceLoop(t) {
   drawAura(t); drawBG(t);
   requestAnimationFrame(faceLoop);
 }
-faceImg.onload = () => { try { buildFaceMask(); } catch (e) { console.warn("face mask off:", e); } try { warpInit(); } catch (e) { console.warn("lip warp off:", e); } requestAnimationFrame(faceLoop); if (/[?&]lipdemo\b/.test(location.search)) setTimeout(lipDemo, 300); };
+faceImg.onload = () => { try { buildFaceMask(); } catch (e) { console.warn("face mask off:", e); } try { warpInit(); } catch (e) { console.warn("lip warp off:", e); } requestAnimationFrame(faceLoop); if (/[?&]lipdemo\b/.test(location.search)) { const go = () => (!AV2 || idleOk() || !mo0ok()) ? setTimeout(lipDemo, 600) : setTimeout(go, 300); setTimeout(go, 300); }; };
 // Preview only (?lipdemo): the mouth shapes side by side, for a still picture before the change goes live.
 function lipDemo() {
   const list = [["rest", "sil"], ["ah", "AA"], ["ee", "EE"], ["oh", "OH"], ["oo", "UU"], ["m / b / p", "PP"], ["s", "SS"], ["k / g", "KK"]];
   const S = 210, out = document.createElement("canvas"); out.width = S * 4; out.height = S * 2 + 40;
   const oc = out.getContext("2d"); oc.fillStyle = "#0b1020"; oc.fillRect(0, 0, out.width, out.height);
   const saved = { jaw: face.jaw, wide: face.wide, press: face.press };
-  list.forEach(([label, v], i) => { const [j, w, p] = VIS[v]; face.jaw = j; face.wide = w; face.press = p; drawFace(j, 0, 0);
+  list.forEach(([label, v], i) => { const [j, w, p] = VIS[v]; face.jaw = j; face.wide = w; face.press = p; drawFace(j, 0, performance.now());
     const x = (i % 4) * S, y = Math.floor(i / 4) * (S + 20);
     oc.save(); oc.beginPath(); oc.rect(x + 4, y + 4, S - 8, S - 8); oc.clip(); const z = AV2 ? WZ : 1, ox = AV2 ? WO[0] : 0, oy = AV2 ? WO[1] : 0;
     oc.drawImage($("facecv"), (ox + 60 * z) * FS, (oy + 150 * z) * FS, 200 * z * FS, 170 * z * FS, x + 4, y + 4, S - 8, (S - 8) * 0.85); oc.restore();
@@ -2163,7 +2182,7 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.17.2";
+const VERSION = "4.17.3";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 </body>
