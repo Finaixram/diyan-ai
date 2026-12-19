@@ -40,32 +40,56 @@
   background:radial-gradient(80% 60% at 50% 40%,rgba(10,30,60,.86),rgba(2,6,16,.94));backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
 #dlock.on{display:flex}
 #dlock .lk{width:100%;max-width:340px;text-align:center;color:var(--text,#e8f1ff)}
+#dlock .lkhalo{position:relative;width:236px;height:236px;margin:0 auto -36px;display:grid;place-items:center}
+#dlock #dl-aura{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#dlock .lr{position:absolute;border-radius:50%;pointer-events:none}
+#dlock .lr.r1{width:166px;height:166px;border:1px solid rgba(0,212,255,.35);box-shadow:0 0 10px rgba(0,212,255,.2),inset 0 0 10px rgba(0,212,255,.1);animation:dlspin 14s linear infinite}
+#dlock .lr.r2{width:148px;height:148px;border:1px solid rgba(245,166,35,.25);border-top-color:#f5a623;animation:dlspin 8s linear infinite reverse}
+#dlock .lr.sw{width:166px;height:166px;background:conic-gradient(from 0deg,transparent 0deg,rgba(0,212,255,.16) 30deg,rgba(0,212,255,.04) 60deg,transparent 90deg);animation:dlspin 6s linear infinite}
+@keyframes dlspin{to{transform:rotate(360deg)}}
 #dlock .lkface video{width:100%;height:100%;object-fit:cover;display:block}
-#dlock .lkface{width:120px;height:120px;border-radius:50%;margin:0 auto 12px;overflow:hidden;background:radial-gradient(circle at 50% 40%,#123a66,#061226 70%);
+#dlock .lkface{position:relative;z-index:2;width:120px;height:120px;border-radius:50%;overflow:hidden;background:radial-gradient(circle at 50% 40%,#123a66,#061226 70%);
   box-shadow:0 0 0 2px #22d3ee,0 0 28px #22d3ee88,0 0 60px #7c3aed55}
-#dlock h2{margin:4px 0 4px;font-size:20px;letter-spacing:.5px}
-#dlock p{margin:0 0 14px;color:#8aa0bf;font-size:13px;min-height:18px}
+#dlock #dl-bg{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:-1}
+#dlock .lk{position:relative;z-index:1}
+#dlock h2{margin:4px 0 4px;font-size:20px;letter-spacing:.5px;text-shadow:0 0 14px rgba(34,211,238,.45)}
+#dlock p{margin:0 0 14px;color:#9fb6d6;font-size:13px;min-height:18px}
 #dlock .err{color:#f87171}
 #dlock .dots{display:flex;gap:12px;justify-content:center;margin:6px 0 16px}
-#dlock .dots i{width:13px;height:13px;border-radius:50%;border:2px solid #22d3ee;display:block}
-#dlock .dots i.f{background:#22d3ee;box-shadow:0 0 10px #22d3ee}
+#dlock .dots i{width:13px;height:13px;border-radius:50%;display:block;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.35);
+  box-shadow:inset 0 1px 2px rgba(255,255,255,.35);transition:all .18s}
+#dlock .dots i.f{background:radial-gradient(circle at 35% 30%,#fff,#7cf1ff 40%,#22d3ee);border-color:#a5f3fc;box-shadow:0 0 12px #22d3ee,0 0 24px #22d3ee66;transform:scale(1.15)}
 #dlock .pad{display:grid;grid-template-columns:repeat(3,72px);gap:14px;justify-content:center}
-#dlock .pad button{height:72px;border-radius:50%;font-size:26px;font-weight:600;color:#e8f1ff;background:rgba(34,211,238,.07);
-  border:1px solid rgba(34,211,238,.35);box-shadow:inset 0 0 18px rgba(34,211,238,.08)}
-#dlock .pad button:active{background:rgba(34,211,238,.3)}
-#dlock .pad .gh{border:none;background:none;box-shadow:none;font-size:15px;color:#8aa0bf}
-#dlock canvas{touch-action:none;display:block;margin:0 auto}
+#dlock .pad button,#dlock .row2 button{position:relative;overflow:hidden;color:#eef8ff;
+  background:linear-gradient(145deg,rgba(255,255,255,.16),rgba(255,255,255,.03) 55%,rgba(34,211,238,.06));
+  border:1px solid rgba(255,255,255,.22);backdrop-filter:blur(14px) saturate(140%);-webkit-backdrop-filter:blur(14px) saturate(140%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.35),inset 0 -8px 18px rgba(34,211,238,.08),0 8px 24px rgba(0,0,0,.35);transition:transform .12s,box-shadow .2s}
+#dlock .pad button{height:72px;border-radius:50%;font-size:26px;font-weight:500}
+#dlock .pad button::after,#dlock .row2 button::after{content:"";position:absolute;inset:0;border-radius:inherit;
+  background:linear-gradient(115deg,transparent 30%,rgba(255,255,255,.22) 46%,transparent 60%);transform:translateX(-120%);animation:dlshine 5.5s ease-in-out infinite}
+#dlock .pad button:nth-child(3n+2)::after{animation-delay:.6s}#dlock .pad button:nth-child(3n)::after{animation-delay:1.2s}
+@keyframes dlshine{0%,70%{transform:translateX(-120%)}100%{transform:translateX(120%)}}
+#dlock .pad button:active,#dlock .pad button.hit{transform:scale(.93);box-shadow:inset 0 1px 0 rgba(255,255,255,.4),0 0 22px rgba(34,211,238,.55),0 0 0 1px #67e8f9}
+#dlock .pad .gh{background:none;border:none;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;font-size:15px;color:#9fb6d6}
+#dlock .pad .gh::after{display:none}
+#dlock canvas#dl-pat{touch-action:none;display:block;margin:0 auto;border-radius:24px;
+  background:linear-gradient(145deg,rgba(255,255,255,.08),rgba(255,255,255,.015));border:1px solid rgba(255,255,255,.14);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:inset 0 1px 0 rgba(255,255,255,.2)}
 #dlock .row2{display:flex;gap:10px;margin-top:14px}
-#dlock .row2 button{flex:1;padding:12px;border-radius:12px;border:1px solid #1d3352;color:#e8f1ff;background:rgba(16,32,58,.7);font-weight:600}
-#dlock .row2 button.pri{background:#22d3ee;color:#04202a;border:none}
+#dlock .row2 button{flex:1;padding:12px;border-radius:14px;font-weight:600}
+#dlock .row2 button.pri{background:linear-gradient(145deg,rgba(34,211,238,.55),rgba(34,211,238,.18));border-color:rgba(165,243,252,.6);color:#fff}
+#dlock .lk.shake{animation:dlshake .42s}
+@keyframes dlshake{20%,60%{transform:translateX(-10px)}40%,80%{transform:translateX(10px)}}
+#dlock.ok .lkface{animation:dlok .5s ease-out}
+@keyframes dlok{50%{box-shadow:0 0 0 6px #34d399,0 0 60px #34d399}}
 #dlock .lnk{background:none;border:none;color:#67e8f9;font-size:13px;margin-top:16px;text-decoration:underline}
 body.dlock-reset .sheet{z-index:9500}
 #dlock{overflow-y:auto}
-@media (max-height:640px){#dlock{align-items:flex-start}#dlock .lkface{width:72px;height:72px;margin-bottom:6px}#dlock h2{font-size:17px}
+@media (max-height:640px){#dlock{align-items:flex-start}#dlock .lkhalo{transform:scale(.62);margin:-46px auto -78px}#dlock h2{font-size:17px}
   #dlock .pad{grid-template-columns:repeat(3,56px);gap:10px}#dlock .pad button{height:56px;font-size:21px}#dlock .dots{margin:2px 0 10px}#dlock p{margin-bottom:8px}}`;
   document.head.appendChild(css);
   const box = document.createElement("div"); box.id = "dlock"; box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true");
-  box.innerHTML = `<div class="lk"><div class="lkface"><video src="loop.webm" muted autoplay loop playsinline preload="auto"></video></div><h2 id="dl-h">DIYAN is locked</h2><p id="dl-p"></p><div id="dl-body"></div></div>`;
+  box.innerHTML = `<canvas id="dl-bg"></canvas><div class="lk"><div class="lkhalo"><canvas id="dl-aura" width="472" height="472"></canvas><div class="lr sw"></div><div class="lr r1"></div><div class="lr r2"></div><div class="lkface"><video src="loop.webm" muted autoplay loop playsinline preload="auto"></video></div></div><h2 id="dl-h">DIYAN is locked</h2><p id="dl-p"></p><div id="dl-body"></div></div>`;
   document.body.appendChild(box);
   const $ = id => document.getElementById(id);
   let locked = false, mode = null, entry = "", first = null, onDone = null, setupType = null, waitT = null;
@@ -79,7 +103,7 @@ body.dlock-reset .sheet{z-index:9500}
     const draw = () => { $("dl-dots").innerHTML = Array.from({ length: Math.max(4, entry.length) }, (_, i) => `<i class="${i < entry.length ? "f" : ""}"></i>`).join(""); };
     draw();
     $("dl-body").querySelectorAll(".pad button").forEach(b => b.onclick = () => {
-      const k = b.dataset.k;
+      const k = b.dataset.k; b.classList.add("hit"); setTimeout(() => b.classList.remove("hit"), 160); ripple();
       if (k === "del") entry = entry.slice(0, -1);
       else if (k === "ok") { submit(entry); return; }
       else if (entry.length < 8) entry += k;
@@ -88,16 +112,21 @@ body.dlock-reset .sheet{z-index:9500}
     });
   }
   function patternUI() {
-    const S = 270, cv = document.createElement("canvas"), k = Math.min(2, devicePixelRatio || 1);
+    const S = 270, cv = document.createElement("canvas"), k = Math.min(2, devicePixelRatio || 1); cv.id = "dl-pat";
     cv.width = cv.height = S * k; cv.style.width = cv.style.height = S + "px"; $("dl-body").innerHTML = ""; $("dl-body").appendChild(cv);
     const c = cv.getContext("2d"), P = [], seq = []; let cur = null, down = false;
     for (let r = 0; r < 3; r++) for (let q = 0; q < 3; q++) P.push({ x: (45 + q * 90) * k, y: (45 + r * 90) * k });
     function draw() {
       c.clearRect(0, 0, cv.width, cv.height); c.lineWidth = 5 * k; c.strokeStyle = "#22d3ee"; c.shadowColor = "#22d3ee"; c.shadowBlur = 14 * k;
       c.beginPath(); seq.forEach((i, j) => j ? c.lineTo(P[i].x, P[i].y) : c.moveTo(P[i].x, P[i].y)); if (down && cur && seq.length) c.lineTo(cur.x, cur.y); c.stroke();
-      P.forEach((p, i) => { const on = seq.includes(i); c.beginPath(); c.arc(p.x, p.y, (on ? 13 : 9) * k, 0, 7);
-        c.fillStyle = on ? "#22d3ee" : "rgba(34,211,238,.25)"; c.fill(); c.lineWidth = 2 * k; c.stroke(); });
       c.shadowBlur = 0;
+      P.forEach((p, i) => { const on = seq.includes(i), r = (on ? 17 : 14) * k;     // glass beads (Ram: "Buttons and pattern all transparent glass style")
+        const g = c.createRadialGradient(p.x - r * 0.35, p.y - r * 0.4, r * 0.1, p.x, p.y, r);
+        if (on) { g.addColorStop(0, "rgba(255,255,255,.95)"); g.addColorStop(0.35, "rgba(124,241,255,.75)"); g.addColorStop(1, "rgba(34,211,238,.35)"); }
+        else { g.addColorStop(0, "rgba(255,255,255,.45)"); g.addColorStop(0.45, "rgba(255,255,255,.08)"); g.addColorStop(1, "rgba(255,255,255,.03)"); }
+        c.beginPath(); c.arc(p.x, p.y, r, 0, 7); c.fillStyle = g; if (on) { c.shadowColor = "#22d3ee"; c.shadowBlur = 18 * k; } c.fill(); c.shadowBlur = 0;
+        c.lineWidth = 1.2 * k; c.strokeStyle = on ? "rgba(165,243,252,.9)" : "rgba(255,255,255,.32)"; c.stroke();
+        c.beginPath(); c.arc(p.x, p.y, r * 0.28, 0, 7); c.fillStyle = on ? "#fff" : "rgba(255,255,255,.35)"; c.fill(); });
     }
     const at = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * k, y: (e.clientY - r.top) * k }; };
     const hit = p => { const i = P.findIndex(d => Math.hypot(d.x - p.x, d.y - p.y) < 32 * k); if (i >= 0 && !seq.includes(i)) seq.push(i); };
@@ -116,8 +145,8 @@ body.dlock-reset .sheet{z-index:9500}
   async function submit(s) {
     if (mode === "unlock") {
       const f = fails(); if (f.until > Date.now()) return waitMsg();
-      if (await check(s)) { localStorage.removeItem(FAIL); entry = ""; unlockNow(); return; }
-      const g = addFail(); entry = ""; bodyFor(cfg().type); links();
+      if (await check(s)) { localStorage.removeItem(FAIL); entry = ""; box.classList.add("ok"); await new Promise(r => setTimeout(r, 380)); box.classList.remove("ok"); unlockNow(); return; }
+      const g = addFail(); entry = ""; bodyFor(cfg().type); links(); const lk = box.querySelector(".lk"); lk.classList.remove("shake"); void lk.offsetWidth; lk.classList.add("shake");
       if (g.until > Date.now()) waitMsg(); else msg(`That wasn't right. ${Math.max(0, 5 - g.n)} ${5 - g.n === 1 ? "try" : "tries"} left before a short wait.`, true);
       return;
     }
@@ -205,6 +234,46 @@ body.dlock-reset .sheet{z-index:9500}
   window.diyanLockMins = v => { const c = cfg(); if (!c) return; c.mins = +v || 5; localStorage.setItem(KEY, JSON.stringify(c)); if (window.setStatus) setStatus("DIYAN locks after " + c.mins + " min idle."); };
   window.diyanLocked = () => locked || box.classList.contains("on");
 
+  // Animations: the same ring of breathing light bars, sparks and arcs as round DIYAN inside the app, and a security-only
+  // background (Ram: "some animation on security pages also different kind"): a hex shield lattice, a radar sweep, rising code.
+  let rip = [], hexes = null; const SP = Array.from({ length: 22 }, (_, i) => ({ a: Math.random() * 6.283, r: 0.8 + Math.random() * 0.17, v: (0.18 + Math.random() * 0.35) * (i % 2 ? 1 : -1), s: 0.6 + Math.random() * 1.6, h: [190, 265, 175, 40][i % 4] }));
+  const CODE = Array.from({ length: 34 }, () => ({ x: Math.random(), y: Math.random(), v: 0.02 + Math.random() * 0.05, ch: Math.random() }));
+  function ripple() { rip.push(performance.now()); if (rip.length > 6) rip.shift(); }
+  function auraFrame(t) {
+    const cv = $("dl-aura"); if (!cv) return; const c = cv.getContext("2d"), N = cv.width, C = N / 2, R = N * 0.33, breath = 0.5 + 0.5 * Math.sin(t / 670);
+    c.clearRect(0, 0, N, N); c.globalCompositeOperation = "lighter";
+    const g = c.createRadialGradient(C, C, R * 0.8, C, C, C); g.addColorStop(0, `rgba(34,211,238,${0.18 + 0.1 * breath})`); g.addColorStop(1, "rgba(34,211,238,0)"); c.fillStyle = g; c.fillRect(0, 0, N, N);
+    for (let i = 0; i < 96; i++) { const a = i * 6.283 / 96 + t / 9000, w = 0.5 + 0.5 * Math.sin(i * 0.7 + t / 420), len = R * (0.06 + 0.1 * w * (0.6 + 0.4 * breath));
+      c.strokeStyle = `hsla(${190 + 70 * Math.sin(a * 2 + t / 2000)},100%,${62 + 12 * w}%,${0.35 + 0.45 * w})`; c.lineWidth = 2.2;
+      c.beginPath(); c.moveTo(C + Math.cos(a) * (R + 4), C + Math.sin(a) * (R + 4)); c.lineTo(C + Math.cos(a) * (R + 4 + len), C + Math.sin(a) * (R + 4 + len)); c.stroke(); }
+    for (const [rr, sp, h, al, n] of [[1.42, 0.00032, 190, 0.5, 3], [1.55, -0.00021, 40, 0.45, 2], [1.66, 0.00012, 265, 0.35, 4]]) { c.strokeStyle = `hsla(${h},100%,65%,${al})`; c.lineWidth = 2;
+      for (let i = 0; i < n; i++) { const a = t * sp + i * 6.283 / n; c.beginPath(); c.arc(C, C, R * rr * 0.62 + R * 0.4, a, a + 0.9); c.stroke(); } }
+    for (const p of SP) { const a = p.a + t / 1000 * p.v, rr = C * p.r; c.fillStyle = `hsla(${p.h},100%,70%,.9)`; c.shadowColor = `hsl(${p.h},100%,60%)`; c.shadowBlur = 8;
+      c.beginPath(); c.arc(C + Math.cos(a) * rr, C + Math.sin(a) * rr, p.s * 1.6, 0, 7); c.fill(); } c.shadowBlur = 0;
+    for (const r0 of rip) { const q = (t - r0) / 700; if (q > 1) continue; c.strokeStyle = `rgba(165,243,252,${0.8 * (1 - q)})`; c.lineWidth = 3 * (1 - q) + 0.5;
+      c.beginPath(); c.arc(C, C, R * (1 + q * 0.5), 0, 7); c.stroke(); }
+  }
+  function bgFrame(t) {
+    const cv = $("dl-bg"); if (!cv) return; const k = Math.min(2, devicePixelRatio || 1), W = Math.round(innerWidth * k), H = Math.round(innerHeight * k);
+    if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; hexes = null; }
+    const c = cv.getContext("2d"); c.clearRect(0, 0, W, H);
+    const f = box.querySelector(".lkface"), b = f && f.getBoundingClientRect(), cx = b ? (b.left + b.width / 2) * k : W / 2, cy = b ? (b.top + b.height / 2) * k : H * 0.3;
+    // hex shield lattice, brightening in a wave that travels out from DIYAN
+    const hs = 34 * k; c.lineWidth = 1 * k;
+    for (let y = -hs; y < H + hs; y += hs * 0.866) for (let x = ((Math.round(y / (hs * 0.866)) & 1) * hs / 2) - hs; x < W + hs; x += hs) {
+      const d = Math.hypot(x - cx, y - cy), wave = 0.5 + 0.5 * Math.sin(d / (90 * k) - t / 600), al = 0.035 + 0.11 * Math.pow(wave, 6) * Math.max(0, 1 - d / (Math.max(W, H) * 0.8));
+      c.strokeStyle = `rgba(56,189,248,${al})`; c.beginPath(); for (let q = 0; q < 6; q++) { const a = q * 1.047 + 0.52; c.lineTo(x + Math.cos(a) * hs * 0.5, y + Math.sin(a) * hs * 0.5); } c.closePath(); c.stroke(); }
+    // radar sweep from DIYAN
+    const a = t / 1400, rr = Math.max(W, H);
+    const g = c.createConicGradient ? c.createConicGradient(a, cx, cy) : null;
+    if (g) { g.addColorStop(0, "rgba(34,211,238,.16)"); g.addColorStop(0.08, "rgba(34,211,238,0)"); g.addColorStop(1, "rgba(34,211,238,0)"); c.fillStyle = g; c.beginPath(); c.arc(cx, cy, rr, 0, 7); c.fill(); }
+    // rising code glyphs
+    c.font = `${11 * k}px ui-monospace,Menlo,monospace`; const GLY = "01ABCDEF#%$&@";
+    for (const p of CODE) { p.y -= p.v * 0.016; if (p.y < -0.05) { p.y = 1.05; p.x = Math.random(); }
+      c.fillStyle = `rgba(103,232,249,${0.08 + 0.18 * Math.abs(Math.sin(t / 900 + p.ch * 9))})`; c.fillText(GLY[(t / 120 + p.ch * 40 | 0) % GLY.length], p.x * W, p.y * H); }
+  }
+  (function loop(t) { if (box.classList.contains("on") && !document.hidden) { auraFrame(t); bgFrame(t); } requestAnimationFrame(loop); })(performance.now());
+
   // Idle timer
   let lastAct = Date.now();
   ["pointerdown", "keydown", "touchstart", "wheel"].forEach(ev => addEventListener(ev, () => { if (!locked) lastAct = Date.now(); }, { capture: true, passive: true }));
@@ -218,6 +287,6 @@ body.dlock-reset .sheet{z-index:9500}
     if (cfg()) lockNow(); else if (!localStorage.getItem(SKIP)) chooser();
   }
   const intro = document.getElementById("intro");
-  if (intro) setTimeout(start, 2200); else start();   // comes up under the opening's last moments, so the chat never shows first
+  if (intro) setTimeout(start, 3000); else start();   // comes up under the opening's last moments, so the chat never shows first
   if (cfg()) { const a = appEl(); if (a) a.inert = true; }   // nothing in the app works before the lock screen is up
 })();
