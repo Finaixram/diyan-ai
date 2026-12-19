@@ -33,6 +33,38 @@
   const fails = () => { try { return JSON.parse(localStorage.getItem(FAIL) || '{"n":0,"until":0}'); } catch (e) { return { n: 0, until: 0 }; } };
   function addFail() { const f = fails(); f.n++; if (f.n >= 5) f.until = Date.now() + Math.min(15 * 60e3, 30e3 * Math.pow(2, f.n - 5)); localStorage.setItem(FAIL, JSON.stringify(f)); return f; }
 
+  // ── Sound (Ram: "Add sounds on the security system also. And button clicks sound, pattern drag sound like pulling the
+  // arrow rubber sound"). All made live with Web Audio, no files: glass tap, dot snap, a bow-string stretch that rises in
+  // pitch and tension as the line is pulled, release twang, unlock chime, wrong-try buzz and a soft shield hum on open.
+  let AC = null;
+  function ac() { try { if (!AC) AC = new (window.AudioContext || window.webkitAudioContext)(); if (AC.state === "suspended") AC.resume().catch(() => {}); } catch (e) { AC = null; } return AC; }
+  function tone(type, f0, f1, dur, peak, at, dest) { const a = ac(); if (!a) return; const t = a.currentTime + (at || 0), o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.006); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(dest || a.destination); o.start(t); o.stop(t + dur + 0.02); }
+  function noise(dur, peak, type, f0, f1, at) { const a = ac(); if (!a) return; const t = a.currentTime + (at || 0), b = a.createBuffer(1, Math.ceil(a.sampleRate * dur), a.sampleRate), d = b.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; const s = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+    s.buffer = b; f.type = type; f.frequency.setValueAtTime(f0, t); f.frequency.exponentialRampToValueAtTime(f1, t + dur); f.Q.value = 3;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); s.connect(f); f.connect(g); g.connect(a.destination); s.start(t); s.stop(t + dur); }
+  const sfx = {
+    tap() { tone("sine", 2400, 1800, 0.07, 0.12); tone("triangle", 5200, 4200, 0.04, 0.05); noise(0.03, 0.06, "highpass", 4000, 6000); },   // glass tick
+    snap() { tone("sine", 1300, 1700, 0.09, 0.12); tone("sine", 2600, 3400, 0.06, 0.04); },
+    twang() { tone("triangle", 220, 110, 0.35, 0.22); tone("sine", 440, 300, 0.25, 0.08); noise(0.08, 0.08, "bandpass", 900, 300); },
+    ok() { [784, 988, 1319, 1568].forEach((f, i) => tone("sine", f, f * 1.01, 0.5, 0.11, i * 0.07)); noise(0.5, 0.05, "highpass", 3000, 9000, 0.05); },
+    bad() { tone("square", 140, 90, 0.28, 0.07); tone("sawtooth", 147, 92, 0.28, 0.05); },
+    open() { tone("sine", 70, 140, 0.9, 0.12); noise(0.7, 0.05, "bandpass", 300, 1800); [1046, 1568].forEach((f, i) => tone("sine", f, f, 0.6, 0.04, 0.35 + i * 0.08)); }
+  };
+  // the bow string: a held tone whose pitch and buzz rise with how far the line is pulled from the last dot
+  let bow = null;
+  function bowStart() { const a = ac(); if (!a || bow) return; const o = a.createOscillator(), o2 = a.createOscillator(), f = a.createBiquadFilter(), g = a.createGain(), lfo = a.createOscillator(), lg = a.createGain();
+    o.type = "sawtooth"; o2.type = "triangle"; f.type = "lowpass"; f.Q.value = 6; o.frequency.value = 90; o2.frequency.value = 181; f.frequency.value = 400;
+    lfo.frequency.value = 22; lg.gain.value = 6; lfo.connect(lg); lg.connect(o.frequency); g.gain.value = 0.0001;
+    o.connect(f); o2.connect(f); f.connect(g); g.connect(a.destination); [o, o2, lfo].forEach(x => x.start()); bow = { o, o2, f, g, lfo }; }
+  function bowPull(x) { if (!bow) return; const a = ac(), t = a.currentTime, q = Math.min(1, x);
+    bow.o.frequency.setTargetAtTime(90 + 260 * q, t, 0.03); bow.o2.frequency.setTargetAtTime(181 + 520 * q, t, 0.03); bow.f.frequency.setTargetAtTime(400 + 2600 * q, t, 0.04);
+    bow.lfo.frequency.setTargetAtTime(18 + 30 * q, t, 0.05); bow.g.gain.setTargetAtTime(0.012 + 0.07 * q, t, 0.03); }
+  function bowStop() { if (!bow) return; const a = ac(), t = a.currentTime, b = bow; bow = null; b.g.gain.setTargetAtTime(0.0001, t, 0.03); setTimeout(() => [b.o, b.o2, b.lfo].forEach(x => { try { x.stop(); } catch (e) {} }), 200); }
+
   // ── UI ──
   const css = document.createElement("style");
   css.textContent = `
@@ -91,6 +123,7 @@ body.dlock-reset .sheet{z-index:9500}
   const box = document.createElement("div"); box.id = "dlock"; box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true");
   box.innerHTML = `<canvas id="dl-bg"></canvas><div class="lk"><div class="lkhalo"><canvas id="dl-aura" width="472" height="472"></canvas><div class="lr sw"></div><div class="lr r1"></div><div class="lr r2"></div><div class="lkface"><video src="loop.webm" muted autoplay loop playsinline preload="auto"></video></div></div><h2 id="dl-h">DIYAN is locked</h2><p id="dl-p"></p><div id="dl-body"></div></div>`;
   document.body.appendChild(box);
+  box.addEventListener("click", e => { if (e.target.closest(".row2 button, .lnk")) sfx.tap(); });
   const $ = id => document.getElementById(id);
   let locked = false, mode = null, entry = "", first = null, onDone = null, setupType = null, waitT = null;
   const appEl = () => document.querySelector(".app");
@@ -103,7 +136,7 @@ body.dlock-reset .sheet{z-index:9500}
     const draw = () => { $("dl-dots").innerHTML = Array.from({ length: Math.max(4, entry.length) }, (_, i) => `<i class="${i < entry.length ? "f" : ""}"></i>`).join(""); };
     draw();
     $("dl-body").querySelectorAll(".pad button").forEach(b => b.onclick = () => {
-      const k = b.dataset.k; b.classList.add("hit"); setTimeout(() => b.classList.remove("hit"), 160); ripple();
+      const k = b.dataset.k; sfx.tap(); b.classList.add("hit"); setTimeout(() => b.classList.remove("hit"), 160); ripple();
       if (k === "del") entry = entry.slice(0, -1);
       else if (k === "ok") { submit(entry); return; }
       else if (entry.length < 8) entry += k;
@@ -129,10 +162,10 @@ body.dlock-reset .sheet{z-index:9500}
         c.beginPath(); c.arc(p.x, p.y, r * 0.28, 0, 7); c.fillStyle = on ? "#fff" : "rgba(255,255,255,.35)"; c.fill(); });
     }
     const at = e => { const r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) * k, y: (e.clientY - r.top) * k }; };
-    const hit = p => { const i = P.findIndex(d => Math.hypot(d.x - p.x, d.y - p.y) < 32 * k); if (i >= 0 && !seq.includes(i)) seq.push(i); };
-    cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); down = true; seq.length = 0; cur = at(e); hit(cur); draw(); };
-    cv.onpointermove = e => { if (!down) return; cur = at(e); hit(cur); draw(); };
-    cv.onpointerup = () => { down = false; draw(); const s = seq.map(i => i + 1).join(""); seq.length = 0; setTimeout(draw, 250); if (s) submit(s); };
+    const hit = p => { const i = P.findIndex(d => Math.hypot(d.x - p.x, d.y - p.y) < 32 * k); if (i >= 0 && !seq.includes(i)) { seq.push(i); sfx.snap(); } };
+    cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); down = true; seq.length = 0; cur = at(e); hit(cur); bowStart(); draw(); };
+    cv.onpointermove = e => { if (!down) return; cur = at(e); hit(cur); if (seq.length) { const l = P[seq[seq.length - 1]]; bowPull(Math.hypot(cur.x - l.x, cur.y - l.y) / (180 * k)); } draw(); };
+    cv.onpointerup = () => { down = false; bowStop(); sfx.twang(); draw(); const s = seq.map(i => i + 1).join(""); seq.length = 0; setTimeout(draw, 250); if (s) submit(s); };
     draw();
   }
   function bodyFor(type) { entry = ""; if (type === "pattern") patternUI(); else pinUI(mode === "unlock" ? (cfg() || {}).len : 0); }
@@ -145,8 +178,8 @@ body.dlock-reset .sheet{z-index:9500}
   async function submit(s) {
     if (mode === "unlock") {
       const f = fails(); if (f.until > Date.now()) return waitMsg();
-      if (await check(s)) { localStorage.removeItem(FAIL); entry = ""; box.classList.add("ok"); await new Promise(r => setTimeout(r, 380)); box.classList.remove("ok"); unlockNow(); return; }
-      const g = addFail(); entry = ""; bodyFor(cfg().type); links(); const lk = box.querySelector(".lk"); lk.classList.remove("shake"); void lk.offsetWidth; lk.classList.add("shake");
+      if (await check(s)) { localStorage.removeItem(FAIL); entry = ""; box.classList.add("ok"); sfx.ok(); await new Promise(r => setTimeout(r, 380)); box.classList.remove("ok"); unlockNow(); return; }
+      const g = addFail(); entry = ""; bodyFor(cfg().type); links(); const lk = box.querySelector(".lk"); lk.classList.remove("shake"); void lk.offsetWidth; lk.classList.add("shake"); sfx.bad();
       if (g.until > Date.now()) waitMsg(); else msg(`That wasn't right. ${Math.max(0, 5 - g.n)} ${5 - g.n === 1 ? "try" : "tries"} left before a short wait.`, true);
       return;
     }
@@ -154,9 +187,9 @@ body.dlock-reset .sheet{z-index:9500}
     if (setupType === "pin" && !/^\d{4,8}$/.test(s)) { entry = ""; bodyFor("pin"); return msg("Use 4 to 8 digits.", true); }
     if (setupType === "pattern" && s.length < 4) { bodyFor("pattern"); return msg("Join at least 4 dots.", true); }
     if (first === null) { first = s; bodyFor(setupType); $("dl-h").textContent = "Confirm it"; return msg(setupType === "pin" ? "Type the same PIN again." : "Draw the same pattern again."); }
-    if (s !== first) { first = null; bodyFor(setupType); $("dl-h").textContent = setupType === "pin" ? "Choose a PIN" : "Draw a pattern"; return msg("They didn't match. Start again.", true); }
+    if (s !== first) { first = null; bodyFor(setupType); $("dl-h").textContent = setupType === "pin" ? "Choose a PIN" : "Draw a pattern"; sfx.bad(); return msg("They didn't match. Start again.", true); }
     await save(setupType, s); if (setupType === "pin") { const c = cfg(); c.len = s.length; localStorage.setItem(KEY, JSON.stringify(c)); }
-    first = null; const cb = onDone; onDone = null; unlockNow(); if (window.setStatus) setStatus("Lock is on. DIYAN locks after " + mins() + " min idle and when reopened.");
+    first = null; sfx.ok(); const cb = onDone; onDone = null; unlockNow(); if (window.setStatus) setStatus("Lock is on. DIYAN locks after " + mins() + " min idle and when reopened.");
     if (cb) cb();
   }
   function waitMsg() {
@@ -167,7 +200,7 @@ body.dlock-reset .sheet{z-index:9500}
   function lockNow() {
     const c = cfg(); if (!c || locked) return;
     locked = true; mode = "unlock"; $("dl-h").textContent = "DIYAN is locked"; msg(c.type === "pattern" ? "Draw your pattern" : "Enter your PIN");
-    bodyFor(c.type); links(); show(true); if (fails().until > Date.now()) waitMsg();
+    bodyFor(c.type); links(); show(true); sfx.open(); if (fails().until > Date.now()) waitMsg();
     try { if (window.speechSynthesis) speechSynthesis.cancel(); } catch (e) {}
   }
   function unlockNow() { locked = false; mode = null; clearInterval(waitT); show(false); lastAct = Date.now(); }
