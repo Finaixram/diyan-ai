@@ -1682,7 +1682,7 @@ let ovalMask = null;
 // plays as a loop. Typing plays the real look-down part (look_down), then he looks back at you. No eye warping any more.
 const mo = { v: null, c: null, t0: 0, next: performance.now(), stopAt: 0, last: -1,
   clips: (AV2 && document.createElement("video").canPlayType('video/webm; codecs="vp9"')) ? [
-    { src: "loop.webm", w: 1, fi: 0.12, fo: 0.12, boot: true }, { src: "loop_rev.webm", w: 1, fi: 0.12, fo: 0.12 },   // 4.19: one take forwards or backwards, picked at random each time round (both meet on the same straight frame)   // 4.19 (Ram: "come to straight ... small freeze"): one continuous take that loops by itself, nothing to switch, so nothing freezes
+    { src: "loop.webm", w: 1, fi: 0.001, fo: 0.001, boot: true, seam: true }, { src: "loop_rev.webm", w: 1, fi: 0.001, fo: 0.001, seam: true },   // 4.19.1 (Ram: "minor glitch still in blue end little frame overlap"): no fades on the take, its ends and the straight face are the same clean frame, so nothing overlaps   // 4.19: one take forwards or backwards, picked at random each time round (both meet on the same straight frame)   // 4.19 (Ram: "come to straight ... small freeze"): one continuous take that loops by itself, nothing to switch, so nothing freezes
     { src: "look_down.webm", w: 0, fi: 0.3, fo: 0.35, typing: true }].map(c => {
     const v = c.boot && window.__diyanLoop || document.createElement("video"); if (!v.src) { v.muted = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.preload = "auto"; v.src = c.src; } v.loop = false; c.v = v; return c; }) : [] };
 function moAlpha(t) {
@@ -1700,7 +1700,7 @@ function moPlay(c, t) { if (idleOk()) idl.pause(); const cont = c.boot && !c.v.p
 function moTick(t) {
   if (!mo.clips.length) return;
   const talking = !!face.sourceVis || face.jaw > 0.03 || lipQueue.length > 0;
-  if (mo.v) { if (talking && !mo.stopAt) mo.stopAt = t; if (gz.typingAt && mo.c && !mo.c.typing && !mo.stopAt) mo.stopAt = t; if (mo.v.ended) moEnd(t); return; }
+  if (mo.v) { if (talking && !mo.stopAt) mo.stopAt = t; if (gz.typingAt && mo.c && !mo.c.typing && !mo.stopAt) mo.stopAt = t; if (mo.v.ended) { const was = mo.c; moEnd(t); if (!(was && was.seam && !talking && !gz.typingAt)) return; mo.next = t; } else return; }   // 4.19.1: a finished take rolls straight into the next one in the same frame, no gap
   if (talking) { mo.next = Math.max(mo.next, t + 800); return; }
   if (gz.typingAt && t - gz.typingAt < 600 && t > (mo.typedAt || 0)) { const c = mo.clips.find(c => c.typing); if (c) { mo.typedAt = t + 6000; moPlay(c, t); } return; }   // reading what you type, then back to you
   if (t < mo.next || document.hidden) return;
@@ -2235,7 +2235,7 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.19";
+const VERSION = "4.19.1";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 </body>
