@@ -475,12 +475,12 @@ const PERSONA = "You are DIYAN, the user's own personal AI: quick, warm, a littl
   "The user may write Hindi, English, Tamil, Malayalam, Arabic or Tanglish. " +
   "You CAN control the user's phone and laptop through buttons that the user taps to confirm: alarm, timer, call, sms, whatsapp, open (any app by name), " +
   "maps (directions), music, youtube, camera, calendar (event or reminder), settings (wifi, bluetooth, display, sound, location, battery, data, airplane), " +
-  "torch (flashlight on/off), volume (up/down/mute), search (web), and laptop (ULTRON voice assistant, Jarvis research, laptop screenshot, laptop status, lock laptop, open an app on the laptop, and freefall: any other job on the laptop screen, which Freefall does by looking at the screen and clicking). " +
+  "torch (flashlight on/off), volume (up/down/mute), search (web), and laptop (ULTRON voice assistant, Jarvis research, laptop screenshot, laptop status, lock laptop, open an app on the laptop, tidy: close the apps the user doesn't need on the laptop (keeps Chrome and Claude), taskmgr: open Task Manager, and freefall: any other job on the laptop screen, which Freefall does by looking at the screen and clicking). Laptop jobs go to the laptop at once, with no button. " +
   "When the user asks for any of these, reply in one short sentence saying what the button does, and add a line starting with ##ACT: followed by a JSON array on one line. Fields: " +
   'alarm {hour 0-23, minute, label}; timer {seconds, label}; call {name, number}; sms {name, number, text}; whatsapp {name, number, text}; open {app}; maps {destination, mode: driving|walking|transit}; ' +
   'music {query}; youtube {query}; camera {}; calendar {title, date YYYY-MM-DD, time HH:MM, minutes}; settings {page}; torch {on: true|false}; volume {direction: up|down|mute}; search {query}; ' +
-  'laptop {command: ultron|jarvis|shot|status|lock|open|freefall, app, task (for freefall: the job in the user\'s words)}. Leave a number empty if the user did not give one. Example: ##ACT: [{"type":"alarm","hour":5,"minute":0,"label":"Wake up"}] ' +
-  "Never claim an action is already done; the user still taps. Today is " + new Date().toDateString() + ".";
+  'laptop {command: ultron|jarvis|shot|status|lock|open|tidy|taskmgr|freefall, app, task (for freefall: the job in the user\'s words)}. Leave a number empty if the user did not give one. Example: ##ACT: [{"type":"alarm","hour":5,"minute":0,"label":"Wake up"}] ' +
+  "Never claim an action is already done, and never say you will do something on the phone or laptop without the ##ACT line. Today is " + new Date().toDateString() + ".";
 
 // ─── STATE ─────────────────────────────────────────────────────────────────
 const $ = id => document.getElementById(id);
@@ -1099,7 +1099,10 @@ function parseCommand(seg) {
     const n2 = relationOf(name) || name;
     if (n2 || number) return { type: "call", name: n2, number };
   }
-  if (/\b(laptop|computer|pc|ultron|jarvis|free\s?fall)\b|லேப்டாப்|लैपटॉप|ലാപ്ടോപ്|حاسوب/i.test(t)) {
+  const tidyAsk = /\bclose\b.*\b(un\w*|extra|other|background|all)\b.*\b(tasks?|apps?|programs?|windows?|processes)\b|\b(unnecessary|unneccessary|uneccasry|unnacessory|unwanted)\s+(tasks?|apps?|programs?|windows?)\b/i.test(t);
+  if (/\b(laptop|computer|pc|ultron|jarvis|free\s?fall|task\s?manager)\b|\b(my|the)\s+(system|desktop)\b|லேப்டாப்|लैपटॉप|ലാപ്ടോപ്|حاسوب/i.test(t) || (tidyAsk && !KW.open.test(t.replace(/task\s?manager/i, "")) && /\b(system|desktop|laptop|computer|pc)\b/i.test(t))) {
+    if (tidyAsk) return { type: "laptop", command: "tidy", app: "", task: "" };              // Ram, Dec 19: "close unnecessary tasks ... leave chrome and claude"
+    if (/task\s?manager/i.test(t)) return { type: "laptop", command: "taskmgr", app: "", task: "" };
     let app = (t.match(/open\s+(?:the\s+)?([a-z][\w .-]{1,24}?)(?:\s+(?:on|in)\s+(?:my\s+)?(?:laptop|computer|pc))?$/i) || [])[1] || "";
     if (/^(pannu|pannunga|karo|kar|cheyyu|panna|please)$/i.test(app)) app = "";
     const task = laptopTask(t);
@@ -1134,6 +1137,7 @@ function ffStartParam(task) {
   return b.length <= 61 ? "ff_" + b : "ff";
 }
 const DOING_REPLY = { en: "On it.", tg: "Seri, pannuren!", ta: "செய்கிறேன்.", hi: "अभी करता हूँ।", ml: "ഇപ്പോൾ ചെയ്യാം.", ar: "حالاً." };
+const LAPTOP_REPLY = { en: "Sending it to your laptop now.", tg: "Laptop-ku anuppuren.", ta: "உங்கள் லேப்டாப்புக்கு அனுப்புகிறேன்.", hi: "अभी आपके लैपटॉप पर भेज रहा हूँ।", ml: "ലാപ്ടോപ്പിലേക്ക് അയയ്ക്കുന്നു.", ar: "أرسله إلى حاسوبك الآن." };
 const DONE_REPLY = { en: "Ready. Tap the button below to confirm.", tg: "Ready! Keezha irukka button-a tap pannunga.", ta: "தயார். கீழே உள்ள பொத்தானை அழுத்துங்கள்.",
   hi: "तैयार है। नीचे बटन दबाकर पक्का कीजिए।", ml: "തയ്യാർ. താഴെയുള്ള ബട്ടൺ അമർത്തൂ.", ar: "جاهز. اضغط الزر بالأسفل للتأكيد." };
 function localActions(text) {
@@ -1218,8 +1222,10 @@ async function answer(text) {
   if (local.acts.length && !local.chatty) {           // pure phone command: no AI needed, instant
     const auto = handsFree() && local.acts.some(a => NATIVE.includes(a.type));
     const reply = auto ? (DOING_REPLY[lang.id] || DOING_REPLY.en) : (DONE_REPLY[lang.id] || DONE_REPLY.en);
-    addBubble("assistant", reply, true); local.acts.forEach(a => actionCard(a, auto)); say(reply); runHandsFree(local.acts);
-    await remember("user", text); await remember("assistant", reply); return;
+    const lap = local.acts.filter(a => a.type === "laptop"), rest = local.acts.filter(a => a.type !== "laptop");
+    const r2 = !rest.length ? (LAPTOP_REPLY[lang.id] || LAPTOP_REPLY.en) : reply;
+    addBubble("assistant", r2, true); rest.forEach(a => actionCard(a, auto)); lap.forEach(sendLaptop); say(r2); runHandsFree(rest);
+    await remember("user", text); await remember("assistant", r2); return;
   }
   const t = document.createElement("div"); t.className = "typing"; t.textContent = "DIYAN is thinking…"; $("chat").appendChild(t);
   $("chat").scrollTop = $("chat").scrollHeight;
@@ -1267,7 +1273,7 @@ async function answer(text) {
     const last = [...$("chat").querySelectorAll(".msg.ai")].pop(); res.text = DONE_REPLY[lang.id] || DONE_REPLY.en; if (last) last.textContent = res.text;
   }
   const auto = handsFree() && acts.some(a => NATIVE.includes(a.type));
-  acts.forEach(a => actionCard(a, auto)); runHandsFree(acts);
+  acts.filter(a => a.type !== "laptop").forEach(a => actionCard(a, auto)); acts.filter(a => a.type === "laptop").forEach(sendLaptop); runHandsFree(acts.filter(a => a.type !== "laptop"));
   if (res.ok) { await remember("user", text); await remember("assistant", res.text); }
   if (res.ok && res.mem && res.mem.length) addFacts(res.mem);
 }
@@ -1361,7 +1367,7 @@ const ACTIONS = {
   laptop: { title: "On your laptop", fields: [["command", "ultron, jarvis, shot, status, lock, open or freefall"], ["app", "App (for open)"], ["task", "Job for Freefall (it looks at the screen and clicks)"]],
     btn: "Send to laptop",
     note: "Telegram opens your bot; tap Start and your laptop does it (it must be on). Freefall jobs: Esc twice on the laptop stops it; it never sends, deletes or pays.",
-    titleOf: a => a.command === "freefall" ? "Freefall on your laptop" : "On your laptop",
+    titleOf: a => a.command === "freefall" ? "Freefall on your laptop" : a.command === "tidy" ? "Close apps you don't need" : "On your laptop",
     init: a => ({ command: a.command || (a.task ? "freefall" : "status"), app: a.app || "", task: a.task || "" }),
     run: v => { const c = (v.command || "status").toLowerCase().replace(/[^a-z]/g, "");
       const app = (v.app || "").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 40);
@@ -1372,6 +1378,43 @@ const ACTIONS = {
       go("https://t.me/" + LAPTOP_BOT + "?start=" + (c === "open" && app ? "open_" + app : c)); } },
 };
 function need(field) { setStatus("Please fill in the " + field + " first."); }
+// v4.19 laptop jobs go straight to the laptop (Ram, Dec 20: "After typed message or hear my message let the do the job
+// directly. For all no need to bring buttons to click"). DIYAN's brain passes the job on (api/laptop, encrypted), the
+// laptop helper does it and its answer appears here. Chrome and Claude are never closed. Stop is on the card while it runs.
+function laptopCmd(a) {
+  const c = (a.command || "status").toLowerCase().replace(/[^a-z]/g, "");
+  if (c === "freefall") return "/ff " + String(a.task || "").trim().slice(0, 300);
+  if (c === "open") return "/open " + String(a.app || "").trim().slice(0, 40);
+  return "/" + (["ultron", "jarvis", "shot", "status", "lock", "tidy", "taskmgr"].includes(c) ? c : "status");
+}
+const LAPTOP_SAYS = { tidy: "Closing the apps you don't need (Chrome and Claude stay open)", taskmgr: "Opening Task Manager", shot: "Taking a screenshot",
+  status: "Checking the laptop", lock: "Locking the laptop", ultron: "Starting ULTRON", jarvis: "Starting Jarvis" };
+async function sendLaptop(a) {
+  const cmd = laptopCmd(a), c = $("chat"), card = document.createElement("div"); card.className = "act";
+  const title = document.createElement("b"); title.textContent = "On your laptop"; card.appendChild(title);
+  const what = document.createElement("div"); what.textContent = a.command === "freefall" ? "Freefall: " + a.task : a.command === "open" ? "Opening " + a.app : (LAPTOP_SAYS[a.command] || cmd);
+  card.appendChild(what);
+  const out = document.createElement("small"); out.textContent = "Sending…"; card.appendChild(out);
+  const stop = document.createElement("button"); stop.className = "btn"; stop.textContent = "Stop";
+  stop.style.display = a.command === "freefall" ? "" : "none"; card.appendChild(stop);
+  c.appendChild(card); c.scrollTop = c.scrollHeight;
+  const bt = await brainBearer();
+  const post = async x => { const r = await fetch("/api/laptop", { method: "POST", headers: { Authorization: "Bearer " + bt, "Content-Type": "application/json" }, body: JSON.stringify({ cmd: x }) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || r.status); return j.id; };
+  if (!bt) { out.textContent = "Sign in to DIYAN so jobs go straight to the laptop. Opening Telegram instead…"; setTimeout(() => ACTIONS.laptop.run(a), 1200); return; }
+  let id; try { id = await post(cmd); } catch (e) { out.textContent = "Couldn't reach the laptop link (" + e.message + "). Opening Telegram instead…"; setTimeout(() => ACTIONS.laptop.run(a), 1200); return; }
+  out.textContent = "Sent. Waiting for the laptop…";
+  stop.onclick = async () => { stop.disabled = true; try { await post("/ffstop"); out.textContent += "\nStop sent."; } catch (e) { out.textContent += "\nCouldn't send stop."; } };
+  const t0 = Date.now(); let seen = 0;
+  while (Date.now() - t0 < (a.command === "freefall" ? 300e3 : 90e3)) {
+    await new Promise(r => setTimeout(r, 3000));
+    let j; try { j = await (await fetch("/api/laptop?result=" + id, { headers: { Authorization: "Bearer " + bt } })).json(); } catch (e) { continue; }
+    if (j.lines && j.lines.length > seen) { out.textContent = j.lines.join("\n"); seen = j.lines.length; c.scrollTop = c.scrollHeight; }
+    if (j.done) { stop.style.display = "none"; const last = j.lines[j.lines.length - 1] || ""; if (last) say(last.split(/\n/)[0].slice(0, 160)); return; }
+  }
+  stop.style.display = "none";
+  if (!seen) out.textContent = "The laptop didn't answer. It may be off or asleep, or its helper hasn't updated yet (it updates every 30 min).";
+}
 function actionCard(a, auto) {
   const spec = ACTIONS[a.type]; if (!spec) return;
   const c = $("chat"), card = document.createElement("div"); card.className = "act";
@@ -2187,7 +2230,7 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.18.2";
+const VERSION = "4.19";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 </body>
