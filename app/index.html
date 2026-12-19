@@ -587,6 +587,7 @@ function settingsHTML() {
     <div class="opt"><span>Countdown before DIYAN sends or calls</span><select id="wait-sel" onchange="localStorage.setItem('diyan_wait', this.value); setStatus('Countdown: ' + this.value + ' s')">
       ${[0, 1, 2, 3, 4, 5].map(n => `<option value="${n}"${n === waitSecs() ? " selected" : ""}>${n} s</option>`).join("")}</select></div>
     ${handsFree() ? `<button class="btn ghost" onclick="viaApp('setup', {})">Phone setup: calls, SMS, contacts, WhatsApp auto-send</button>` : ""}
+    ${window.diyanLockHTML ? diyanLockHTML() : ""}
     <p class="small">DIYAN version ${VERSION} · ${inApp() ? "running in the DIYAN phone app" : "running in the browser (phone jobs need the DIYAN phone app)"}</p>`;
 }
 function fillFacts() { const box = $("facts-box"); if (!box) return; box.querySelectorAll("li").forEach((li, i) => li.textContent = facts[i]);
@@ -686,6 +687,7 @@ async function onAuth(session) {
   if (!session && ownerTok()) session = { user: OWNER_USER };      // Telegram sign-in wins over an empty Supabase session
   const was = user && user.id;
   user = session ? session.user : null;
+  if (window.diyanLockOnAuth) diyanLockOnAuth(user);   // 4.20: a fresh sign-in after "Forgot PIN" clears the lock
   if ((user && user.id) === was) return;
   driveOn = false; driveAll = []; clearTimeout(drivePushT);
   $("acct-btn").textContent = user ? "Account" : "Sign in";
@@ -994,7 +996,7 @@ async function askPollinationsKey(messages) {
 }
 
 let queue = Promise.resolve();                       // answer messages one at a time, in order
-function handle(text) { text = (text || "").trim(); if (!text) return; unlockAudio(); addBubble("user", text); queue = queue.then(() => answer(text)); }
+function handle(text) { text = (text || "").trim(); if (!text) return; if (window.diyanLocked && diyanLocked()) return;   /* 4.20: nothing runs while DIYAN is locked */ unlockAudio(); addBubble("user", text); queue = queue.then(() => answer(text)); }
 // ─── PHONE COMMANDS WITHOUT THE AI: simple rules in all six languages, so alarms and calls work even when the AI is busy ──
 const KW = {
   alarm: /alarm|alaram|wake me|எழுப்ப|அலாரம்|अलार्म|जगा|അലാറം|ഉണർത്ത|منبه/i,
@@ -1391,6 +1393,7 @@ function laptopCmd(a) {
 const LAPTOP_SAYS = { tidy: "Closing the apps you don't need (Chrome and Claude stay open)", taskmgr: "Opening Task Manager", shot: "Taking a screenshot",
   status: "Checking the laptop", lock: "Locking the laptop", ultron: "Starting ULTRON", jarvis: "Starting Jarvis" };
 async function sendLaptop(a) {
+  if (window.diyanLocked && diyanLocked()) return;   // 4.20: laptop jobs wait behind the lock
   const cmd = laptopCmd(a), c = $("chat"), card = document.createElement("div"); card.className = "act";
   const title = document.createElement("b"); title.textContent = "On your laptop"; card.appendChild(title);
   const what = document.createElement("div"); what.textContent = a.command === "freefall" ? "Freefall: " + a.task : a.command === "open" ? "Opening " + a.app : (LAPTOP_SAYS[a.command] || cmd);
@@ -2235,8 +2238,9 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.19.1";
+const VERSION = "4.20";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
+<script src="lock.js"></script>
 </body>
 </html>
