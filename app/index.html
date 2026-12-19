@@ -1690,7 +1690,7 @@ function moAlpha(t) {
   if (mo.stopAt) { const a = 1 - (t - mo.stopAt) / 300; if (a <= 0) { moEnd(t); return 0; } return Math.min(a, moFadeOf(v)); }
   return moFadeOf(v);
 }
-function moFadeOf(v) { const d = v.duration || 1, c = mo.c || { fi: 0.12, fo: 0.12 }; return Math.max(0, Math.min(1, v.currentTime / c.fi, (d - v.currentTime) / c.fo)); }
+function moFadeOf(v) { const d = v.duration || 1, c = mo.c || { fi: 0.12, fo: 0.12 }; return Math.max(0, Math.min(1, v.currentTime / c.fi, (d - v.currentTime) / c.fo)); }   // 4.19.1: Chrome can sit on a video's last frame without firing ended, so moTick ends a move one frame early
 function moEnd(t) { if (mo.v) { mo.v.pause(); mo.v = null; mo.c = null; } mo.stopAt = 0; mo.next = t + Math.random() * 250; for (const c of mo.clips) { try { if (!c.loop) c.v.currentTime = 0; } catch (e) {} } if (idleOk())   // 4.18.2 (Ram: "coming to straight face then little stuck some pause"): no hold, straight on to the next move; clips pre-seeked so play starts at once
  { idv.prev = idl.currentTime; idl.play().catch(() => {}); } }
 function moPlay(c, t) { if (idleOk()) idl.pause(); const cont = c.boot && !c.v.paused && c.v.readyState >= 2;   // still playing from the opening: carry straight on, no fade
@@ -1700,7 +1700,7 @@ function moPlay(c, t) { if (idleOk()) idl.pause(); const cont = c.boot && !c.v.p
 function moTick(t) {
   if (!mo.clips.length) return;
   const talking = !!face.sourceVis || face.jaw > 0.03 || lipQueue.length > 0;
-  if (mo.v) { if (talking && !mo.stopAt) mo.stopAt = t; if (gz.typingAt && mo.c && !mo.c.typing && !mo.stopAt) mo.stopAt = t; if (mo.v.ended) { const was = mo.c; moEnd(t); if (!(was && was.seam && !talking && !gz.typingAt)) return; mo.next = t; } else return; }   // 4.19.1: a finished take rolls straight into the next one in the same frame, no gap
+  if (mo.v) { if (talking && !mo.stopAt) mo.stopAt = t; if (gz.typingAt && mo.c && !mo.c.typing && !mo.stopAt) mo.stopAt = t; if (mo.v.ended || mo.v.currentTime >= (mo.v.duration || 1e9) - 0.045) { const was = mo.c; moEnd(t); if (!(was && was.seam && !talking && !gz.typingAt)) return; mo.next = t; } else return; }   // 4.19.1: a finished take rolls straight into the next one in the same frame, no gap
   if (talking) { mo.next = Math.max(mo.next, t + 800); return; }
   if (gz.typingAt && t - gz.typingAt < 600 && t > (mo.typedAt || 0)) { const c = mo.clips.find(c => c.typing); if (c) { mo.typedAt = t + 6000; moPlay(c, t); } return; }   // reading what you type, then back to you
   if (t < mo.next || document.hidden) return;
