@@ -1631,30 +1631,36 @@ function buildFaceMask() {
 // waiting for our command."): while DIYAN is idle, every 8-14 s he turns to one side and back, blinks and smiles at the
 // viewer. Two cut-out clips (alpha WebM, one per side) cross-fade in and out of the still; talking stops a clip at once.
 let ovalMask = null;
-const mo = { v: null, i: 0, next: performance.now() + 4500, stopAt: 0,
-  clips: (AV2 && document.createElement("video").canPlayType('video/webm; codecs="vp9"')) ? ["turn_right.webm", "turn_left.webm"].map(src => {
-    const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.preload = "auto"; v.src = src; return v; }) : [] };
-const MO_FADE = 0.06;   // 4.17.2: clips now start and end on the exact still, so the switch needs no long cross-fade
+// v4.18 (Ram, Dec 20: "one sided ... not turning left and right ... like rigged", "make one video all direction like avatar",
+// "previous left turn was good"): the head moves are now real Flow video of DIYAN looking left, right, up and down in one
+// take (look_all), the same take backwards (look_back), a left look (look_left) and the earlier left turn he liked
+// (turn_left0). Each starts on the exact straight frame of the live face; picks, speeds and timing are random so it never
+// plays as a loop. Typing plays the real look-down part (look_down), then he looks back at you. No eye warping any more.
+const mo = { v: null, c: null, next: performance.now() + 3500, stopAt: 0, last: -1,
+  clips: (AV2 && document.createElement("video").canPlayType('video/webm; codecs="vp9"')) ? [
+    { src: "look_all.webm", w: 4, fi: 0.12, fo: 0.35 }, { src: "look_back.webm", w: 2.5, fi: 0.35, fo: 0.12 },
+    { src: "look_left.webm", w: 2, fi: 0.12, fo: 0.12 }, { src: "turn_left0.webm", w: 2, fi: 0.3, fo: 0.3 },
+    { src: "look_down.webm", w: 0, fi: 0.3, fo: 0.35, typing: true }].map(c => {
+    const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.preload = "auto"; v.src = c.src; c.v = v; return c; }) : [] };
 function moAlpha(t) {
   const v = mo.v; if (!v || v.readyState < 2) return 0;
-  if (mo.stopAt) { const a = 1 - (t - mo.stopAt) / 250; if (a <= 0) { moEnd(t); return 0; } return Math.min(a, moFadeOf(v)); }
+  if (mo.stopAt) { const a = 1 - (t - mo.stopAt) / 300; if (a <= 0) { moEnd(t); return 0; } return Math.min(a, moFadeOf(v)); }
   return moFadeOf(v);
 }
-function moFadeOf(v) { const d = v.duration || 1; return Math.max(0, Math.min(1, v.currentTime / MO_FADE, (d - v.currentTime) / MO_FADE)); }
-function moEnd(t) { if (mo.v) { mo.v.pause(); mo.v = null; } mo.stopAt = 0; mo.next = t + 5000 + Math.random() * 9000; if (idleOk()) { idv.prev = idl.currentTime; idl.play().catch(() => {}); } }
+function moFadeOf(v) { const d = v.duration || 1, c = mo.c || { fi: 0.12, fo: 0.12 }; return Math.max(0, Math.min(1, v.currentTime / c.fi, (d - v.currentTime) / c.fo)); }
+function moEnd(t) { if (mo.v) { mo.v.pause(); mo.v = null; mo.c = null; } mo.stopAt = 0; mo.next = t + 3000 + Math.random() * 6000; if (idleOk()) { idv.prev = idl.currentTime; idl.play().catch(() => {}); } }
+function moPlay(c, t) { if (idleOk()) idl.pause(); c.v.currentTime = 0; c.v.playbackRate = c.typing ? 1 : 0.85 + Math.random() * 0.3; mo.v = c.v; mo.c = c; mo.last = mo.clips.indexOf(c); c.v.play().catch(() => moEnd(t)); }
 function moTick(t) {
   if (!mo.clips.length) return;
   const talking = !!face.sourceVis || face.jaw > 0.03 || lipQueue.length > 0;
-  if (mo.v) { if (talking && !mo.stopAt) mo.stopAt = t; if (mo.v.ended) moEnd(t); return; }
-  if (mo.v && gz.typingAt && !mo.stopAt) mo.stopAt = t;
-  if (talking || gz.typingAt || t < gz.holdUntil) { mo.next = Math.max(mo.next, t + 3000); return; }
+  if (mo.v) { if (talking && !mo.stopAt) mo.stopAt = t; if (gz.typingAt && mo.c && !mo.c.typing && !mo.stopAt) mo.stopAt = t; if (mo.v.ended) moEnd(t); return; }
+  if (talking) { mo.next = Math.max(mo.next, t + 2500); return; }
+  if (gz.typingAt && t - gz.typingAt < 600 && t > (mo.typedAt || 0)) { const c = mo.clips.find(c => c.typing); if (c) { mo.typedAt = t + 6000; moPlay(c, t); } return; }   // reading what you type, then back to you
   if (t < mo.next || document.hidden) return;
-  if (Math.hypot(gz.x, gz.y) > 0.06) { gz.tx = 0; gz.ty = 0; return; }   // eyes come back to us first, then the head turns from there
-  if (idleOk()) { const k = idleCrossed(); if (k < 0) return;            // wait for the frame the turn clips start and end on
-    if (Math.random() < 0.3) { idl.currentTime = IDLE.tref[1 - k]; idv.prev = idl.currentTime; mo.next = t + 2000 + Math.random() * 4000; return; }   // or just carry on the other way
-    idl.pause(); }
-  const v = mo.clips[Math.random() < 0.5 ? 0 : 1]; v.currentTime = 0; mo.v = v;  // random side, random timing: never a fixed left-straight-right loop
-  v.play().catch(() => moEnd(t));
+  if (idleOk() && idleCrossed() < 0) return;                     // start on the live face's straight frame, so there is no jump
+  const pool = mo.clips.filter((c, i) => c.w > 0 && i !== mo.last), sum = pool.reduce((a, c) => a + c.w, 0);
+  let r = Math.random() * sum, pick = pool[0]; for (const c of pool) { r -= c.w; if (r <= 0) { pick = c; break; } }
+  moPlay(pick, t);
 }
 // v4.17.2 alive (Ram: "straight face look photo only eyes blinking", "let him live there as human looking over the window
 // look right left straight and up and down", "not look like loop mode", "suddenly down and suddenly up", "if we type ...
@@ -1688,11 +1694,11 @@ function gazeTick(t) {
   if (!AV2) return;
   const talking = !!face.sourceVis || face.jaw > 0.03 || lipQueue.length > 0;
   if (gz.typingAt) {                                   // reading what you type, then looking back at you
-    if (t - gz.typingAt < 900) { gz.tx = gz.tx * 0.9 + (Math.random() - 0.5) * 0.06; gz.ty = 0.9; gz.fast = true; }
+    if (t - gz.typingAt < 900) { gz.tx = 0; gz.ty = 0; }
     else { gz.typingAt = 0; gz.tx = 0; gz.ty = 0; gz.fast = true; gz.holdUntil = t + 2200; gz.next = gz.holdUntil; }
   } else if (talking || mo.v) { gz.tx = 0; gz.ty = 0; gz.fast = false; gz.next = Math.max(gz.next, t + 1200); }
   else if (gz.back && t > gz.back) { gz.back = 0; gz.tx = 0; gz.ty = 0; gz.fast = true; gz.next = t + 700 + Math.random() * 2200; }
-  else if (t > gz.next && t > gz.holdUntil) {
+  else if (false && t > gz.next && t > gz.holdUntil) {
     const r = Math.random(), m = 0.45 + Math.random() * 0.55;
     const dirs = [[1, 0], [-1, 0], [0, -1], [0, 1], [0.8, -0.6], [-0.8, -0.6], [0.8, 0.6], [-0.8, 0.6]];
     if (r < 0.3) { gz.tx = (Math.random() - 0.5) * 0.12; gz.ty = (Math.random() - 0.5) * 0.1; }       // back to us, a tiny shift
@@ -2182,7 +2188,7 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.17.3";
+const VERSION = "4.18";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 </body>
