@@ -1652,7 +1652,7 @@ function warpPatch() {
 const seamAt = x => { const i = Math.max(0, Math.min(seam.length - 1.001, x)), a = i | 0; return seam[a] + (seam[Math.min(seam.length - 1, a + 1)] - seam[a]) * (i - a); };
 function warpMouth(jaw, wide, press) {
   const { x0, y0, w, h } = WARP, src = warpBase.data, out = warpOut.data, cx = 162 - x0, W2 = w * WS, H2 = h * WS;
-  const gap = 22 * jaw, ow = 56 * (wide >= 0 ? 0.8 + 0.15 * wide : 0.8 + 0.32 * wide), round = Math.max(0, -wide);
+  const gap = (AV2 ? 17 : 22) * jaw, ow = 56 * (wide >= 0 ? 0.8 + 0.15 * wide : 0.8 + 0.32 * wide), round = Math.max(0, -wide);
   const sample = (sx, sy, o) => {                                         // smooth (bilinear) read at 2x, so nothing looks pixelated
     sx = Math.max(0, Math.min(W2 - 1.001, (sx + 0.5) * WS - 0.5)); sy = Math.max(0, Math.min(H2 - 1.001, (sy + 0.5) * WS - 0.5));
     const xi = sx | 0, yi = sy | 0, fx = sx - xi, fy = sy - yi, i = (yi * W2 + xi) * 4, j = i + W2 * 4;
@@ -1678,7 +1678,8 @@ function warpMouth(jaw, wide, press) {
       } else {                                                             // the opening: warm red inside, never black
         const t = (y - top) / Math.max(0.5, bot - top), e = Math.min(t, 1 - t) * 2, edge = Math.min(1, Math.abs(u) > 0.7 ? (1 - Math.abs(u)) / 0.3 : 1);
         let r = 138 - 66 * Math.pow(e, 0.6), g = 58 - 30 * Math.pow(e, 0.6), b = 62 - 28 * Math.pow(e, 0.6);
-        if (t < 0.22 && G > 9) { const a = (1 - t / 0.22) * 0.28 * edge; r += (196 - r) * a; g += (170 - g) * a; b += (160 - b) * a; }   // faint hint of teeth (Ram: no white line)
+        const TT = AV2 ? 0.34 : 0.22, TA = AV2 ? 0.62 : 0.28;              // v4.17: his new face shows his little top teeth when he talks, softly, never a white line
+        if (t < TT && G > (AV2 ? 6 : 9)) { const a = Math.pow(1 - t / TT, 0.7) * TA * edge; r += (226 - r) * a; g += (214 - g) * a; b += (204 - b) * a; }
         if (t > 0.7 && G > 9) { const a = Math.min(1, (t - 0.7) / 0.2) * 0.45; r += (170 - r) * a; g += (88 - g) * a; b += (96 - b) * a; }  // tongue
         if (t < 0.45) { const sh = 0.25 * (1 - t / 0.45); r *= 1 - sh; g *= 1 - sh; b *= 1 - sh; }   // soft shadow under the upper lip
         const ein = Math.min(y - top, bot - y);                              // distance from the nearest lip edge
