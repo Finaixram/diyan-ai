@@ -134,6 +134,7 @@ body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
 .face::before{content:"";position:absolute;inset:-6px;border-radius:50%;pointer-events:none;
   box-shadow:0 0 18px 2px #22d3ee88,0 0 46px 6px #22d3ee33;animation:breathe 4.2s ease-in-out infinite}
 .face canvas{animation:breathe-in 4.2s ease-in-out infinite;will-change:transform}
+body.av2 .face canvas,body.av2 .face.talking canvas{animation:none}
 .face.talking::before{animation-duration:1.1s;box-shadow:0 0 26px 4px #22d3eecc,0 0 70px 14px #22d3ee55,inset 0 0 18px #22d3ee88}
 .face.talking canvas{animation-duration:1.1s}
 @keyframes breathe{0%,100%{opacity:.55;transform:scale(1)}50%{opacity:1;transform:scale(1.05)}}
@@ -1495,6 +1496,7 @@ async function speak(text) {
 // v4.17 new avatar (Ram, Dec 18-19: Flow-made DIYAN with the glowing seam, "like real avatar", turns his head both ways and
 // smiles at us while waiting). The front still is cut out of its green screen (alpha WebP); ?oldface brings back the old photo.
 const AV2 = !/[?&]oldface\b/.test(location.search);
+if (AV2) document.body.classList.add("av2");
 const faceImg = new Image(); faceImg.src = AV2 ? "avatar2.webp" : "avatar.jpg";
 // v4.11 HD face (Ram: "Graphics quality bad increase to 8k level"): the same frame at 960 px from the original 1080p video
 const faceHi = new Image(); faceHi.src = AV2 ? "avatar2-hd.webp" : "avatar-hd.jpg";
@@ -1536,7 +1538,7 @@ function drawFace(open, blink = 0, t = 0) {
   const talk = face.jaw > 0.05 ? 1 : 0.4;            // head moves a little more while talking
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); c.save(); c.scale(cv.width / 320, cv.height / 320);
   c.imageSmoothingQuality = "high";
-  c.translate(160 + Math.sin(t / 900) * 2 * talk, 160 + Math.sin(t / 1300) * 1.5 * talk); c.rotate(Math.sin(t / 1700) * 0.012 * talk); c.translate(-160, -160);
+  if (!AV2) { c.translate(160 + Math.sin(t / 900) * 2 * talk, 160 + Math.sin(t / 1300) * 1.5 * talk); c.rotate(Math.sin(t / 1700) * 0.012 * talk); c.translate(-160, -160); }   // 4.17.1 (Ram: "Face should fixed location when straight face"): the new face never drifts
   const ma = moAlpha(t);
   const still = AV2 ? (faceW.complete && faceW.naturalWidth ? faceW : null) : hi;
   if (ma < 1 && still) { c.globalAlpha = 1 - ma; c.drawImage(still, -4, -4, 328, 328); c.globalAlpha = 1; }
@@ -1555,15 +1557,20 @@ function drawFace(open, blink = 0, t = 0) {
 // photo is frame 85 of his own 1080p face video, and that video has a real blink in it (frames 16-40). Those 27 frames were
 // lined up with the photo (affine match on brows, nose and cheeks), colour-matched to it, and cut to the eyes only, with a soft
 // oval edge that fades into the untouched photo. A blink plays them in order at the video's own pace (slightly quickened).
-const BLINK = { n: 27, fw: 460, fh: 120, frames: null, fd: 1000 / 24 / 1.2,
-  box: [-4 + 150 * 328 / 960, -4 + 370 * 328 / 960, 690 * 328 / 960, 180 * 328 / 960] };
+const BLINK = AV2
+  // 4.17.1 (Ram: "Straight face some time freeze. Like only photo"): his own eyelids close and open over the still face,
+  // a quick single blink every 2.5-6 s, so the straight face is never a frozen photo. Frames: eyelid warp of his face.
+  ? { n: 13, fw: 400, fh: 115, frames: null, fd: 1000 / 60, src: "blink2.jpg", mask: "blink2-mask.png", single: true,
+      box: [-4 + 280 * 328 / 960, -4 + 415 * 328 / 960, 400 * 328 / 960, 115 * 328 / 960] }
+  : { n: 27, fw: 460, fh: 120, frames: null, fd: 1000 / 24 / 1.2, src: "blink.jpg", mask: "blink-mask.png",
+      box: [-4 + 150 * 328 / 960, -4 + 370 * 328 / 960, 690 * 328 / 960, 180 * 328 / 960] };
 function blinkPrep() {
   const img = new Image(), mask = new Image(); let left = 2;
   const done = () => { if (--left) return; const fr = [];
     for (let k = 0; k < BLINK.n; k++) { const cv = document.createElement("canvas"); cv.width = BLINK.fw; cv.height = BLINK.fh; const x = cv.getContext("2d");
       x.drawImage(mask, 0, 0); x.globalCompositeOperation = "source-in"; x.drawImage(img, 0, k * BLINK.fh, BLINK.fw, BLINK.fh, 0, 0, BLINK.fw, BLINK.fh); fr.push(cv); }
     BLINK.frames = fr; };
-  img.onload = mask.onload = done; img.src = "blink.jpg"; mask.src = "blink-mask.png";
+  img.onload = mask.onload = done; img.src = BLINK.src; mask.src = BLINK.mask;
 }
 function drawBlink(c) {
   const F = BLINK.frames; if (!F || face.blinkIdx == null || face.blinkIdx < 0) return;
@@ -1615,7 +1622,7 @@ function moAlpha(t) {
   return moFadeOf(v);
 }
 function moFadeOf(v) { const d = v.duration || 1; return Math.max(0, Math.min(1, v.currentTime / MO_FADE, (d - v.currentTime) / MO_FADE)); }
-function moEnd(t) { if (mo.v) { mo.v.pause(); mo.v = null; } mo.stopAt = 0; mo.next = t + 8000 + Math.random() * 6000; }
+function moEnd(t) { if (mo.v) { mo.v.pause(); mo.v = null; } mo.stopAt = 0; mo.next = t + 6000 + Math.random() * 4000; }
 function moTick(t) {
   if (!mo.clips.length) return;
   const talking = !!face.sourceVis || face.jaw > 0.03 || lipQueue.length > 0;
@@ -1655,7 +1662,7 @@ function warpBaseFrom() {                       // the mouth area of the HD phot
   warpCtx.imageSmoothingQuality = "high"; warpCtx.drawImage(src, 0, 0, 320 * WS, 320 * WS);
   warpBase = warpCtx.getImageData(x0 * WS, y0 * WS, w * WS, h * WS); warpOut = warpCtx.createImageData(w * WS, h * WS);
 }
-faceHi.onload = () => { if (warpReady) warpBaseFrom(); if (!AV2) setTimeout(blinkPrep, 300); };   // the old photo's blink frames don't fit the new face; his clips blink instead
+faceHi.onload = () => { if (warpReady) warpBaseFrom(); setTimeout(blinkPrep, 300); };
 function warpPatch() {
   const { x0, y0, w, h } = WARP; patchCtx.globalCompositeOperation = "source-over"; patchCtx.clearRect(0, 0, patchCv.width, patchCv.height);
   patchCtx.drawImage(warpCv, x0 * WS, y0 * WS, w * WS, h * WS, 0, 0, w * WS, h * WS);
@@ -1955,9 +1962,9 @@ function faceLoop(t) {
   face.wide += (tv[1] - face.wide) * 0.22; face.press += (tv[2] - face.press) * (tv[2] > face.press ? 0.5 : 0.25);
   face.open = face.jaw;
   const last = BLINK.n - 1;
-  if (t > face.nextBlink && BLINK.frames) { face.blinkStart = t;             // Ram, Dec 18: "Make it blink twice": every blink is
-    face.secondAt = t + last * BLINK.fd + 90;                                 // a double blink, the second just after the first
-    face.nextBlink = face.secondAt + last * BLINK.fd + 3000 + Math.random() * 3000; }   // repeats for as long as DIYAN is open, talking or not: 3-6 s apart
+  if (t > face.nextBlink && BLINK.frames && !(BLINK.single && mo.v)) { face.blinkStart = t;   // Ram, Dec 18: "Make it blink twice": every blink is
+    face.secondAt = BLINK.single ? 0 : t + last * BLINK.fd + 90;              // a double blink, the second just after the first (new face: one natural blink)
+    face.nextBlink = (face.secondAt || t) + last * BLINK.fd + (BLINK.single ? 2500 + Math.random() * 3500 : 3000 + Math.random() * 3000); }   // repeats for as long as DIYAN is open
   if (face.secondAt && t >= face.secondAt) { face.blinkStart = face.secondAt; face.secondAt = 0; }
   const pos = face.blinkStart ? (t - face.blinkStart) / BLINK.fd : 1e9;
   face.blinkIdx = pos < last ? pos : -1;                                      // the real frames, in order
@@ -2053,7 +2060,7 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.17.0";
+const VERSION = "4.17.1";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 </body>
