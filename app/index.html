@@ -251,7 +251,14 @@ body.langs-open .langbtn{background:rgba(34,211,238,.25)}
 (function () {
   const box = document.getElementById("intro");
   if (/[?&]nointro\b/.test(location.search) || matchMedia("(prefers-reduced-motion: reduce)").matches) { box.remove(); return; }
-  const cv = document.getElementById("introcv"), c = cv.getContext("2d"), img = new Image(); img.src = /[?&]oldface\b/.test(location.search) ? "avatar-hd.jpg" : "avatar2w-hd.webp";   // 4.17: opening builds the new avatar face too (Ram, Dec 18)
+  const cv = document.getElementById("introcv"), c = cv.getContext("2d"), old = /[?&]oldface\b/.test(location.search);
+  // 4.17.2 (Ram: "booting screen also photo came in some place sudden glitch"): the opening builds DIYAN from his live video
+  // (the same idle clip the app shows next), fading in once it is ready instead of a photo popping in part way through.
+  let img = new Image(); const vid = document.createElement("video"); let readyAt = 0;
+  if (!old && vid.canPlayType('video/webm; codecs="vp9"')) { vid.muted = true; vid.playsInline = true; vid.setAttribute("playsinline", ""); vid.loop = true;
+    vid.preload = "auto"; vid.src = "idle.webm"; vid.play().catch(() => {}); window.__diyanIdle = vid; img = null; }
+  else img.src = old ? "avatar-hd.jpg" : "avatar2w-hd.webp";
+  const media = () => img ? (img.complete && img.naturalWidth ? img : null) : (vid.readyState >= 2 && vid.videoWidth ? vid : null);
   const k = Math.min(2, devicePixelRatio || 1); let W, H;
   const fit = () => { W = cv.width = innerWidth * k; H = cv.height = innerHeight * k; }; fit(); addEventListener("resize", fit);
   const R1 = () => Math.random();
@@ -353,10 +360,11 @@ body.langs-open .langbtn{background:rgba(34,211,238,.25)}
       for (let q = 1; q < 8; q++) { const yy = cy - rr + q * rr / 4; c.beginPath(); c.ellipse(cx, yy, Math.sqrt(Math.max(0, rr * rr - (yy - cy) ** 2)), rr * 0.06, 0, 0, 6.283); c.stroke(); }
       for (let q = 0; q < 6; q++) { const w = rr * Math.abs(Math.cos(q / 6 * Math.PI + t / 900)); c.beginPath(); c.ellipse(cx, cy, w, rr, 0, 0, 6.283); c.stroke(); }
       c.restore(); }
-    if (img.complete && img.naturalWidth) {
+    const md = media(); if (md && !readyAt) readyAt = performance.now();
+    if (md) { const fadeIn = Math.min(1, (performance.now() - readyAt) / 450);
       const scan = seg(p, 0.3, 0.68), real = ease(seg(p, 0.62, 0.86)), rr = R * 0.98, top = cy - rr, yb = top + 2 * rr * scan;
       const sz = Math.ceil(2 * rr); if (holo.width !== sz) { holo.width = holo.height = sz; }
-      hc.globalCompositeOperation = "source-over"; hc.clearRect(0, 0, sz, sz); hc.drawImage(img, 0, 0, sz, sz);
+      hc.globalCompositeOperation = "source-over"; hc.clearRect(0, 0, sz, sz); hc.drawImage(md, 0, 0, sz, sz);
       hc.globalCompositeOperation = "source-atop"; hc.fillStyle = `rgba(34,211,238,${0.55 * (1 - real)})`; hc.fillRect(0, 0, sz, sz);
       hc.fillStyle = `rgba(2,6,23,${0.35 * (1 - real)})`; for (let y = 0; y < sz; y += 3 * k) hc.fillRect(0, y, sz, k);
       c.save(); c.globalCompositeOperation = "source-over"; c.beginPath(); c.arc(cx, cy, rr, 0, 6.283); c.clip();
@@ -364,7 +372,7 @@ body.langs-open .langbtn{background:rgba(34,211,238,.25)}
       const jit = (1 - real) * (Math.sin(t / 37) > 0.7 ? 6 : 1.5) * k;
       if (real < 0.98) { c.globalAlpha = 0.5 * (1 - real); c.globalCompositeOperation = "lighter";
         c.filter = "hue-rotate(-40deg)"; c.drawImage(holo, cx - rr - jit, top, sz, sz); c.filter = "hue-rotate(60deg)"; c.drawImage(holo, cx - rr + jit, top, sz, sz); c.filter = "none"; }
-      c.globalCompositeOperation = "source-over"; c.globalAlpha = 0.55 + 0.45 * real; c.drawImage(holo, cx - rr, top, sz, sz);
+      c.globalCompositeOperation = "source-over"; c.globalAlpha = (0.55 + 0.45 * real) * fadeIn; c.drawImage(holo, cx - rr, top, sz, sz);
       c.restore();
       if (scan > 0 && scan < 1) { c.globalCompositeOperation = "lighter";                   // the scanner beam itself
         const half = Math.sqrt(Math.max(0, rr * rr - (yb - cy) * (yb - cy))) + R * 0.35, bg = c.createLinearGradient(0, yb - 26 * k, 0, yb + 4 * k);
@@ -392,7 +400,7 @@ body.langs-open .langbtn{background:rgba(34,211,238,.25)}
       c.font = `600 ${11 * k}px ui-monospace,Menlo,monospace`; c.fillStyle = `rgba(103,232,249,${cl((dn - 0.6) * 3)})`;
       c.fillText("YOUR PERSONAL AI  ·  ONLINE", cx, ny + 22 * k); c.textAlign = "left"; }
     c.restore();
-    if (hold >= 0) { if (!img.complete) requestAnimationFrame(() => frame(now)); return; }
+    if (hold >= 0) { if (!media() || performance.now() - readyAt < 600) requestAnimationFrame(() => frame(now)); return; }
     if (t < T) requestAnimationFrame(frame);
     else { box.classList.add("done"); setTimeout(() => box.remove(), 650); }
   }
@@ -1539,16 +1547,25 @@ function drawFace(open, blink = 0, t = 0) {
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); c.save(); c.scale(cv.width / 320, cv.height / 320);
   c.imageSmoothingQuality = "high";
   if (!AV2) { c.translate(160 + Math.sin(t / 900) * 2 * talk, 160 + Math.sin(t / 1300) * 1.5 * talk); c.rotate(Math.sin(t / 1700) * 0.012 * talk); c.translate(-160, -160); }   // 4.17.1 (Ram: "Face should fixed location when straight face"): the new face never drifts
-  const ma = moAlpha(t);
+  const ma = moAlpha(t), live = idleOk();
   const still = AV2 ? (faceW.complete && faceW.naturalWidth ? faceW : null) : hi;
-  if (ma < 1 && still) { c.globalAlpha = 1 - ma; c.drawImage(still, -4, -4, 328, 328); c.globalAlpha = 1; }
+  const sa = AV2 && live ? idv.sa : 1;                                     // photo alpha (1 only while talking, when the video is there)
+  const intro = AV2 && live ? Math.min(1, (t - idv.shown) / 350) : 1;      // first appearance fades in, never pops
+  if (ma < 1) {
+    if (AV2 && live && sa < 1) { c.globalAlpha = (1 - ma) * intro; c.drawImage(idl, -4, -4, 328, 328); }
+    if (still && sa > 0.002 && (live || !AV2 || still)) { c.globalAlpha = (1 - ma) * sa * (live ? 1 : intro); c.drawImage(still, -4, -4, 328, 328); }
+    c.globalAlpha = 1;
+  }
   if (ma > 0) { c.globalAlpha = ma; c.drawImage(mo.v, -4, -4, 328, 328); c.globalAlpha = 1; }
-  if (ma === 0 && warpReady && (face.jaw > 0.01 || Math.abs(face.wide) > 0.03 || face.press > 0.03)) {   // only the mouth patch is re-drawn, feathered in
+  c.globalAlpha = sa;
+  if (ma === 0 && sa > 0.02 && warpReady && (face.jaw > 0.01 || Math.abs(face.wide) > 0.03 || face.press > 0.03)) {   // only the mouth patch is re-drawn, feathered in
     warpMouth(face.jaw, face.wide, face.press); const { x0, y0, w, h } = WARP, m = 328 / 320;
     if (AV2) c.drawImage(warpPatch(), -4 + (x0 * WZ + WO[0]) * m, -4 + (y0 * WZ + WO[1]) * m, w * WZ * m, h * WZ * m);
     else c.drawImage(warpPatch(), -4 + x0 * m, -4 + y0 * m, w * m, h * m);
   }
-  if (ma === 0) drawBlink(c);
+  c.globalAlpha = 1;
+  if (ma === 0 && face.blinkIdx != null && face.blinkIdx >= 0) drawBlink(c);
+  else if (ma < 0.5) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); drawGaze(cv, c); c.restore(); }
   const mk = ma > 0 ? ovalMask : faceMask;      // a turned head reaches past the front face's outline, so clips use a soft oval
   if (mk) { c.globalCompositeOperation = "destination-in"; c.drawImage(mk, -4, -4, 328, 328); c.globalCompositeOperation = "source-over"; }
   c.restore();
@@ -1615,23 +1632,109 @@ let ovalMask = null;
 const mo = { v: null, i: 0, next: performance.now() + 4500, stopAt: 0,
   clips: (AV2 && document.createElement("video").canPlayType('video/webm; codecs="vp9"')) ? ["turn_right.webm", "turn_left.webm"].map(src => {
     const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.preload = "auto"; v.src = src; return v; }) : [] };
-const MO_FADE = 0.35;
+const MO_FADE = 0.06;   // 4.17.2: clips now start and end on the exact still, so the switch needs no long cross-fade
 function moAlpha(t) {
   const v = mo.v; if (!v || v.readyState < 2) return 0;
   if (mo.stopAt) { const a = 1 - (t - mo.stopAt) / 250; if (a <= 0) { moEnd(t); return 0; } return Math.min(a, moFadeOf(v)); }
   return moFadeOf(v);
 }
 function moFadeOf(v) { const d = v.duration || 1; return Math.max(0, Math.min(1, v.currentTime / MO_FADE, (d - v.currentTime) / MO_FADE)); }
-function moEnd(t) { if (mo.v) { mo.v.pause(); mo.v = null; } mo.stopAt = 0; mo.next = t + 6000 + Math.random() * 4000; }
+function moEnd(t) { if (mo.v) { mo.v.pause(); mo.v = null; } mo.stopAt = 0; mo.next = t + 5000 + Math.random() * 9000; if (idleOk()) { idv.prev = idl.currentTime; idl.play().catch(() => {}); } }
 function moTick(t) {
   if (!mo.clips.length) return;
   const talking = !!face.sourceVis || face.jaw > 0.03 || lipQueue.length > 0;
   if (mo.v) { if (talking && !mo.stopAt) mo.stopAt = t; if (mo.v.ended) moEnd(t); return; }
-  if (talking) { mo.next = Math.max(mo.next, t + 4000); return; }
+  if (mo.v && gz.typingAt && !mo.stopAt) mo.stopAt = t;
+  if (talking || gz.typingAt || t < gz.holdUntil) { mo.next = Math.max(mo.next, t + 3000); return; }
   if (t < mo.next || document.hidden) return;
-  const v = mo.clips[mo.i++ % mo.clips.length]; v.currentTime = 0; mo.v = v;
+  if (Math.hypot(gz.x, gz.y) > 0.06) { gz.tx = 0; gz.ty = 0; return; }   // eyes come back to us first, then the head turns from there
+  if (idleOk()) { const k = idleCrossed(); if (k < 0) return;            // wait for the frame the turn clips start and end on
+    if (Math.random() < 0.3) { idl.currentTime = IDLE.tref[1 - k]; idv.prev = idl.currentTime; mo.next = t + 2000 + Math.random() * 4000; return; }   // or just carry on the other way
+    idl.pause(); }
+  const v = mo.clips[Math.random() < 0.5 ? 0 : 1]; v.currentTime = 0; mo.v = v;  // random side, random timing: never a fixed left-straight-right loop
   v.play().catch(() => moEnd(t));
 }
+// v4.17.2 alive (Ram: "straight face look photo only eyes blinking", "let him live there as human looking over the window
+// look right left straight and up and down", "not look like loop mode", "suddenly down and suddenly up", "if we type ...
+// look down and straight for us"). The straight face is now real video of DIYAN (idle.webm, his own Flow clip, held exactly
+// in place frame by frame), never a photo. It plays at gently changing speeds and turns back on itself at random, the head
+// turns join it on the very same frame (no jump), and on top his eyes glance about at random, with the lids following.
+// The photo is used only while he talks, for the lip-sync. Typing makes him look down at what you type, then back at you.
+const IDLE = { fps: 24, n: 274, tref: [32 / 24, 242 / 24] };       // the two moments (forward and back) a head turn can join
+const idl = window.__diyanIdle || (() => { const v = document.createElement("video"); v.muted = true; v.playsInline = true;
+  v.setAttribute("playsinline", ""); v.loop = true; v.preload = "auto"; if (AV2 && mo0ok()) { v.src = "idle.webm"; v.play().catch(() => {}); } return v; })();
+function mo0ok() { return !!document.createElement("video").canPlayType('video/webm; codecs="vp9"'); }
+const idv = { sa: 1, prev: 0, rateAt: 0, shown: 0 };
+function idleOk() { return AV2 && idl.readyState >= 2 && idl.videoWidth > 0; }
+function idleTick(t) {
+  if (!idleOk()) return;
+  if (!idv.shown) idv.shown = t;
+  const talking = !!face.sourceVis || face.jaw > 0.03 || lipQueue.length > 0;
+  idv.sa += ((talking ? 1 : 0) - idv.sa) * (talking ? 0.35 : 0.12);        // the photo only while he talks
+  if (idl.paused && !mo.v && !document.hidden) idl.play().catch(() => {});
+  if (t > idv.rateAt) { idl.playbackRate = 0.75 + Math.random() * 0.45; idv.rateAt = t + 1500 + Math.random() * 3500; }
+}
+function idleCrossed() {            // true once, on the frame the idle video passes a joining moment
+  const q = idl.currentTime, p = idv.prev; idv.prev = q; if (q < p) return -1;
+  for (let i = 0; i < 2; i++) if (p < IDLE.tref[i] && q >= IDLE.tref[i]) return i;
+  return -1;
+}
+const GZ_EYES0 = [{ xl: 296, xr: 410, yl: 483, yr: 495, Uc: 462, Dc: 500 }, { xl: 532, xr: 660, yl: 493, yr: 492, Uc: 455, Dc: 503 }];
+const gz = { x: 0, y: 0, tx: 0, ty: 0, fast: true, next: performance.now() + 1500, back: 0, typingAt: 0, holdUntil: 0, buf: null,
+  hold: (location.search.match(/[?&]gazehold=(-?[\d.]+),(-?[\d.]+)/) || []).slice(1).map(Number) };
+function gazeTick(t) {
+  if (!AV2) return;
+  const talking = !!face.sourceVis || face.jaw > 0.03 || lipQueue.length > 0;
+  if (gz.typingAt) {                                   // reading what you type, then looking back at you
+    if (t - gz.typingAt < 900) { gz.tx = gz.tx * 0.9 + (Math.random() - 0.5) * 0.06; gz.ty = 0.9; gz.fast = true; }
+    else { gz.typingAt = 0; gz.tx = 0; gz.ty = 0; gz.fast = true; gz.holdUntil = t + 2200; gz.next = gz.holdUntil; }
+  } else if (talking || mo.v) { gz.tx = 0; gz.ty = 0; gz.fast = false; gz.next = Math.max(gz.next, t + 1200); }
+  else if (gz.back && t > gz.back) { gz.back = 0; gz.tx = 0; gz.ty = 0; gz.fast = true; gz.next = t + 700 + Math.random() * 2200; }
+  else if (t > gz.next && t > gz.holdUntil) {
+    const r = Math.random(), m = 0.45 + Math.random() * 0.55;
+    const dirs = [[1, 0], [-1, 0], [0, -1], [0, 1], [0.8, -0.6], [-0.8, -0.6], [0.8, 0.6], [-0.8, 0.6]];
+    if (r < 0.3) { gz.tx = (Math.random() - 0.5) * 0.12; gz.ty = (Math.random() - 0.5) * 0.1; }       // back to us, a tiny shift
+    else { const d = dirs[Math.random() * dirs.length | 0]; gz.tx = d[0] * m; gz.ty = d[1] * m;
+      if (Math.random() < 0.35) gz.back = t + 250 + Math.random() * 500; }                           // a quick glance and back
+    gz.fast = Math.random() < 0.8;                                                                    // mostly sudden, sometimes slow
+    gz.next = t + 600 + Math.random() * 2800;
+  }
+  if (gz.hold.length === 2) { gz.tx = gz.hold[0]; gz.ty = gz.hold[1]; }
+  const k = gz.fast ? 0.32 : 0.07; gz.x += (gz.tx - gz.x) * k; gz.y += (gz.ty - gz.y) * k;
+  if (gz.hold.length === 2) { gz.x = gz.tx; gz.y = gz.ty; }
+}
+// the eye warp runs on the face canvas itself, so it moves the eyes of whatever is showing: the live video or the photo
+function drawGaze(cv, c) {
+  if (!AV2 || (Math.abs(gz.x) < 0.01 && Math.abs(gz.y) < 0.01)) return;
+  const sc = cv.width / 320, f = v => (-4 + v * 328 / 960) * sc;         // 960 px still coords -> canvas pixels
+  const bx = Math.floor(f(280)), by = Math.floor(f(415)), bw = Math.ceil(f(680)) - bx, bh = Math.ceil(f(530)) - by;
+  let img; try { img = c.getImageData(bx, by, bw, bh); } catch (e) { return; }
+  const src = img.data; if (!gz.buf || gz.buf.length !== src.length) gz.buf = new Uint8ClampedArray(src.length);
+  const out = gz.buf; out.set(src); const g = sc * 328 / 960;
+  const dx = -13 * g * gz.x, dy = 5 * g * gz.y, lid = gz.y > 0 ? 0.3 * gz.y : 0.16 * gz.y;   // + x = our right; + y = down
+  const smp = (sx, sy, o) => { sx = Math.max(0, Math.min(bw - 1.001, sx)); sy = Math.max(0, Math.min(bh - 1.001, sy));
+    const xi = sx | 0, yi = sy | 0, fx = sx - xi, fy = sy - yi, i = (yi * bw + xi) * 4, j = i + bw * 4;
+    for (let q = 0; q < 3; q++) out[o + q] = (src[i + q] * (1 - fx) + src[i + 4 + q] * fx) * (1 - fy) + (src[j + q] * (1 - fx) + src[j + 4 + q] * fx) * fy; };
+  for (const e0 of GZ_EYES0) {
+    const e = { xl: f(e0.xl), xr: f(e0.xr), yl: f(e0.yl), yr: f(e0.yr), Uc: f(e0.Uc), Dc: f(e0.Dc) };
+    const xm = (e.xl + e.xr) / 2, half = (e.xr - e.xl) / 2;
+    for (let X = Math.floor(e.xl) - 2; X <= Math.ceil(e.xr) + 2; X++) {
+      const s = Math.min(1, Math.abs(X - xm) / half), line = e.yl + (e.yr - e.yl) * (X - e.xl) / (e.xr - e.xl);
+      const U = line - (line - e.Uc) * (1 - s * s), D = line + (e.Dc - line) * (1 - s * s), Cr = U - 24 * g * (1 - 0.5 * s * s);
+      const E = U + lid * (D - U) * (1 - s * s), hw = Math.sqrt(Math.max(0, 1 - s * s));
+      for (let Y = Math.floor(Cr); Y <= Math.ceil(D); Y++) {
+        if (Y - by < 0 || Y - by >= bh || X - bx < 0 || X - bx >= bw) continue;
+        let sy, sx = X;
+        if (Y < E) sy = Cr + (Y - Cr) * (U - Cr) / Math.max(E - Cr, 1e-3);
+        else { const v = (Y - E) / Math.max(D - E, 0.5), w = Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, v))), 0.6) * hw;
+          sy = U + v * (D - U) - dy * w; sx = X - dx * w; }
+        smp(sx - bx, sy - by, ((Y - by) * bw + (X - bx)) * 4);
+      }
+    }
+  }
+  img.data.set(out); c.putImageData(img, bx, by);
+}
+if (AV2) { const box = document.getElementById("text"); if (box) box.addEventListener("input", () => { gz.typingAt = performance.now(); }); }
 // v4.9 lips that bend (Ram: "look like a line splited open"): every frame the area round the mouth is re-drawn pixel by
 // pixel from the photo with a smooth warp. The upper lip lifts, the lower lip and chin drop, lips spread for e/i and
 // pucker for o/u, press for m/b/p; only the gap between the moved lips is filled, with a soft red mouth, teeth and tongue.
@@ -1962,7 +2065,7 @@ function faceLoop(t) {
   face.wide += (tv[1] - face.wide) * 0.22; face.press += (tv[2] - face.press) * (tv[2] > face.press ? 0.5 : 0.25);
   face.open = face.jaw;
   const last = BLINK.n - 1;
-  if (t > face.nextBlink && BLINK.frames && !(BLINK.single && mo.v)) { face.blinkStart = t;   // Ram, Dec 18: "Make it blink twice": every blink is
+  if (t > face.nextBlink && BLINK.frames && !(BLINK.single && (mo.v || Math.hypot(gz.x, gz.y) > 0.12 || (idleOk() && (idl.currentTime < 1.2 || idl.currentTime > 10.2))))) { face.blinkStart = t;   // Ram, Dec 18: "Make it blink twice": every blink is
     face.secondAt = BLINK.single ? 0 : t + last * BLINK.fd + 90;              // a double blink, the second just after the first (new face: one natural blink)
     face.nextBlink = (face.secondAt || t) + last * BLINK.fd + (BLINK.single ? 2500 + Math.random() * 3500 : 3000 + Math.random() * 3000); }   // repeats for as long as DIYAN is open
   if (face.secondAt && t >= face.secondAt) { face.blinkStart = face.secondAt; face.secondAt = 0; }
@@ -1971,7 +2074,7 @@ function faceLoop(t) {
   face.blinkAlpha = Math.min(1, pos / 1.5, (last - pos) / 3);                 // ease in from and back into the still photo
   if (BLINK_HOLD >= 0) { face.blinkIdx = BLINK_HOLD * last; face.blinkAlpha = 1; }
   face.blink = 0;
-  moTick(t);
+  idleTick(t); moTick(t); gazeTick(t);
   drawFace(face.open, face.blink, t);
   drawAura(t); drawBG(t);
   requestAnimationFrame(faceLoop);
@@ -2060,7 +2163,7 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.17.1";
+const VERSION = "4.17.2";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 </body>
