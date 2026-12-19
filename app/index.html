@@ -243,6 +243,7 @@ body.langs-open .langbtn{background:rgba(34,211,238,.25)}
 <body>
 <!-- v4.12 opening animation (Ram: "Add both" - an animated opening on Android 11 too): plays once each time DIYAN opens -->
 <div id="intro" aria-hidden="true"><canvas id="introcv"></canvas></div>
+<script src="boot.js"></script>
 <script>
 // v4.14 futuristic opening (Ram, Dec 18: "Opening animation make it futuristic style" + "Add CGI effects like same quality
 // inside"): a holographic boot. A light line powers on, a perspective grid and HUD frame come up, the same plasma ring and
@@ -265,7 +266,7 @@ body.langs-open .langbtn{background:rgba(34,211,238,.25)}
   const R1 = () => Math.random();
   const embers = Array.from({ length: 110 }, () => ({ a: R1() * 6.283, v: 0.4 + R1() * 1.2, s: 0.6 + R1() * 1.6, h: [188, 196, 265, 42][R1() * 4 | 0], d: R1() }));
   const hold = parseFloat((location.search.match(/[?&]introhold=([\d.]+)/) || [])[1]);   // preview only: freeze at that point (0-1)
-  const T = 2800, t0 = performance.now() - (hold >= 0 ? hold * T : 0);
+  const T = 3600, t0 = performance.now() - (hold >= 0 ? hold * T : 0);
   const cl = x => Math.min(1, Math.max(0, x)), ease = x => 1 - Math.pow(1 - cl(x), 3), seg = (p, a, b) => cl((p - a) / (b - a));
   const GL = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#@%&", NAME = "DIYAN";
   const LINES = ["> NEURAL CORE ........ ONLINE", "> VOICE MATRIX ....... READY", "> LANG HI EN TA ML AR TG", "> BRAIN LINK ......... SECURE"];
@@ -289,120 +290,24 @@ body.langs-open .langbtn{background:rgba(34,211,238,.25)}
       s.buffer = b; f.type = type; f.frequency.setValueAtTime(f0, at); f.frequency.exponentialRampToValueAtTime(f1, at + dur); f.Q.value = 1.2;
       env(g, at, peak, dur * 0.3, dur * 0.7); s.connect(f); f.connect(g); g.connect(out); s.start(at); s.stop(at + dur); };
     tone("sine", 55, 440, now, 0.35, 0.12, 0.42); noise(now, 0.5, 0.12, "bandpass", 300, 3200);              // power on
-    for (let i = 0; i < 16; i++) tone("square", 1700 + (i * 137) % 900, 1700 + (i * 137) % 900, now + 0.52 + i * 0.075, 0.035, 0.004, 0.025);   // typing
+    for (let i = 0; i < 16; i++) tone("square", 1700 + (i * 137) % 900, 1700 + (i * 137) % 900, now + 0.7 + i * 0.075, 0.035, 0.004, 0.025);   // typing
     const hum = ac.createOscillator(), hum2 = ac.createOscillator(), lp = ac.createBiquadFilter(), hg = ac.createGain(), trem = ac.createOscillator(), tg = ac.createGain();
     hum.type = hum2.type = "sawtooth"; hum.frequency.value = 110; hum2.frequency.value = 221.5; lp.type = "lowpass";
-    lp.frequency.setValueAtTime(300, now + 0.84); lp.frequency.exponentialRampToValueAtTime(2600, now + 1.9);
+    lp.frequency.setValueAtTime(300, now + 1.0); lp.frequency.exponentialRampToValueAtTime(2600, now + 2.1);
     trem.frequency.value = 14; tg.gain.value = 0.04; trem.connect(tg); tg.connect(hg.gain);
-    hg.gain.setValueAtTime(0.0001, now + 0.84); hg.gain.exponentialRampToValueAtTime(0.1, now + 1.0); hg.gain.setValueAtTime(0.1, now + 1.8); hg.gain.exponentialRampToValueAtTime(0.0001, now + 2.05);
-    hum.connect(lp); hum2.connect(lp); lp.connect(hg); hg.connect(out); [hum, hum2, trem].forEach(o => { o.start(now + 0.84); o.stop(now + 2.1); });   // scanner
-    tone("sine", 95, 38, now + 2.02, 0.7, 0.01, 0.75); noise(now + 2.02, 0.35, 0.25, "lowpass", 2400, 200);    // lock impact
-    [1320, 1760, 2640].forEach((f, i) => tone("sine", f, f * 1.01, now + 2.05 + i * 0.03, 0.07, 0.02, 1.1));   // shimmer
-    for (let i = 0; i < 5; i++) tone("triangle", 900 + i * 220, 1300 + i * 220, now + 1.65 + i * 0.12, 0.05, 0.005, 0.06);   // name decode
+    hg.gain.setValueAtTime(0.0001, now + 1.0); hg.gain.exponentialRampToValueAtTime(0.1, now + 1.15); hg.gain.setValueAtTime(0.1, now + 2.15); hg.gain.exponentialRampToValueAtTime(0.0001, now + 2.38);
+    hum.connect(lp); hum2.connect(lp); lp.connect(hg); hg.connect(out); [hum, hum2, trem].forEach(o => { o.start(now + 1.0); o.stop(now + 2.42); });   // scanner
+    tone("sine", 95, 38, now + 2.4, 0.7, 0.01, 0.75); noise(now + 2.4, 0.35, 0.25, "lowpass", 2400, 200);    // lock impact
+    [1320, 1760, 2640].forEach((f, i) => tone("sine", f, f * 1.01, now + 2.43 + i * 0.03, 0.07, 0.02, 1.1));   // shimmer
+    for (let i = 0; i < 5; i++) tone("triangle", 900 + i * 220, 1300 + i * 220, now + 2.6 + i * 0.12, 0.05, 0.005, 0.06);   // name decode
   }
   if (!(hold >= 0)) sfx();
-  function frame(now) {
-    const t = now - t0, p = t / T, cx = W / 2, cy = H * 0.44, R = Math.min(W, H) * 0.22, m = Math.max(W, H);
-    c.globalCompositeOperation = "source-over"; c.globalAlpha = 1; c.clearRect(0, 0, W, H);
-    const on = ease(seg(p, 0, 0.14));                                  // 1. power-on line opens into the scene
-    c.save(); c.beginPath(); c.rect(0, cy - H * on, W, 2 * H * on + 2 * k); c.clip();
-    // 2. perspective grid floor and faint hex field
-    c.globalAlpha = 0.9 * ease(seg(p, 0.06, 0.3)); c.strokeStyle = "rgba(56,189,248,.22)"; c.lineWidth = k;
-    const hz = cy + R * 1.25, flow = (t / 900) % 1;
-    for (let i = -14; i <= 14; i++) { c.beginPath(); c.moveTo(cx + i * R * 0.12, hz); c.lineTo(cx + i * m * 0.16, H); c.stroke(); }
-    for (let j = 0; j < 10; j++) { const u = (j + flow) / 10, y = hz + (H - hz) * u * u; c.globalAlpha = 0.9 * ease(seg(p, 0.06, 0.3)) * u; c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }
-    c.globalAlpha = 0.18 * ease(seg(p, 0.1, 0.4)); c.strokeStyle = "rgba(99,102,241,.6)"; const hs = 26 * k;
-    for (let y = 0; y < hz; y += hs * 0.87) for (let x = (Math.round(y / (hs * 0.87)) % 2) * hs / 2; x < W; x += hs) {
-      const d = Math.hypot(x - cx, y - cy) / m; if (d > 0.55 || d < 0.2) continue; c.beginPath();
-      for (let q = 0; q < 6; q++) { const aa = q * 1.047 + 0.52; c.lineTo(x + Math.cos(aa) * hs * 0.32, y + Math.sin(aa) * hs * 0.32); } c.closePath(); c.stroke(); }
-    c.globalAlpha = 1;
-    // 3. HUD corner frame and boot text
-    const hud = ease(seg(p, 0.1, 0.32)), mg = 18 * k + (1 - hud) * 40 * k, bl = 34 * k;
-    c.strokeStyle = `rgba(103,232,249,${0.8 * hud})`; c.lineWidth = 2 * k; c.shadowColor = "#22d3ee"; c.shadowBlur = 12 * k;
-    for (const [x, y, sx, sy] of [[mg, mg, 1, 1], [W - mg, mg, -1, 1], [mg, H - mg, 1, -1], [W - mg, H - mg, -1, -1]]) {
-      c.beginPath(); c.moveTo(x, y + sy * bl); c.lineTo(x, y); c.lineTo(x + sx * bl, y); c.stroke(); }
-    c.shadowBlur = 0; c.font = `600 ${11 * k}px ui-monospace,Menlo,monospace`; c.fillStyle = `rgba(165,243,252,${0.85 * hud})`;
-    LINES.forEach((ln, i) => { const n = Math.floor(ln.length * cl((p - 0.18 - i * 0.09) / 0.16)); if (n > 0) c.fillText(ln.slice(0, n) + (n < ln.length ? "_" : ""), mg + 6 * k, H - mg - (LINES.length - i) * 16 * k); });
-    c.textAlign = "right"; c.fillText("SYS " + String(Math.floor(100 * cl(p / 0.8))).padStart(3, "0") + "%", W - mg - 6 * k, mg + 22 * k); c.textAlign = "left";
-    // 4. the same light as inside the app: bloom, plasma halo, colour wheel, voice ring, tick ring, segmented arcs, radar sweep
-    c.globalCompositeOperation = "lighter";
-    const ring = ease(seg(p, 0.18, 0.62)), pulse = 0.8 + 0.5 * ease(seg(p, 0.7, 0.8)) * (1 - seg(p, 0.85, 1)) + 0.15 * Math.sin(t / 300);
-    const bloom = c.createRadialGradient(cx, cy, R * 0.9, cx, cy, m * 0.6 * ring);
-    bloom.addColorStop(0, `rgba(103,232,249,${0.34 * pulse * ring})`); bloom.addColorStop(0.35, `rgba(99,102,241,${0.18 * pulse * ring})`); bloom.addColorStop(1, "rgba(99,102,241,0)");
-    c.fillStyle = bloom; c.fillRect(0, 0, W, H);
-    const g = c.createRadialGradient(cx, cy, R * 0.84, cx, cy, R * 1.45);
-    g.addColorStop(0, "rgba(34,211,238,0)"); g.addColorStop(0.14, `rgba(224,250,255,${0.5 * pulse * ring})`); g.addColorStop(0.3, `rgba(34,211,238,${0.45 * pulse * ring})`);
-    g.addColorStop(0.62, `rgba(139,92,246,${0.26 * pulse * ring})`); g.addColorStop(1, "rgba(99,102,241,0)");
-    c.fillStyle = g; c.beginPath(); c.arc(cx, cy, R * 1.45, 0, 6.283); c.fill();
-    if (c.createConicGradient) { const cg = c.createConicGradient(t / 900, cx, cy);
-      ["rgba(34,211,238,.0)", "rgba(34,211,238,.55)", "rgba(168,85,247,.45)", "rgba(250,204,21,.35)", "rgba(34,211,238,.0)"].forEach((col, i) => cg.addColorStop(i / 4, col));
-      c.globalAlpha = ring; c.fillStyle = cg; c.beginPath(); c.arc(cx, cy, R * 1.16, 0, 6.283); c.arc(cx, cy, R * 1.02, 0, 6.283, true); c.fill("evenodd"); c.globalAlpha = 1;
-      const sw = c.createConicGradient(t / 420, cx, cy); sw.addColorStop(0, "rgba(103,232,249,.35)"); sw.addColorStop(0.08, "rgba(103,232,249,0)"); sw.addColorStop(1, "rgba(103,232,249,0)");
-      c.globalAlpha = ring * (1 - seg(p, 0.8, 1)); c.fillStyle = sw; c.beginPath(); c.arc(cx, cy, R * 1.9, 0, 6.283); c.fill(); c.globalAlpha = 1; }
-    const N = 72, shown = Math.floor(N * ring);
-    for (let i = 0; i < shown; i++) { const a = i / N * 6.283 - 1.571, wave = 0.5 + 0.5 * Math.sin(i * 0.9 + t / 160);
-      const len = R * (0.05 + 0.1 * wave * (0.4 + 0.6 * pulse)), hue = 185 + 80 * (0.5 + 0.5 * Math.sin(a * 2 + t / 900));
-      c.strokeStyle = `hsla(${hue},95%,66%,${0.5 + 0.4 * wave})`; c.lineWidth = 2.2 * k; c.lineCap = "round";
-      c.beginPath(); c.moveTo(cx + Math.cos(a) * R * 1.2, cy + Math.sin(a) * R * 1.2); c.lineTo(cx + Math.cos(a) * (R * 1.2 + len), cy + Math.sin(a) * (R * 1.2 + len)); c.stroke(); }
-    c.strokeStyle = `rgba(165,243,252,${0.55 * ring})`; c.lineWidth = k;
-    for (let i = 0; i < 120; i++) { const a = i / 120 * 6.283 + t / 5000, r0 = R * 1.52, r1 = r0 + (i % 10 ? 4 : 11) * k;
-      c.beginPath(); c.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0); c.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); c.stroke(); }
-    for (let q = 0; q < 3; q++) { const rr = R * (1.32 + q * 0.08), rot = (1 - ring) * 5 * (q % 2 ? -1 : 1) + t / (1400 + q * 700) * (q % 2 ? -1 : 1), n = 5 + q * 2;
-      c.strokeStyle = ["rgba(34,211,238,.75)", "rgba(245,166,35,.6)", "rgba(168,85,247,.6)"][q]; c.lineWidth = (3 - q * 0.7) * k; c.shadowColor = c.strokeStyle; c.shadowBlur = 14 * k;
-      for (let s2 = 0; s2 < n; s2++) { const a0 = rot + s2 * 6.283 / n; c.beginPath(); c.arc(cx, cy, rr, a0, a0 + (0.55 - q * 0.12) * ring); c.stroke(); } }
-    c.shadowBlur = 0;
-    for (const e of embers) {                                           // embers: drawn in, then burst out on lock
-      const into = ease(seg(p, 0.1, 0.6)), out = ease(seg(p, 0.74, 1)), a = e.a + p * 3 * e.v, r = R * (1.25 + (1 - into) * 3 * e.d + out * 4 * e.d * e.v);
-      c.fillStyle = `hsla(${e.h},100%,70%,${0.85 * cl(p * 4) * (1 - out * 0.8)})`; c.beginPath(); c.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, e.s * k * (1.4 - into * 0.5), 0, 6.283); c.fill(); }
-    // 5. hologram scan: a beam builds the face top to bottom, cyan and glitchy, then it settles into the real photo
-    { const rr = R * 0.99, dk = ease(seg(p, 0.12, 0.3)) * (1 - ease(seg(p, 0.66, 0.8)));   // dark glass disc with a wireframe globe until the face is built
-      c.save(); c.globalCompositeOperation = "source-over"; c.fillStyle = `rgba(2,8,24,${0.82 * dk})`; c.beginPath(); c.arc(cx, cy, rr, 0, 6.283); c.fill();
-      c.clip(); c.strokeStyle = `rgba(103,232,249,${0.35 * dk})`; c.lineWidth = k;
-      for (let q = 1; q < 8; q++) { const yy = cy - rr + q * rr / 4; c.beginPath(); c.ellipse(cx, yy, Math.sqrt(Math.max(0, rr * rr - (yy - cy) ** 2)), rr * 0.06, 0, 0, 6.283); c.stroke(); }
-      for (let q = 0; q < 6; q++) { const w = rr * Math.abs(Math.cos(q / 6 * Math.PI + t / 900)); c.beginPath(); c.ellipse(cx, cy, w, rr, 0, 0, 6.283); c.stroke(); }
-      c.restore(); }
-    const md = media(); if (md && !readyAt) readyAt = performance.now();
-    if (md) { const fadeIn = Math.min(1, (performance.now() - readyAt) / 450);
-      const scan = seg(p, 0.3, 0.68), real = ease(seg(p, 0.62, 0.86)), rr = R * 0.98, top = cy - rr, yb = top + 2 * rr * scan;
-      const sz = Math.ceil(2 * rr); if (holo.width !== sz) { holo.width = holo.height = sz; }
-      hc.globalCompositeOperation = "source-over"; hc.clearRect(0, 0, sz, sz); hc.drawImage(md, 0, 0, sz, sz);
-      hc.globalCompositeOperation = "source-atop"; hc.fillStyle = `rgba(34,211,238,${0.55 * (1 - real)})`; hc.fillRect(0, 0, sz, sz);
-      hc.fillStyle = `rgba(2,6,23,${0.35 * (1 - real)})`; for (let y = 0; y < sz; y += 3 * k) hc.fillRect(0, y, sz, k);
-      c.save(); c.globalCompositeOperation = "source-over"; c.beginPath(); c.arc(cx, cy, rr, 0, 6.283); c.clip();
-      c.beginPath(); c.rect(cx - rr, top, 2 * rr, yb - top); c.clip();
-      const jit = (1 - real) * (Math.sin(t / 37) > 0.7 ? 6 : 1.5) * k;
-      if (real < 0.98) { c.globalAlpha = 0.5 * (1 - real); c.globalCompositeOperation = "lighter";
-        c.filter = "hue-rotate(-40deg)"; c.drawImage(holo, cx - rr - jit, top, sz, sz); c.filter = "hue-rotate(60deg)"; c.drawImage(holo, cx - rr + jit, top, sz, sz); c.filter = "none"; }
-      c.globalCompositeOperation = "source-over"; c.globalAlpha = (0.55 + 0.45 * real) * fadeIn; c.drawImage(holo, cx - rr, top, sz, sz);
-      c.restore();
-      if (scan > 0 && scan < 1) { c.globalCompositeOperation = "lighter";                   // the scanner beam itself
-        const half = Math.sqrt(Math.max(0, rr * rr - (yb - cy) * (yb - cy))) + R * 0.35, bg = c.createLinearGradient(0, yb - 26 * k, 0, yb + 4 * k);
-        bg.addColorStop(0, "rgba(34,211,238,0)"); bg.addColorStop(0.85, "rgba(103,232,249,.45)"); bg.addColorStop(1, "rgba(240,253,255,.95)");
-        c.fillStyle = bg; c.fillRect(cx - half, yb - 26 * k, 2 * half, 30 * k);
-        c.fillStyle = "rgba(255,255,255,.9)"; c.fillRect(cx - half, yb - k, 2 * half, 2 * k); }
-    }
-    // 6. lock: shockwave ring and anamorphic lens flare
-    c.globalCompositeOperation = "lighter";
-    const lk = seg(p, 0.72, 0.95);
-    if (lk > 0 && lk < 1) { const rw = R * (1.05 + lk * 3.2);
-      c.strokeStyle = `rgba(186,240,255,${0.8 * (1 - lk)})`; c.lineWidth = (10 * (1 - lk) + 1) * k; c.shadowColor = "#67e8f9"; c.shadowBlur = 24 * k;
-      c.beginPath(); c.arc(cx, cy, rw, 0, 6.283); c.stroke(); c.shadowBlur = 0;
-      const f = Math.sin(lk * Math.PI), fl = c.createLinearGradient(0, 0, W, 0);
-      fl.addColorStop(0, "rgba(56,189,248,0)"); fl.addColorStop(0.5, `rgba(224,250,255,${0.9 * f})`); fl.addColorStop(1, "rgba(56,189,248,0)");
-      c.fillStyle = fl; c.fillRect(0, cy - 2.5 * k, W, 5 * k);
-      const fb = c.createRadialGradient(cx, cy, 0, cx, cy, R * 1.8); fb.addColorStop(0, `rgba(255,255,255,${0.35 * f})`); fb.addColorStop(1, "rgba(255,255,255,0)");
-      c.fillStyle = fb; c.beginPath(); c.arc(cx, cy, R * 1.8, 0, 6.283); c.fill(); }
-    // 7. name decodes letter by letter, then the status line
-    c.globalCompositeOperation = "source-over";
-    const dn = seg(p, 0.58, 0.86); if (dn > 0) { const ny = cy + R * 1.95 + 20 * k, fs = Math.round(Math.min(34, W / k / 11) * k);
-      c.font = `800 ${fs}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`; c.textAlign = "center"; c.shadowColor = "#22d3ee"; c.shadowBlur = 20 * k;
-      const txt = NAME.split("").map((ch, i) => dn * 7 > i + 2 ? ch : GL[(Math.floor(t / 45) + i * 7) % GL.length]).join(" ");
-      c.fillStyle = `rgba(224,247,255,${cl(dn * 3)})`; c.fillText(txt, cx, ny); c.shadowBlur = 0;
-      c.font = `600 ${11 * k}px ui-monospace,Menlo,monospace`; c.fillStyle = `rgba(103,232,249,${cl((dn - 0.6) * 3)})`;
-      c.fillText("YOUR PERSONAL AI  ·  ONLINE", cx, ny + 22 * k); c.textAlign = "left"; }
-    c.restore();
+  function frame(now) {   // 4.21 (Ram: "Booting animation look old class make futuristic diyan avatar need to come what inside same video"): boot.js draws it
+    const t = now - t0, B = window.DiyanBoot;
+    if (!B) { box.remove(); return; }
+    B.draw(c, W, H, Math.min(t, B.T), media(), k);
     if (hold >= 0) { if (!media() || performance.now() - readyAt < 600) requestAnimationFrame(() => frame(now)); return; }
-    if (t < T) requestAnimationFrame(frame);
+    if (t < B.T) requestAnimationFrame(frame);
     else { box.classList.add("done"); setTimeout(() => box.remove(), 650); }
   }
   requestAnimationFrame(frame);
@@ -587,6 +492,7 @@ function settingsHTML() {
     <div class="opt"><span>Countdown before DIYAN sends or calls</span><select id="wait-sel" onchange="localStorage.setItem('diyan_wait', this.value); setStatus('Countdown: ' + this.value + ' s')">
       ${[0, 1, 2, 3, 4, 5].map(n => `<option value="${n}"${n === waitSecs() ? " selected" : ""}>${n} s</option>`).join("")}</select></div>
     ${handsFree() ? `<button class="btn ghost" onclick="viaApp('setup', {})">Phone setup: calls, SMS, contacts, WhatsApp auto-send</button>` : ""}
+    ${window.diyanLockHTML ? diyanLockHTML() : ""}
     <p class="small">DIYAN version ${VERSION} · ${inApp() ? "running in the DIYAN phone app" : "running in the browser (phone jobs need the DIYAN phone app)"}</p>`;
 }
 function fillFacts() { const box = $("facts-box"); if (!box) return; box.querySelectorAll("li").forEach((li, i) => li.textContent = facts[i]);
@@ -686,6 +592,7 @@ async function onAuth(session) {
   if (!session && ownerTok()) session = { user: OWNER_USER };      // Telegram sign-in wins over an empty Supabase session
   const was = user && user.id;
   user = session ? session.user : null;
+  if (window.diyanLockOnAuth) diyanLockOnAuth(user);   // 4.20: a fresh sign-in after "Forgot PIN" clears the lock
   if ((user && user.id) === was) return;
   driveOn = false; driveAll = []; clearTimeout(drivePushT);
   $("acct-btn").textContent = user ? "Account" : "Sign in";
@@ -994,7 +901,7 @@ async function askPollinationsKey(messages) {
 }
 
 let queue = Promise.resolve();                       // answer messages one at a time, in order
-function handle(text) { text = (text || "").trim(); if (!text) return; unlockAudio(); addBubble("user", text); queue = queue.then(() => answer(text)); }
+function handle(text) { text = (text || "").trim(); if (!text) return; if (window.diyanLocked && diyanLocked()) return;   /* 4.20: nothing runs while DIYAN is locked */ unlockAudio(); addBubble("user", text); queue = queue.then(() => answer(text)); }
 // ─── PHONE COMMANDS WITHOUT THE AI: simple rules in all six languages, so alarms and calls work even when the AI is busy ──
 const KW = {
   alarm: /alarm|alaram|wake me|எழுப்ப|அலாரம்|अलार्म|जगा|അലാറം|ഉണർത്ത|منبه/i,
@@ -1391,6 +1298,7 @@ function laptopCmd(a) {
 const LAPTOP_SAYS = { tidy: "Closing the apps you don't need (Chrome and Claude stay open)", taskmgr: "Opening Task Manager", shot: "Taking a screenshot",
   status: "Checking the laptop", lock: "Locking the laptop", ultron: "Starting ULTRON", jarvis: "Starting Jarvis" };
 async function sendLaptop(a) {
+  if (window.diyanLocked && diyanLocked()) return;   // 4.20: laptop jobs wait behind the lock
   const cmd = laptopCmd(a), c = $("chat"), card = document.createElement("div"); card.className = "act";
   const title = document.createElement("b"); title.textContent = "On your laptop"; card.appendChild(title);
   const what = document.createElement("div"); what.textContent = a.command === "freefall" ? "Freefall: " + a.task : a.command === "open" ? "Opening " + a.app : (LAPTOP_SAYS[a.command] || cmd);
@@ -2235,8 +2143,9 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.19.1";
+const VERSION = "4.21";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
+<script src="lock.js"></script>
 </body>
 </html>
