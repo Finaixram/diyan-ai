@@ -1,5 +1,15 @@
 {
   "rewrites": [
-    { "source": "/sb/:path*", "destination": "https://ukxkjxucbpmcecomtmme.supabase.co/:path*" }
+    {
+      "source": "/sb/:path*",
+      "destination": "https://ukxkjxucbpmcecomtmme.supabase.co/:path*"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/app",
+      "destination": "/app/",
+      "permanent": true
+    }
   ]
 }
