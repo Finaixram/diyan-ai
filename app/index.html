@@ -1432,7 +1432,7 @@ async function speakGemini(text) {
   const model = await ttsModel();
   const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent", {
     method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": aiKey },
-    body: JSON.stringify({ contents: [{ parts: [{ text: "Say warmly and naturally: " + text }] }],
+    body: JSON.stringify({ contents: [{ parts: [{ text: BOY_STYLE + text }] }],
       generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voiceName() } } } } }) });
   if (!r.ok) { if (r.status === 404) localStorage.removeItem("diyan_tts_model"); throw new Error("tts " + r.status); }
   const d = await r.json(); const part = (((d.candidates || [])[0] || {}).content || {}).parts || [];
@@ -1441,7 +1441,7 @@ async function speakGemini(text) {
   if (audioCtx.state !== "running") { try { await audioCtx.resume(); } catch {} if (audioCtx.state !== "running") throw new Error("audio blocked"); }
   const buf = pcmToBuffer(audio.inlineData.data, audio.inlineData.mimeType);
   const src = audioCtx.createBufferSource(), an = audioCtx.createAnalyser(); an.fftSize = 1024;
-  src.buffer = buf; src.connect(an); an.connect(audioCtx.destination);
+  src.buffer = buf; src.playbackRate.value = VOICE_RATE; src.connect(an); an.connect(audioCtx.destination);
   const data = new Float32Array(an.fftSize); ttsSrc = src;
   const freq = new Float32Array(an.frequencyBinCount), hz = audioCtx.sampleRate / an.fftSize;
   const band = (lo, hi) => { let s = 0, n = 0; for (let i = Math.floor(lo / hz); i <= Math.min(freq.length - 1, Math.ceil(hi / hz)); i++) { s += Math.pow(10, freq[i] / 10); n++; } return s / Math.max(1, n); };
@@ -1455,10 +1455,16 @@ async function speakGemini(text) {
     return lvl < 0.04 ? [0, wide * 0.3, 0.25] : [jaw, wide, 0]; };
   face.sourceLevel = () => 0;
   $("face").classList.add("talking");
-  await new Promise(res => { src.onended = res; setTimeout(res, buf.duration * 1000 + 1500); src.start(); });   // never hang the voice queue
+  await new Promise(res => { src.onended = res; setTimeout(res, buf.duration / VOICE_RATE * 1000 + 1500); src.start(); });   // never hang the voice queue
   face.sourceLevel = null; face.sourceVis = null; face.tv = [0, 0, 0]; ttsSrc = null; $("face").classList.remove("talking");
 }
-function voiceName() { return localStorage.getItem("diyan_voice") || "Puck"; }
+// DIYAN's voice: Ram picked "Puck light" (Dec 19) from Puck, Fenrir, Orus and Puck light: Puck, played 5% higher,
+// as a happy little boy who says his name the Tamil way, "Dhi-yaan" (short i), never "Dee-yan" or "Day-an".
+const VOICE_RATE = 1.05;
+const BOY_STYLE = "Speak as a happy, confident little boy about five years old: a natural boy's voice, bright and playful, " +
+  "not squeaky, not a girl. The name Diyan is the Tamil name \u0BA4\u0BBF\u0BAF\u0BBE\u0BA9\u0BCD: say it 'Dhi-yaan', a soft 'dh' with a SHORT 'i' as in 'did', " +
+  "then 'yaan'. Never 'Dee-yan', never 'Day-an'. Read: ";
+function voiceName() { return localStorage.getItem("diyan_voice2") || "Puck"; }
 let speakChain = Promise.resolve(), speakGen = 0;
 function stopSpeaking() {
   speakGen++; speakChain = Promise.resolve();
@@ -1473,7 +1479,7 @@ async function speak(text) {
   }
   if (!window.speechSynthesis) return;
   const codes = lang.tts;
-  const u = new SpeechSynthesisUtterance(text); u.lang = codes[0]; u.rate = 1.0;
+  const u = new SpeechSynthesisUtterance(/^en/.test(codes[0]) ? text.replace(/\bDiyan\b/gi, "Dhiyaan") : text); u.lang = codes[0]; u.rate = 1.0; u.pitch = 1.25;   // device fallback: lighter boy voice, name said right
   const v = pickVoice(codes);
   if (v) u.voice = v; else if (!["en", "tg"].includes(lang.id)) setStatus("No " + lang.name + " voice on this device; showing text only. Microsoft Edge has free " + lang.name + " voices.");
   let gotBoundary = false;
@@ -1998,7 +2004,7 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.16";
+const VERSION = "4.16.1";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 </body>
