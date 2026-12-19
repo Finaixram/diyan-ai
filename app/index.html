@@ -256,7 +256,7 @@ body.langs-open .langbtn{background:rgba(34,211,238,.25)}
   // (the same idle clip the app shows next), fading in once it is ready instead of a photo popping in part way through.
   let img = new Image(); const vid = document.createElement("video"); let readyAt = 0;
   if (!old && vid.canPlayType('video/webm; codecs="vp9"')) { vid.muted = true; vid.playsInline = true; vid.setAttribute("playsinline", ""); vid.loop = true;
-    vid.preload = "auto"; vid.src = "idle.webm"; vid.play().catch(() => {}); window.__diyanIdle = vid; img = null; }
+    vid.preload = "auto"; vid.src = "still_live.webm"; vid.play().catch(() => {}); window.__diyanIdle = vid; img = null; }
   else img.src = old ? "avatar-hd.jpg" : "avatar2w-hd.webp";
   const media = () => img ? (img.complete && img.naturalWidth ? img : null) : (vid.readyState >= 2 && vid.videoWidth ? vid : null);
   const k = Math.min(2, devicePixelRatio || 1); let W, H;
@@ -1633,13 +1633,12 @@ function buildFaceMask() {
 let ovalMask = null;
 // v4.18 (Ram, Dec 20: "one sided ... not turning left and right ... like rigged", "make one video all direction like avatar",
 // "previous left turn was good"): the head moves are now real Flow video of DIYAN looking left, right, up and down in one
-// take (look_all), the same take backwards (look_back), a left look (look_left) and the earlier left turn he liked
-// (turn_left0). Each starts on the exact straight frame of the live face; picks, speeds and timing are random so it never
+// take (look_all) and the earlier left turn he liked (turn_left0); 4.18.1 dropped the reversed and half clips.
+// Each starts on the exact straight frame of the live face; picks, speeds and timing are random so it never
 // plays as a loop. Typing plays the real look-down part (look_down), then he looks back at you. No eye warping any more.
 const mo = { v: null, c: null, next: performance.now() + 3500, stopAt: 0, last: -1,
   clips: (AV2 && document.createElement("video").canPlayType('video/webm; codecs="vp9"')) ? [
-    { src: "look_all.webm", w: 4, fi: 0.12, fo: 0.35 }, { src: "look_back.webm", w: 2.5, fi: 0.35, fo: 0.12 },
-    { src: "look_left.webm", w: 2, fi: 0.12, fo: 0.12 }, { src: "turn_left0.webm", w: 2, fi: 0.3, fo: 0.3 },
+    { src: "look_all.webm", w: 3, fi: 0.04, fo: 0.35 },     { src: "turn_left0.webm", w: 2, fi: 0.3, fo: 0.3 },
     { src: "look_down.webm", w: 0, fi: 0.3, fo: 0.35, typing: true }].map(c => {
     const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.preload = "auto"; v.src = c.src; c.v = v; return c; }) : [] };
 function moAlpha(t) {
@@ -1648,7 +1647,7 @@ function moAlpha(t) {
   return moFadeOf(v);
 }
 function moFadeOf(v) { const d = v.duration || 1, c = mo.c || { fi: 0.12, fo: 0.12 }; return Math.max(0, Math.min(1, v.currentTime / c.fi, (d - v.currentTime) / c.fo)); }
-function moEnd(t) { if (mo.v) { mo.v.pause(); mo.v = null; mo.c = null; } mo.stopAt = 0; mo.next = t + 3000 + Math.random() * 6000; if (idleOk()) { idv.prev = idl.currentTime; idl.play().catch(() => {}); } }
+function moEnd(t) { if (mo.v) { mo.v.pause(); mo.v = null; mo.c = null; } mo.stopAt = 0; mo.next = t + 800 + Math.random() * 2700; if (idleOk()) { idv.prev = idl.currentTime; idl.play().catch(() => {}); } }
 function moPlay(c, t) { if (idleOk()) idl.pause(); c.v.currentTime = 0; c.v.playbackRate = c.typing ? 1 : 0.85 + Math.random() * 0.3; mo.v = c.v; mo.c = c; mo.last = mo.clips.indexOf(c); c.v.play().catch(() => moEnd(t)); }
 function moTick(t) {
   if (!mo.clips.length) return;
@@ -1658,7 +1657,7 @@ function moTick(t) {
   if (gz.typingAt && t - gz.typingAt < 600 && t > (mo.typedAt || 0)) { const c = mo.clips.find(c => c.typing); if (c) { mo.typedAt = t + 6000; moPlay(c, t); } return; }   // reading what you type, then back to you
   if (t < mo.next || document.hidden) return;
   if (idleOk() && idleCrossed() < 0) return;                     // start on the live face's straight frame, so there is no jump
-  const pool = mo.clips.filter((c, i) => c.w > 0 && i !== mo.last), sum = pool.reduce((a, c) => a + c.w, 0);
+  const pool = mo.clips.filter((c, i) => c.w > 0), sum = pool.reduce((a, c) => a + c.w, 0);
   let r = Math.random() * sum, pick = pool[0]; for (const c of pool) { r -= c.w; if (r <= 0) { pick = c; break; } }
   moPlay(pick, t);
 }
@@ -1668,9 +1667,9 @@ function moTick(t) {
 // in place frame by frame), never a photo. It plays at gently changing speeds and turns back on itself at random, the head
 // turns join it on the very same frame (no jump), and on top his eyes glance about at random, with the lids following.
 // The photo is used only while he talks, for the lip-sync. Typing makes him look down at what you type, then back at you.
-const IDLE = { fps: 24, n: 274, tref: [32 / 24, 242 / 24] };       // the two moments (forward and back) a head turn can join
+const IDLE = { fps: 24, n: 24, tref: [0.5 / 24] };   // 4.18.1 (Ram: "that last riged one sided clip ... remove it"): the old warped straight clip is gone; the straight face is now the first second of the new Flow take, the very frame every move starts on
 const idl = window.__diyanIdle || (() => { const v = document.createElement("video"); v.muted = true; v.playsInline = true;
-  v.setAttribute("playsinline", ""); v.loop = true; v.preload = "auto"; if (AV2 && mo0ok()) { v.src = "idle.webm"; v.play().catch(() => {}); } return v; })();
+  v.setAttribute("playsinline", ""); v.loop = true; v.preload = "auto"; if (AV2 && mo0ok()) { v.src = "still_live.webm"; v.play().catch(() => {}); } return v; })();
 function mo0ok() { return !!document.createElement("video").canPlayType('video/webm; codecs="vp9"'); }
 const idv = { sa: 1, prev: 0, rateAt: 0, shown: 0 };
 function idleOk() { return AV2 && idl.readyState >= 2 && idl.videoWidth > 0; }
@@ -2090,7 +2089,7 @@ function faceLoop(t) {
   face.wide += (tv[1] - face.wide) * 0.22; face.press += (tv[2] - face.press) * (tv[2] > face.press ? 0.5 : 0.25);
   face.open = face.jaw;
   const last = BLINK.n - 1;
-  if (t > face.nextBlink && BLINK.frames && !(BLINK.single && (mo.v || Math.hypot(gz.x, gz.y) > 0.12 || (idleOk() && (idl.currentTime < 1.2 || idl.currentTime > 10.2))))) { face.blinkStart = t;   // Ram, Dec 18: "Make it blink twice": every blink is
+  if (t > face.nextBlink && BLINK.frames && !(BLINK.single && (mo.v || Math.hypot(gz.x, gz.y) > 0.12))) { face.blinkStart = t;   // Ram, Dec 18: "Make it blink twice": every blink is
     face.secondAt = BLINK.single ? 0 : t + last * BLINK.fd + 90;              // a double blink, the second just after the first (new face: one natural blink)
     face.nextBlink = (face.secondAt || t) + last * BLINK.fd + (BLINK.single ? 2500 + Math.random() * 3500 : 3000 + Math.random() * 3000); }   // repeats for as long as DIYAN is open
   if (face.secondAt && t >= face.secondAt) { face.blinkStart = face.secondAt; face.secondAt = 0; }
@@ -2188,7 +2187,7 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.18";
+const VERSION = "4.18.1";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 </body>
