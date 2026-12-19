@@ -40,7 +40,8 @@
   background:radial-gradient(80% 60% at 50% 40%,rgba(10,30,60,.86),rgba(2,6,16,.94));backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px)}
 #dlock.on{display:flex}
 #dlock .lk{width:100%;max-width:340px;text-align:center;color:var(--text,#e8f1ff)}
-#dlock .lkface{width:112px;height:112px;border-radius:50%;margin:0 auto 12px;background:url(avatar2-hd.webp) center/cover;
+#dlock .lkface video{width:100%;height:100%;object-fit:cover;display:block}
+#dlock .lkface{width:120px;height:120px;border-radius:50%;margin:0 auto 12px;overflow:hidden;background:radial-gradient(circle at 50% 40%,#123a66,#061226 70%);
   box-shadow:0 0 0 2px #22d3ee,0 0 28px #22d3ee88,0 0 60px #7c3aed55}
 #dlock h2{margin:4px 0 4px;font-size:20px;letter-spacing:.5px}
 #dlock p{margin:0 0 14px;color:#8aa0bf;font-size:13px;min-height:18px}
@@ -61,7 +62,7 @@
 body.dlock-reset .sheet{z-index:9500}`;
   document.head.appendChild(css);
   const box = document.createElement("div"); box.id = "dlock"; box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true");
-  box.innerHTML = `<div class="lk"><div class="lkface"></div><h2 id="dl-h">DIYAN is locked</h2><p id="dl-p"></p><div id="dl-body"></div></div>`;
+  box.innerHTML = `<div class="lk"><div class="lkface"><video src="loop.webm" muted autoplay loop playsinline preload="auto"></video></div><h2 id="dl-h">DIYAN is locked</h2><p id="dl-p"></p><div id="dl-body"></div></div>`;
   document.body.appendChild(box);
   const $ = id => document.getElementById(id);
   let locked = false, mode = null, entry = "", first = null, onDone = null, setupType = null, waitT = null;
