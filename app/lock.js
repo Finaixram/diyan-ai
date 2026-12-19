@@ -59,7 +59,10 @@
 #dlock .row2 button{flex:1;padding:12px;border-radius:12px;border:1px solid #1d3352;color:#e8f1ff;background:rgba(16,32,58,.7);font-weight:600}
 #dlock .row2 button.pri{background:#22d3ee;color:#04202a;border:none}
 #dlock .lnk{background:none;border:none;color:#67e8f9;font-size:13px;margin-top:16px;text-decoration:underline}
-body.dlock-reset .sheet{z-index:9500}`;
+body.dlock-reset .sheet{z-index:9500}
+#dlock{overflow-y:auto}
+@media (max-height:640px){#dlock{align-items:flex-start}#dlock .lkface{width:72px;height:72px;margin-bottom:6px}#dlock h2{font-size:17px}
+  #dlock .pad{grid-template-columns:repeat(3,56px);gap:10px}#dlock .pad button{height:56px;font-size:21px}#dlock .dots{margin:2px 0 10px}#dlock p{margin-bottom:8px}}`;
   document.head.appendChild(css);
   const box = document.createElement("div"); box.id = "dlock"; box.setAttribute("role", "dialog"); box.setAttribute("aria-modal", "true");
   box.innerHTML = `<div class="lk"><div class="lkface"><video src="loop.webm" muted autoplay loop playsinline preload="auto"></video></div><h2 id="dl-h">DIYAN is locked</h2><p id="dl-p"></p><div id="dl-body"></div></div>`;
