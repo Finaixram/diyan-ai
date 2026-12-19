@@ -256,7 +256,8 @@ body.langs-open .langbtn{background:rgba(34,211,238,.25)}
   // (the same idle clip the app shows next), fading in once it is ready instead of a photo popping in part way through.
   let img = new Image(); const vid = document.createElement("video"); let readyAt = 0;
   if (!old && vid.canPlayType('video/webm; codecs="vp9"')) { vid.muted = true; vid.playsInline = true; vid.setAttribute("playsinline", ""); vid.loop = true;
-    vid.preload = "auto"; vid.src = "still_live.webm"; vid.play().catch(() => {}); window.__diyanIdle = vid; img = null; }
+    vid.preload = "auto"; vid.src = "loop.webm"; vid.addEventListener("loadedmetadata", () => { try { vid.currentTime = Math.random() * Math.max(0, (vid.duration || 7) - 1); } catch (e) {} }, { once: true });   // Ram: "Every opening is like that why he can't do random": each opening starts at a random point
+    vid.play().catch(() => {}); window.__diyanLoop = vid; img = null; }   // 4.19 (Ram: "same avatar movement need in the booting"): the opening shows DIYAN already moving, and the app carries on with the very same video
   else img.src = old ? "avatar-hd.jpg" : "avatar2w-hd.webp";
   const media = () => img ? (img.complete && img.naturalWidth ? img : null) : (vid.readyState >= 2 && vid.videoWidth ? vid : null);
   const k = Math.min(2, devicePixelRatio || 1); let W, H;
@@ -1676,32 +1677,36 @@ function buildFaceMask() {
 let ovalMask = null;
 // v4.18 (Ram, Dec 20: "one sided ... not turning left and right ... like rigged", "make one video all direction like avatar",
 // "previous left turn was good"): the head moves are now real Flow video of DIYAN looking left, right, up and down in one
-// take (look_all) and the earlier left turn he liked (turn_left0); 4.18.1 dropped the reversed and half clips.
+// take (loop.webm, 4.19: one continuous loop, no switching); 4.18.1 dropped the reversed and half clips.
 // Each starts on the exact straight frame of the live face; picks, speeds and timing are random so it never
 // plays as a loop. Typing plays the real look-down part (look_down), then he looks back at you. No eye warping any more.
-const mo = { v: null, c: null, next: performance.now() + 1200, stopAt: 0, last: -1,
+const mo = { v: null, c: null, t0: 0, next: performance.now(), stopAt: 0, last: -1,
   clips: (AV2 && document.createElement("video").canPlayType('video/webm; codecs="vp9"')) ? [
-    { src: "look_all.webm", w: 3, fi: 0.04, fo: 0.35 },     { src: "turn_left0.webm", w: 2, fi: 0.3, fo: 0.3 },
+    { src: "loop.webm", w: 1, fi: 0.12, fo: 0.12, boot: true }, { src: "loop_rev.webm", w: 1, fi: 0.12, fo: 0.12 },   // 4.19: one take forwards or backwards, picked at random each time round (both meet on the same straight frame)   // 4.19 (Ram: "come to straight ... small freeze"): one continuous take that loops by itself, nothing to switch, so nothing freezes
     { src: "look_down.webm", w: 0, fi: 0.3, fo: 0.35, typing: true }].map(c => {
-    const v = document.createElement("video"); v.muted = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.preload = "auto"; v.src = c.src; c.v = v; return c; }) : [] };
+    const v = c.boot && window.__diyanLoop || document.createElement("video"); if (!v.src) { v.muted = true; v.playsInline = true; v.setAttribute("playsinline", ""); v.preload = "auto"; v.src = c.src; } v.loop = false; c.v = v; return c; }) : [] };
 function moAlpha(t) {
   const v = mo.v; if (!v || v.readyState < 2) return 0;
   if (mo.stopAt) { const a = 1 - (t - mo.stopAt) / 300; if (a <= 0) { moEnd(t); return 0; } return Math.min(a, moFadeOf(v)); }
   return moFadeOf(v);
 }
 function moFadeOf(v) { const d = v.duration || 1, c = mo.c || { fi: 0.12, fo: 0.12 }; return Math.max(0, Math.min(1, v.currentTime / c.fi, (d - v.currentTime) / c.fo)); }
-function moEnd(t) { if (mo.v) { mo.v.pause(); mo.v = null; mo.c = null; } mo.stopAt = 0; mo.next = t + Math.random() * 250; for (const c of mo.clips) { try { c.v.currentTime = 0; } catch (e) {} } if (idleOk())   // 4.18.2 (Ram: "coming to straight face then little stuck some pause"): no hold, straight on to the next move; clips pre-seeked so play starts at once
+function moEnd(t) { if (mo.v) { mo.v.pause(); mo.v = null; mo.c = null; } mo.stopAt = 0; mo.next = t + Math.random() * 250; for (const c of mo.clips) { try { if (!c.loop) c.v.currentTime = 0; } catch (e) {} } if (idleOk())   // 4.18.2 (Ram: "coming to straight face then little stuck some pause"): no hold, straight on to the next move; clips pre-seeked so play starts at once
  { idv.prev = idl.currentTime; idl.play().catch(() => {}); } }
-function moPlay(c, t) { if (idleOk()) idl.pause(); if (c.v.currentTime > 0.05) c.v.currentTime = 0; c.v.playbackRate = c.typing ? 1 : 0.85 + Math.random() * 0.3; mo.v = c.v; mo.c = c; mo.last = mo.clips.indexOf(c); c.v.play().catch(() => moEnd(t)); }
+function moPlay(c, t) { if (idleOk()) idl.pause(); const cont = c.boot && !c.v.paused && c.v.readyState >= 2;   // still playing from the opening: carry straight on, no fade
+  mo.t0 = cont ? -1e9 : performance.now(); if (!cont && c.v.currentTime > 0.05) c.v.currentTime = 0;
+  if (!mo.began && !cont && !c.typing && c.v.duration) c.v.currentTime = Math.random() * (c.v.duration - 1);   // first move of a session starts anywhere
+  mo.began = true; c.v.playbackRate = c.typing ? 1 : 0.85 + Math.random() * 0.3; mo.v = c.v; mo.c = c; mo.last = mo.clips.indexOf(c); c.v.play().catch(() => moEnd(t)); }
 function moTick(t) {
   if (!mo.clips.length) return;
   const talking = !!face.sourceVis || face.jaw > 0.03 || lipQueue.length > 0;
   if (mo.v) { if (talking && !mo.stopAt) mo.stopAt = t; if (gz.typingAt && mo.c && !mo.c.typing && !mo.stopAt) mo.stopAt = t; if (mo.v.ended) moEnd(t); return; }
-  if (talking) { mo.next = Math.max(mo.next, t + 2500); return; }
+  if (talking) { mo.next = Math.max(mo.next, t + 800); return; }
   if (gz.typingAt && t - gz.typingAt < 600 && t > (mo.typedAt || 0)) { const c = mo.clips.find(c => c.typing); if (c) { mo.typedAt = t + 6000; moPlay(c, t); } return; }   // reading what you type, then back to you
   if (t < mo.next || document.hidden) return;
   const pool = mo.clips.filter((c, i) => c.w > 0), sum = pool.reduce((a, c) => a + c.w, 0);
-  let r = Math.random() * sum, pick = pool[0]; for (const c of pool) { r -= c.w; if (r <= 0) { pick = c; break; } }
+  const boot = mo.clips.find(c => c.boot && !c.v.paused && c.v.readyState >= 2 && c.v.currentTime > 0.05);
+  let r = Math.random() * sum, pick = boot || pool[0]; if (!boot) for (const c of pool) { r -= c.w; if (r <= 0) { pick = c; break; } }
   moPlay(pick, t);
 }
 // v4.17.2 alive (Ram: "straight face look photo only eyes blinking", "let him live there as human looking over the window
