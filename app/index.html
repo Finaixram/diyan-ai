@@ -452,8 +452,25 @@ async function loadCloud() {
   const rows = (data || []).reverse();
   const mem = rows.filter(r => r.role === "memory").pop();
   if (mem) { try { facts = MG.clean(JSON.parse(mem.content)); } catch {} }
-  history = rows.filter(r => r.role !== "memory").map(r => ({ role: r.role, content: r.content, at: r.created_at }));
+  history = rows.filter(r => r.role !== "memory" && r.role !== "lock").map(r => ({ role: r.role, content: r.content, at: r.created_at }));
+  lockFromCloud();
 }
+// 4.22 (Ram: "Save it to my account"): the app lock record (salted hash only) follows his account: Drive and Supabase
+async function lockFromCloud() {
+  if (!cloudOK || !window.diyanLockImport) return;
+  const { data } = await sb.from(TABLE).select("content").eq("role", "lock").order("created_at", { ascending: false }).limit(1);
+  let rec = null; try { rec = data && data[0] && JSON.parse(data[0].content); } catch (e) {}
+  if (diyanLockImport(rec)) lockToCloud();
+}
+async function lockToCloud() {
+  const rec = window.diyanLockExport && diyanLockExport(); if (!rec) return;
+  drivePush(true);
+  if (!cloudOK) return;
+  await sb.from(TABLE).delete().eq("user_id", user.id).eq("role", "lock");
+  const { error } = await sb.from(TABLE).insert({ user_id: user.id, role: "lock", content: JSON.stringify(rec) });
+  if (error) console.warn("lock save failed:", error.message);
+}
+window.diyanLockChanged = () => { if (user) lockToCloud(); };
 async function remember(role, content) {
   const item = { role, content, at: new Date().toISOString() };
   history.push(item);
@@ -625,13 +642,14 @@ async function driveLoad() {
     const r = await fetch("/api/drive", { headers: { Authorization: "Bearer " + bt } });
     if (!r.ok || (user && user.id) !== who) return;                 // not connected yet, or signed out meanwhile
     const j = await r.json(), d = j.data || { facts: [], history: [] };
+    const lockNewer = window.diyanLockImport ? diyanLockImport(d.lock) : false;
     const since = localStorage.getItem("diyan_drive_at_" + who) || "";
     const mine = since ? history.filter(h => String(h.at) > since) : history;
     driveAll = mergeHist(d.history || [], mine);
     facts = MG.clean(since ? (d.facts || []) : [...(d.facts || []), ...facts]);
     history = driveAll.slice(-KEEP_LOCAL); saveLocal(); localStorage.setItem(factsKey(), JSON.stringify(facts));
     driveOn = true; memNote(); drawChat();
-    if (!j.data || mine.length || !since) drivePush(true);
+    if (!j.data || mine.length || !since || lockNewer) drivePush(true);
     else localStorage.setItem("diyan_drive_at_" + who, d.at || new Date().toISOString());
   } catch (e) { console.warn("drive off:", e); }
 }
@@ -641,7 +659,7 @@ function drivePush(now) {
     const who = user && user.id, bt = await brainBearer(); if (!bt || !who) return;
     try {
       const r = await fetch("/api/drive", { method: "POST", headers: { Authorization: "Bearer " + bt, "Content-Type": "application/json" },
-        body: JSON.stringify({ facts, history: driveAll }) });
+        body: JSON.stringify({ facts, history: driveAll, lock: window.diyanLockExport ? diyanLockExport() : null }) });
       if (r.ok) localStorage.setItem("diyan_drive_at_" + who, (await r.json()).at || new Date().toISOString());
     } catch (e) { console.warn("drive save failed:", e); }
   }, now ? 0 : 4000);
@@ -2143,7 +2161,7 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.21";
+const VERSION = "4.22";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 <script src="lock.js"></script>

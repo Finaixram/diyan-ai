@@ -61,7 +61,13 @@ const clean = b => {
   const facts = guard.clean(b && b.facts, 300);   // memory guard: only plain facts about the user are saved
   const history = (Array.isArray(b && b.history) ? b.history : []).filter(h => h && (h.role === "user" || h.role === "assistant") && typeof h.content === "string")
     .map(h => ({ role: h.role, content: h.content.slice(0, 8000), at: String(h.at || "").slice(0, 40) })).slice(-1000);
-  return { facts, history, at: new Date().toISOString() };
+  // 4.22: the app lock record (salted PBKDF2 hash, never the PIN), so one PIN or pattern works on every device
+  const L = b && b.lock, lock = !L || typeof L !== "object" || typeof L.at !== "string" ? null
+    : L.off === true ? { off: true, at: L.at.slice(0, 40) }
+    : /^(pin|pattern)$/.test(L.type) && /^[0-9a-f]{32}$/.test(L.salt) && /^[0-9a-f]{64}$/.test(L.hash)
+      ? { type: L.type, salt: L.salt, hash: L.hash, iter: Math.min(1e7, Math.max(1000, +L.iter || 150000)), mins: [1, 2, 5, 10, 15, 30].includes(+L.mins) ? +L.mins : 5,
+          len: L.len > 3 && L.len < 9 ? +L.len : undefined, at: L.at.slice(0, 40) } : null;
+  return { facts, history, lock, at: new Date().toISOString() };
 };
 
 module.exports = async (req, res) => {
