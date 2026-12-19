@@ -1636,7 +1636,7 @@ let ovalMask = null;
 // take (look_all) and the earlier left turn he liked (turn_left0); 4.18.1 dropped the reversed and half clips.
 // Each starts on the exact straight frame of the live face; picks, speeds and timing are random so it never
 // plays as a loop. Typing plays the real look-down part (look_down), then he looks back at you. No eye warping any more.
-const mo = { v: null, c: null, next: performance.now() + 3500, stopAt: 0, last: -1,
+const mo = { v: null, c: null, next: performance.now() + 1200, stopAt: 0, last: -1,
   clips: (AV2 && document.createElement("video").canPlayType('video/webm; codecs="vp9"')) ? [
     { src: "look_all.webm", w: 3, fi: 0.04, fo: 0.35 },     { src: "turn_left0.webm", w: 2, fi: 0.3, fo: 0.3 },
     { src: "look_down.webm", w: 0, fi: 0.3, fo: 0.35, typing: true }].map(c => {
@@ -1647,8 +1647,9 @@ function moAlpha(t) {
   return moFadeOf(v);
 }
 function moFadeOf(v) { const d = v.duration || 1, c = mo.c || { fi: 0.12, fo: 0.12 }; return Math.max(0, Math.min(1, v.currentTime / c.fi, (d - v.currentTime) / c.fo)); }
-function moEnd(t) { if (mo.v) { mo.v.pause(); mo.v = null; mo.c = null; } mo.stopAt = 0; mo.next = t + 800 + Math.random() * 2700; if (idleOk()) { idv.prev = idl.currentTime; idl.play().catch(() => {}); } }
-function moPlay(c, t) { if (idleOk()) idl.pause(); c.v.currentTime = 0; c.v.playbackRate = c.typing ? 1 : 0.85 + Math.random() * 0.3; mo.v = c.v; mo.c = c; mo.last = mo.clips.indexOf(c); c.v.play().catch(() => moEnd(t)); }
+function moEnd(t) { if (mo.v) { mo.v.pause(); mo.v = null; mo.c = null; } mo.stopAt = 0; mo.next = t + Math.random() * 250; for (const c of mo.clips) { try { c.v.currentTime = 0; } catch (e) {} } if (idleOk())   // 4.18.2 (Ram: "coming to straight face then little stuck some pause"): no hold, straight on to the next move; clips pre-seeked so play starts at once
+ { idv.prev = idl.currentTime; idl.play().catch(() => {}); } }
+function moPlay(c, t) { if (idleOk()) idl.pause(); if (c.v.currentTime > 0.05) c.v.currentTime = 0; c.v.playbackRate = c.typing ? 1 : 0.85 + Math.random() * 0.3; mo.v = c.v; mo.c = c; mo.last = mo.clips.indexOf(c); c.v.play().catch(() => moEnd(t)); }
 function moTick(t) {
   if (!mo.clips.length) return;
   const talking = !!face.sourceVis || face.jaw > 0.03 || lipQueue.length > 0;
@@ -1656,7 +1657,6 @@ function moTick(t) {
   if (talking) { mo.next = Math.max(mo.next, t + 2500); return; }
   if (gz.typingAt && t - gz.typingAt < 600 && t > (mo.typedAt || 0)) { const c = mo.clips.find(c => c.typing); if (c) { mo.typedAt = t + 6000; moPlay(c, t); } return; }   // reading what you type, then back to you
   if (t < mo.next || document.hidden) return;
-  if (idleOk() && idleCrossed() < 0) return;                     // start on the live face's straight frame, so there is no jump
   const pool = mo.clips.filter((c, i) => c.w > 0), sum = pool.reduce((a, c) => a + c.w, 0);
   let r = Math.random() * sum, pick = pool[0]; for (const c of pool) { r -= c.w; if (r <= 0) { pick = c; break; } }
   moPlay(pick, t);
@@ -2187,7 +2187,7 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.18.1";
+const VERSION = "4.18.2";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 </body>
