@@ -18,9 +18,10 @@ module.exports = async (req, res) => {
       headers: { Authorization: "Bearer " + gh, "User-Agent": "diyan-laptop-token", Accept: "application/vnd.github+json" } });
     if (!r.ok) return send(res, 403, { error: "GitHub did not accept that sign-in" });
     const u = await r.json();
-    if (u.id !== OWNER_ID) return send(res, 403, { error: "not the owner's GitHub account" });
+    if (u.id !== OWNER_ID) { console.log("laptop-token: refused a non-owner GitHub account"); return send(res, 403, { error: "not the owner's GitHub account" }); }
     const k = await getKeys(true);
     if (!k.TELEGRAM_BOT_TOKEN) return send(res, 503, { error: "no bot token saved yet" });
+    console.log("laptop-token: served to the owner's laptop");   // no token or sign-in in the log; lets Claude confirm the laptop fetched it
     send(res, 200, { token: k.TELEGRAM_BOT_TOKEN });
   } catch (e) { send(res, 500, { error: "laptop token: " + String(e.message || e).slice(0, 120) }); }
 };
