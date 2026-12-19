@@ -250,7 +250,7 @@ body.langs-open .langbtn{background:rgba(34,211,238,.25)}
 (function () {
   const box = document.getElementById("intro");
   if (/[?&]nointro\b/.test(location.search) || matchMedia("(prefers-reduced-motion: reduce)").matches) { box.remove(); return; }
-  const cv = document.getElementById("introcv"), c = cv.getContext("2d"), img = new Image(); img.src = /[?&]oldface\b/.test(location.search) ? "avatar-hd.jpg" : "avatar2-hd.webp";   // 4.17: opening builds the new avatar face too (Ram, Dec 18)
+  const cv = document.getElementById("introcv"), c = cv.getContext("2d"), img = new Image(); img.src = /[?&]oldface\b/.test(location.search) ? "avatar-hd.jpg" : "avatar2w-hd.webp";   // 4.17: opening builds the new avatar face too (Ram, Dec 18)
   const k = Math.min(2, devicePixelRatio || 1); let W, H;
   const fit = () => { W = cv.width = innerWidth * k; H = cv.height = innerHeight * k; }; fit(); addEventListener("resize", fit);
   const R1 = () => Math.random();
@@ -1497,7 +1497,12 @@ async function speak(text) {
 const AV2 = !/[?&]oldface\b/.test(location.search);
 const faceImg = new Image(); faceImg.src = AV2 ? "avatar2.webp" : "avatar.jpg";
 // v4.11 HD face (Ram: "Graphics quality bad increase to 8k level"): the same frame at 960 px from the original 1080p video
-const faceHi = new Image(); faceHi.src = AV2 ? "avatar2-hd.webp" : "avatar-hd.jpg"; const FS = 3, WS = 2;   // face canvas 3x, mouth warp 2x
+const faceHi = new Image(); faceHi.src = AV2 ? "avatar2-hd.webp" : "avatar-hd.jpg";
+// v4.17 (Ram: "Make little so entire face hair neck ears we can see clear" + "background make transparent"): the new face is
+// shown smaller, whole head, ears and neck, on a see-through background. The close-up above stays the source for the lip
+// warp; WZ/WO place that close-up inside the wider picture, so the moving mouth lands exactly on the smaller face.
+const faceW = new Image(); if (AV2) faceW.src = "avatar2w-hd.webp";
+const WZ = 1025.6 / 1500, WO = [(250.8 - 45) * 320 / 1500, (225.1 + 20) * 320 / 1500]; const FS = 3, WS = 2;   // face canvas 3x, mouth warp 2x
 const MOUTH = { y: 248, cx: 162, half: 52, chin: 306 };   // in avatar.jpg pixels (320x320)
 const EYES = [[113, 157], [217, 157]];                 // eye centres in avatar.jpg pixels
 const faceOff = document.createElement("canvas"); faceOff.width = faceOff.height = 320;
@@ -1533,11 +1538,13 @@ function drawFace(open, blink = 0, t = 0) {
   c.imageSmoothingQuality = "high";
   c.translate(160 + Math.sin(t / 900) * 2 * talk, 160 + Math.sin(t / 1300) * 1.5 * talk); c.rotate(Math.sin(t / 1700) * 0.012 * talk); c.translate(-160, -160);
   const ma = moAlpha(t);
-  if (ma < 1) { c.globalAlpha = 1 - ma; c.drawImage(hi, -4, -4, 328, 328); c.globalAlpha = 1; }
+  const still = AV2 ? (faceW.complete && faceW.naturalWidth ? faceW : null) : hi;
+  if (ma < 1 && still) { c.globalAlpha = 1 - ma; c.drawImage(still, -4, -4, 328, 328); c.globalAlpha = 1; }
   if (ma > 0) { c.globalAlpha = ma; c.drawImage(mo.v, -4, -4, 328, 328); c.globalAlpha = 1; }
   if (ma === 0 && warpReady && (face.jaw > 0.01 || Math.abs(face.wide) > 0.03 || face.press > 0.03)) {   // only the mouth patch is re-drawn, feathered in
     warpMouth(face.jaw, face.wide, face.press); const { x0, y0, w, h } = WARP, m = 328 / 320;
-    c.drawImage(warpPatch(), -4 + x0 * m, -4 + y0 * m, w * m, h * m);
+    if (AV2) c.drawImage(warpPatch(), -4 + (x0 * WZ + WO[0]) * m, -4 + (y0 * WZ + WO[1]) * m, w * WZ * m, h * WZ * m);
+    else c.drawImage(warpPatch(), -4 + x0 * m, -4 + y0 * m, w * m, h * m);
   }
   if (ma === 0) drawBlink(c);
   const mk = ma > 0 ? ovalMask : faceMask;      // a turned head reaches past the front face's outline, so clips use a soft oval
@@ -1570,6 +1577,11 @@ function drawBlink(c) {
 let faceMask = null;
 const BLINK_HOLD = parseFloat((location.search.match(/[?&]blinkhold=([\d.]+)/) || [])[1] ?? -1);   // preview only: show that point of the blink (0-1)
 function buildFaceMask() {
+  if (AV2) {                                     // v4.17: the picture and clips carry their own see-through background; only soften the circle's edge
+    const o = document.createElement("canvas"); o.width = o.height = 320; const oc = o.getContext("2d");
+    const g = oc.createRadialGradient(160, 160, 0, 160, 160, 164); g.addColorStop(0, "#fff"); g.addColorStop(0.93, "#fff"); g.addColorStop(1, "rgba(255,255,255,0)");
+    oc.fillStyle = g; oc.fillRect(0, 0, 320, 320); faceMask = ovalMask = o; return;
+  }
   const S = 320, src = document.createElement("canvas"); src.width = src.height = S;
   const sc = src.getContext("2d", { willReadFrequently: true }); sc.drawImage(faceImg, 0, 0, S, S);
   const img = sc.getImageData(0, 0, S, S), d = img.data;
@@ -1966,7 +1978,8 @@ function lipDemo() {
   const saved = { jaw: face.jaw, wide: face.wide, press: face.press };
   list.forEach(([label, v], i) => { const [j, w, p] = VIS[v]; face.jaw = j; face.wide = w; face.press = p; drawFace(j, 0, 0);
     const x = (i % 4) * S, y = Math.floor(i / 4) * (S + 20);
-    oc.save(); oc.beginPath(); oc.rect(x + 4, y + 4, S - 8, S - 8); oc.clip(); oc.drawImage($("facecv"), 60 * FS, 150 * FS, 200 * FS, 170 * FS, x + 4, y + 4, S - 8, (S - 8) * 0.85); oc.restore();
+    oc.save(); oc.beginPath(); oc.rect(x + 4, y + 4, S - 8, S - 8); oc.clip(); const z = AV2 ? WZ : 1, ox = AV2 ? WO[0] : 0, oy = AV2 ? WO[1] : 0;
+    oc.drawImage($("facecv"), (ox + 60 * z) * FS, (oy + 150 * z) * FS, 200 * z * FS, 170 * z * FS, x + 4, y + 4, S - 8, (S - 8) * 0.85); oc.restore();
     oc.fillStyle = "#e0f2fe"; oc.font = "600 18px system-ui"; oc.textAlign = "center"; oc.fillText(label, x + S / 2, y + S + 12); });
   Object.assign(face, saved);
   out.style.cssText = "position:fixed;inset:0;margin:auto;z-index:99;max-width:100vw;background:#0b1020"; document.body.appendChild(out);
