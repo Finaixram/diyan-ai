@@ -10,7 +10,6 @@ from src.utils.cropper import Cropper
 from src.utils.crop import prepare_paste_back, paste_back
 from src.utils.retargeting_utils import calc_eye_close_ratio
 inf = InferenceConfig(); crop = CropConfig()
-if hasattr(crop, 'scale'): crop.scale = 1.8          # tighter crop: more pixels on his eyes
 for o in (inf, crop):
     if hasattr(o, 'flag_force_cpu'): o.flag_force_cpu = True
 P('config', getattr(inf,'flag_force_cpu',None), getattr(inf,'device_id',None))
