@@ -1,0 +1,32 @@
+name: DIYAN blink (LivePortrait eye retargeting, branch only)
+on:
+  push:
+    branches: [blink-lp]
+    paths: ['blink_lp/run.py', '.github/workflows/blink_lp.yml']
+permissions:
+  contents: write
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.10' }
+      - name: Get LivePortrait
+        run: git clone --depth 1 https://github.com/KwaiVGI/LivePortrait.git
+      - name: Install (CPU)
+        run: |
+          pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision
+          grep -v -i -E "onnxruntime|gradio" LivePortrait/requirements_base.txt > req.txt || true
+          pip install -r req.txt onnxruntime "huggingface_hub[cli]"
+      - name: Weights
+        run: |
+          cd LivePortrait
+          python -c "from huggingface_hub import snapshot_download; snapshot_download('KwaiVGI/LivePortrait', local_dir='pretrained_weights', ignore_patterns=['*.git*','README.md','docs/*'])"
+      - name: Run
+        run: python blink_lp/run.py
+      - name: Save frames
+        run: |
+          git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add blink_lp/out && git commit -m "blink frames" && git push
