@@ -25,7 +25,9 @@ jobs:
           cd LivePortrait
           python -c "from huggingface_hub import snapshot_download; snapshot_download('KwaiVGI/LivePortrait', local_dir='pretrained_weights', ignore_patterns=['*.git*','README.md','docs/*'])"
       - name: Run
-        run: python blink_lp/run.py
+        timeout-minutes: 25
+        env: { OMP_NUM_THREADS: '4', PYTHONUNBUFFERED: '1' }
+        run: python -u blink_lp/run.py
       - name: Save frames
         run: |
           git config user.name "github-actions[bot]"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
