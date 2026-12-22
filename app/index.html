@@ -1439,8 +1439,10 @@ async function speakGemini(text) {
   const band = (lo, hi) => { let s = 0, n = 0; for (let i = Math.floor(lo / hz); i <= Math.min(freq.length - 1, Math.ceil(hi / hz)); i++) { s += Math.pow(10, freq[i] / 10); n++; } return s / Math.max(1, n); };
   // the voice's own sound decides the shape: loudness opens the jaw, 1st vs 2nd formant energy picks spread (e, i)
   // or round (o, u), strong hiss (s, sh, f) narrows the mouth, near-silence closes the lips
+  let env = 0;
   face.sourceVis = () => { an.getFloatTimeDomainData(data); an.getFloatFrequencyData(freq);
-    let sum = 0; for (const v of data) sum += v * v; const lvl = Math.min(0.85, Math.sqrt(sum / data.length) * 4.2);   // 4.23: gentler, so the mouth never gapes
+    let sum = 0; for (const v of data) sum += v * v; const raw = Math.min(0.85, Math.sqrt(sum / data.length) * 4.2);   // 4.23: gentler, so the mouth never gapes
+    env = raw > env ? env + (raw - env) * 0.6 : env + (raw - env) * 0.22; const lvl = env;   // 4.24 (Ram: "lip sync look like robot movement"): opens fast, closes softly, no flutter
     const f1 = band(250, 900), f2 = band(1100, 2800), hiss = band(4000, 8000);
     let wide = Math.max(-1, Math.min(1, (Math.log10((f2 + 1e-12) / (f1 + 1e-12)) + 1.0) * 1.1)), jaw = lvl;
     if (hiss > f1 * 0.6) { jaw *= 0.35; wide = 0.55; }
@@ -1533,6 +1535,7 @@ function drawFace(open, blink = 0, t = 0) {
   const hi = faceHi.complete && faceHi.naturalWidth ? faceHi : faceImg, hs = hi.naturalWidth / 320;
   const talk = face.jaw > 0.05 ? 1 : 0.4;            // head moves a little more while talking
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); c.save(); c.scale(cv.width / 320, cv.height / 320);
+  c.save(); if (AV2) speakXf(c, t);                    // 4.24: while he talks the head nods and sways with the words
   c.imageSmoothingQuality = "high";
   if (!AV2) { c.translate(160 + Math.sin(t / 900) * 2 * talk, 160 + Math.sin(t / 1300) * 1.5 * talk); c.rotate(Math.sin(t / 1700) * 0.012 * talk); c.translate(-160, -160); }   // 4.17.1 (Ram: "Face should fixed location when straight face"): the new face never drifts
   const ma = moAlpha(t), live = idleOk();
@@ -1556,6 +1559,8 @@ function drawFace(open, blink = 0, t = 0) {
   c.globalAlpha = 1;
   if (ma === 0 && face.blinkIdx != null && face.blinkIdx >= 0) drawBlink(c);
   else if (ma < 0.5) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); drawGaze(cv, c); c.restore(); }
+  if (AV2 && ma === 0) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); drawSpeakRig(cv, c); c.restore(); }   // 4.24: brows and cheeks work as he speaks
+  c.restore();
   const mk = ma > 0 ? ovalMask : faceMask;      // a turned head reaches past the front face's outline, so clips use a soft oval
   if (mk) { c.globalCompositeOperation = "destination-in"; c.drawImage(mk, -4, -4, 328, 328); c.globalCompositeOperation = "source-over"; }
   c.restore();
@@ -1729,6 +1734,55 @@ function drawGaze(cv, c) {
           sy = U + v * (D - U) - dy * w; sx = X - dx * w; }
         smp(sx - bx, sy - by, ((Y - by) * bw + (X - bx)) * 4);
       }
+    }
+  }
+  img.data.set(out); c.putImageData(img, bx, by);
+}
+// 4.24 real speaking (Ram, Dec 22: "lip sync look like robot movement let him have real speaking movement just like head turns",
+// "While speaking he need to look us and interactive ... like real human so according his faces every muscle need to work").
+// While he talks: eyes stay on you; the head nods on the stressed sounds and sways and tilts gently on his neck; brows lift
+// now and then on emphasis; cheeks rise into his smile (which lifts the lower eyelids a little); he blinks in the pauses.
+// Everything eases in when he starts and settles back to the still, centred face when he stops.
+const hd = { w: 0, env: 0, nodK: 0, nod: 0, browK: 0, brow: 0, cheek: 0, dir: 1, kickAt: 0, voiced: 0, blinkedPause: 0, gx: null, gy: null };
+function speakTick(t) {
+  const talking = !!face.sourceVis || lipQueue.length > 0 || face.jaw > 0.03;
+  hd.w += ((talking ? 1 : 0) - hd.w) * (talking ? 0.06 : 0.035);
+  const rise = face.jaw - hd.env; hd.env += (face.jaw - hd.env) * 0.08;
+  if (talking && rise > 0.16 && t > hd.kickAt) {                            // a stressed sound: a small nod, sometimes the brows too
+    hd.nodK = 0.55 + 0.45 * Math.random(); hd.dir = Math.random() < 0.5 ? -1 : 1; hd.kickAt = t + 260 + Math.random() * 420;
+    if (Math.random() < 0.35) hd.browK = 0.6 + 0.4 * Math.random(); }
+  hd.nodK *= 0.9; hd.browK *= 0.95;
+  hd.nod += (hd.nodK - hd.nod) * 0.22; hd.brow += (hd.browK - hd.brow) * 0.16;
+  hd.cheek += ((talking ? 0.35 + 0.55 * Math.max(0, face.wide) * Math.min(1, face.jaw * 3) : 0) - hd.cheek) * 0.1;
+  if (face.jaw > 0.1) hd.voiced = t;
+  if (talking && t - hd.voiced > 160 && t - hd.voiced < 240 && t - hd.blinkedPause > 2200 && Math.random() < 0.5) { hd.blinkedPause = t; face.nextBlink = Math.min(face.nextBlink, t); }   // blinks in the pauses
+}
+function speakXf(c, t) {                       // head on the neck: sway, tilt, nod, a touch closer on loud words
+  const w = hd.w; if (w < 0.002) return;
+  const x = w * (2.2 * Math.sin(t / 2100 + 1.3) + 0.9 * Math.sin(t / 830)), y = w * (1.0 * Math.sin(t / 1700) + 2.6 * hd.nod);
+  const r = w * (0.016 * Math.sin(t / 2600 + 0.7) + 0.006 * Math.sin(t / 1150 + 2) + 0.008 * hd.nod * hd.dir), s = 1 + w * 0.008 * hd.env;
+  c.translate(160 + x, 262 + y); c.rotate(r); c.scale(s, s); c.translate(-160, -262);
+}
+let rigBuf = null;
+function drawSpeakRig(cv, c) {                 // brows and cheeks: a smooth warp of the face canvas (positions from his 640 px video frame)
+  const B = hd.w * hd.brow, C = hd.w * hd.cheek; if (B < 0.02 && C < 0.02) return;
+  const sc = cv.width / 320, k = 328 / 640 * sc, f = v => (-4 + v * 328 / 640) * sc;
+  const bx = Math.floor(f(130)), by = Math.floor(f(225)), bw = Math.ceil(f(500)) - bx, bh = Math.ceil(f(435)) - by;
+  let img; try { img = c.getImageData(bx, by, bw, bh); } catch (e) { return; }
+  const src = img.data; if (!rigBuf || rigBuf.length !== src.length) rigBuf = new Uint8ClampedArray(src.length);
+  const out = rigBuf; out.set(src);
+  const G = (n, c0, sg) => { const a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = Math.exp(-Math.pow((i - c0) / sg, 2)); return a; };
+  const bLx = G(bw, f(215) - bx, 55 * k), bRx = G(bw, f(395) - bx, 50 * k), bY = G(bh, f(272) - by, 22 * k);   // brows
+  const cLx = G(bw, f(225) - bx, 45 * k), cRx = G(bw, f(410) - bx, 45 * k), cY = G(bh, f(385) - by, 35 * k);   // cheeks
+  const lb = -4.5 * B * k, lc = -4 * C * k, oc = 1.4 * C * k;
+  for (let Y = 0; Y < bh; Y++) {
+    const yb = bY[Y], yc = cY[Y]; if (yb < 0.01 && yc < 0.01) continue;
+    for (let X = 0; X < bw; X++) {
+      const gb = (bLx[X] + bRx[X]) * yb, gl = cLx[X] * yc, gr = cRx[X] * yc;
+      const dy = lb * gb + lc * (gl + gr), dx = oc * (gr - gl); if (Math.abs(dx) + Math.abs(dy) < 0.05) continue;
+      let sx = X - dx, sy = Y - dy; sx = Math.max(0, Math.min(bw - 1.001, sx)); sy = Math.max(0, Math.min(bh - 1.001, sy));
+      const xi = sx | 0, yi = sy | 0, fx = sx - xi, fy = sy - yi, i = (yi * bw + xi) * 4, j = i + bw * 4, o = (Y * bw + X) * 4;
+      for (let q = 0; q < 4; q++) out[o + q] = (src[i + q] * (1 - fx) + src[i + 4 + q] * fx) * (1 - fy) + (src[j + q] * (1 - fx) + src[j + 4 + q] * fx) * fy;
     }
   }
   img.data.set(out); c.putImageData(img, bx, by);
@@ -2094,7 +2148,7 @@ function faceLoop(t) {
   face.blinkAlpha = Math.min(1, pos / 1.5, (last - pos) / 3);                 // ease in from and back into the still photo
   if (BLINK_HOLD >= 0) { face.blinkIdx = BLINK_HOLD * last; face.blinkAlpha = 1; }
   face.blink = 0;
-  idleTick(t); moTick(t); gazeTick(t);
+  idleTick(t); moTick(t); gazeTick(t); speakTick(t);
   drawFace(face.open, face.blink, t);
   drawAura(t); drawBG(t);
   requestAnimationFrame(faceLoop);
@@ -2183,7 +2237,7 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.23";
+const VERSION = "4.24";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 <script src="lock.js"></script>
