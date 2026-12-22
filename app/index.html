@@ -1575,8 +1575,11 @@ const BLINK = AV2
   // 4.24 round 6 (Ram: "Blink still odd"): a face-driven blink. LivePortrait (free, open source) closed and opened his own eyelids on
   // his real straight face, step by step, so each frame is a true lid position, not a blend of two pictures; sharpened and
   // colour-matched to the live face. Frames 0-6 close, 6-12 open.
-  ? { n: 13, fw: 460, fh: 115, frames: null, fd: 1000 / 60, src: "blink4.jpg", mask: "blink4-mask.png", single: true,
-      box: [-4 + 250 * 328 / 960, -4 + 415 * 328 / 960, 460 * 328 / 960, 115 * 328 / 960] }
+  // Round 6b (Ram: "frames 2 to 7 ... in the edge old eye traces"): the new lids now cover the whole eye up to the crease and down to
+  // the lower lash line at full strength, with only a thin soft edge, and the halfway frame is a pure warp (no mix of two pictures),
+  // so no trace of the open eye shows through as the lids move.
+  ? { n: 13, fw: 500, fh: 140, frames: null, fd: 1000 / 60, src: "blink5.jpg", mask: "blink5-mask.png", single: true,
+      box: [-4 + 230 * 328 / 960, -4 + 405 * 328 / 960, 500 * 328 / 960, 140 * 328 / 960] }
   : { n: 27, fw: 460, fh: 120, frames: null, fd: 1000 / 24 / 1.2, src: "blink.jpg", mask: "blink-mask.png",
       box: [-4 + 150 * 328 / 960, -4 + 370 * 328 / 960, 690 * 328 / 960, 180 * 328 / 960] };
 function blinkPrep() {
