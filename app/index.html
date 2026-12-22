@@ -1572,10 +1572,10 @@ function drawFace(open, blink = 0, t = 0) {
 const BLINK = AV2
   // 4.17.1 (Ram: "Straight face some time freeze. Like only photo"): his own eyelids close and open over the still face,
   // a quick single blink every 2.5-6 s, so the straight face is never a frozen photo. Frames: eyelid warp of his face.
-  // 4.24 round 5 (Ram: "Eye blink not good enough ... try to close and check how it look odd"): his real closed eyelids, taken from
-  // a moment in his own Flow take where his eyes close, lined up on the straight face and colour-matched; the frames in between
-  // are an optical-flow morph from his open eyes to those real closed lids, so lids, lashes and skin are all his own.
-  ? { n: 13, fw: 460, fh: 115, frames: null, fd: 1000 / 60, src: "blink3.jpg", mask: "blink3-mask.png", single: true,
+  // 4.24 round 6 (Ram: "Blink still odd"): a face-driven blink. LivePortrait (free, open source) closed and opened his own eyelids on
+  // his real straight face, step by step, so each frame is a true lid position, not a blend of two pictures; sharpened and
+  // colour-matched to the live face. Frames 0-6 close, 6-12 open.
+  ? { n: 13, fw: 460, fh: 115, frames: null, fd: 1000 / 60, src: "blink4.jpg", mask: "blink4-mask.png", single: true,
       box: [-4 + 250 * 328 / 960, -4 + 415 * 328 / 960, 460 * 328 / 960, 115 * 328 / 960] }
   : { n: 27, fw: 460, fh: 120, frames: null, fd: 1000 / 24 / 1.2, src: "blink.jpg", mask: "blink-mask.png",
       box: [-4 + 150 * 328 / 960, -4 + 370 * 328 / 960, 690 * 328 / 960, 180 * 328 / 960] };
