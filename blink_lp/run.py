@@ -1,7 +1,7 @@
 # Eye-only retargeting of DIYAN's straight face with LivePortrait (CPU): eye-open ratios from his own down to closed.
 import sys, os, time, cv2, numpy as np, torch
 T0 = time.time(); P = lambda *a: print(f'[{time.time()-T0:6.1f}s]', *a, flush=True)
-torch.set_num_threads(4)
+torch.set_num_threads(2)
 os.chdir('LivePortrait'); sys.path.insert(0, '.')
 from src.config.inference_config import InferenceConfig
 from src.config.crop_config import CropConfig

@@ -25,8 +25,8 @@ jobs:
           cd LivePortrait
           python -c "from huggingface_hub import snapshot_download; snapshot_download('KwaiVGI/LivePortrait', local_dir='pretrained_weights', ignore_patterns=['*.git*','README.md','docs/*'])"
       - name: Run
-        timeout-minutes: 25
-        env: { OMP_NUM_THREADS: '4', PYTHONUNBUFFERED: '1' }
+        timeout-minutes: 12
+        env: { OMP_NUM_THREADS: '1', PYTHONUNBUFFERED: '1' }
         run: python -u blink_lp/run.py
       - name: Save frames
         run: |
