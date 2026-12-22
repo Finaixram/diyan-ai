@@ -1557,8 +1557,8 @@ function drawFace(open, blink = 0, t = 0) {
     else c.drawImage(warpPatch(), -4 + x0 * m, -4 + y0 * m, w * m, h * m);
   }
   c.globalAlpha = 1;
-  if (!AV2 && ma === 0 && face.blinkIdx != null && face.blinkIdx >= 0) drawBlink(c);
-  else if (ma < 0.5) { const M = c.getTransform(); c.save(); c.setTransform(1, 0, 0, 1, 0, 0); drawGaze(cv, c, M, ma === 0 ? face.blinkAmt || 0 : 0); c.restore(); }   // 4.24: his own eyelids blink on the live picture, following the head
+  if (ma === 0 && face.blinkIdx != null && face.blinkIdx >= 0) drawBlink(c);   // 4.24 round 4 (Ram: "make it real like last time"): the real blink frames again, moving with his head
+  else if (ma < 0.5) { const M = c.getTransform(); c.save(); c.setTransform(1, 0, 0, 1, 0, 0); drawGaze(cv, c, M, 0); c.restore(); }
   if (AV2 && ma === 0) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); drawSpeakRig(cv, c); c.restore(); }   // 4.24: brows and cheeks work as he speaks
   c.restore();
   const mk = ma > 0 ? ovalMask : faceMask;      // a turned head reaches past the front face's outline, so clips use a soft oval
@@ -1883,7 +1883,7 @@ function warpMouth(jaw, wide, press) {
         // just his two front baby teeth, side by side and the same size, a little bigger, in a soft natural off-white (never pure white),
         // a touch darker at the gum, slightly see-through at the biting edge, rounded corners and a fine line between them.
         const TW = 11, lx = (x - cx) / TW, inT = Math.abs(lx) < 1, tl = inT ? Math.abs(lx) * 2 - 1 : 0;   // tl: -1..1 across each tooth
-        const th = H < 1.8 ? 0 : Math.min(7, 0.8 * H) * (0.72 + 0.28 * Math.pow(Math.max(0, 1 - tl * tl), 0.35));
+        const th = H < 1.8 ? 0 : Math.min(5, 0.6 * H) * (0.72 + 0.28 * Math.pow(Math.max(0, 1 - tl * tl), 0.35));
         if (inT && yy < th) {
           const rim = Math.min(1, (th - yy) / 0.8), mid = Math.abs(lx) < 0.06 ? 0.72 : 1, sideSh = 1 - 0.14 * tl * tl;
           const gum = yy < 1 ? 0.9 + 0.1 * yy : 1, tip = yy > th - 1.4 ? 0.88 : 1;
@@ -2157,18 +2157,20 @@ function faceLoop(t) {
     if (t > face.nextBlink && !(mo.v || Math.hypot(gz.x, gz.y) > 0.12)) { face.blinkStart = t; face.dbl = Math.random() < 0.15;
       face.nextBlink = t + (face.dbl ? 560 : 300) + 2500 + Math.random() * 4500; }
     let q = face.blinkStart ? t - face.blinkStart : 1e9; if (face.dbl && q > 300 && q < 600) q -= 300;
-    face.blinkAmt = q < 80 ? Math.pow(q / 80, 1.4) : q < 115 ? 1 : q < 305 ? Math.pow(1 - (q - 115) / 190, 2.2) : 0;
-    if (BLINK_HOLD >= 0) face.blinkAmt = BLINK_HOLD;
+    // the 13 real frames: 0-6 close, 6-12 open; played on the clock as a quick close, short hold and slower open
+    const MID = 6, LAST = BLINK.n - 1; face.blinkIdx = !BLINK.frames ? -1 : q < 85 ? MID * Math.pow(q / 85, 1.2) : q < 120 ? MID : q < 320 ? MID + (LAST - MID) * (1 - Math.pow(1 - (q - 120) / 200, 1.8)) : -1;
+    face.blinkAlpha = face.blinkIdx < 0 ? 0 : Math.min(1, face.blinkIdx / 1.2, (LAST - face.blinkIdx) / 2.5);
+    if (BLINK_HOLD >= 0) { face.blinkIdx = BLINK_HOLD * LAST; face.blinkAlpha = 1; }
   }
   const last = BLINK.n - 1;
   if (!AV2 && t > face.nextBlink && BLINK.frames && !(BLINK.single && (mo.v || Math.hypot(gz.x, gz.y) > 0.12))) { face.blinkStart = t;   // Ram, Dec 18: "Make it blink twice": every blink is
     face.secondAt = BLINK.single ? 0 : t + last * BLINK.fd + 90;              // a double blink, the second just after the first (new face: one natural blink)
     face.nextBlink = (face.secondAt || t) + last * BLINK.fd + (BLINK.single ? 2500 + Math.random() * 3500 : 3000 + Math.random() * 3000); }   // repeats for as long as DIYAN is open
   if (face.secondAt && t >= face.secondAt) { face.blinkStart = face.secondAt; face.secondAt = 0; }
-  const pos = face.blinkStart ? (t - face.blinkStart) / BLINK.fd : 1e9;
+  if (!AV2) { const pos = face.blinkStart ? (t - face.blinkStart) / BLINK.fd : 1e9;
   face.blinkIdx = pos < last ? pos : -1;                                      // the real frames, in order
   face.blinkAlpha = Math.min(1, pos / 1.5, (last - pos) / 3);                 // ease in from and back into the still photo
-  if (BLINK_HOLD >= 0) { face.blinkIdx = BLINK_HOLD * last; face.blinkAlpha = 1; }
+  if (BLINK_HOLD >= 0) { face.blinkIdx = BLINK_HOLD * last; face.blinkAlpha = 1; } }
   face.blink = 0;
   idleTick(t); moTick(t); gazeTick(t); speakTick(t);
   drawFace(face.open, face.blink, t);
