@@ -1,7 +1,7 @@
 # Eye-only retargeting of DIYAN's straight face with LivePortrait (CPU): eye-open ratios from his own down to closed.
 import sys, os, time, cv2, numpy as np, torch
 T0 = time.time(); P = lambda *a: print(f'[{time.time()-T0:6.1f}s]', *a, flush=True)
-torch.set_num_threads(2)
+torch.set_num_threads(4)
 os.chdir('LivePortrait'); sys.path.insert(0, '.')
 from src.config.inference_config import InferenceConfig
 from src.config.crop_config import CropConfig
@@ -23,6 +23,7 @@ er = calc_eye_close_ratio(lmk[None]); s0 = float(np.mean(er)); print('source eye
 mask = prepare_paste_back(inf.mask_crop, ci['M_c2o'], dsize=(img.shape[1], img.shape[0]))
 os.makedirs('../blink_lp/out', exist_ok=True)
 for i, f in enumerate((2.4, 2.0, 1.7, 1.45, 1.25, 1.05, 0.88, 0.72, 0.6, 0.5, 0.42, 0.34)):
+    if os.path.exists(f'../blink_lp/out/eye_{i:02d}.png'): continue      # done in an earlier attempt
     with torch.no_grad():
         ratio = w.calc_combined_eye_ratio([[s0 * f]], lmk)
         x_d = w.stitching(x_s, x_s + w.retarget_eye(x_s, ratio))
