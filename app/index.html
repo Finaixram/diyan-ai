@@ -1578,8 +1578,11 @@ const BLINK = AV2
   // Round 6b (Ram: "frames 2 to 7 ... in the edge old eye traces"): the new lids now cover the whole eye up to the crease and down to
   // the lower lash line at full strength, with only a thin soft edge, and the halfway frame is a pure warp (no mix of two pictures),
   // so no trace of the open eye shows through as the lids move.
-  ? { n: 13, fw: 500, fh: 140, frames: null, fd: 1000 / 60, src: "blink5.jpg", mask: "blink5-mask.png", single: true,
-      box: [-4 + 230 * 328 / 960, -4 + 405 * 328 / 960, 500 * 328 / 960, 140 * 328 / 960] }
+  // Round 6c (Ram: circled eye corner, "Make eye blink little slow natural"): the corners and the skin under the eyes are now his own
+  // picture, moved with the lids (never a second copy of the old eye), only the lids themselves come from LivePortrait; 25 frames
+  // (0-12 close, 12-24 open), each a pure warp of its neighbour, so nothing doubles at any moment.
+  ? { n: 25, fw: 560, fh: 180, frames: null, fd: 1000 / 60, src: "blink6.jpg", mask: "blink6-mask.png", single: true, nearest: true,
+      box: [-4 + 200 * 328 / 960, -4 + 395 * 328 / 960, 560 * 328 / 960, 180 * 328 / 960] }
   : { n: 27, fw: 460, fh: 120, frames: null, fd: 1000 / 24 / 1.2, src: "blink.jpg", mask: "blink-mask.png",
       box: [-4 + 150 * 328 / 960, -4 + 370 * 328 / 960, 690 * 328 / 960, 180 * 328 / 960] };
 function blinkPrep() {
@@ -1592,9 +1595,9 @@ function blinkPrep() {
 }
 function drawBlink(c) {
   const F = BLINK.frames; if (!F || face.blinkIdx == null || face.blinkIdx < 0) return;
-  const i = Math.floor(face.blinkIdx), fr = face.blinkIdx - i, [x, y, w, h] = BLINK.box, a = face.blinkAlpha;
+  const i = BLINK.nearest ? Math.round(face.blinkIdx) : Math.floor(face.blinkIdx), fr = face.blinkIdx - i, [x, y, w, h] = BLINK.box, a = face.blinkAlpha;
   c.globalAlpha = a; c.drawImage(F[i], x, y, w, h);
-  if (fr > 0.02 && i + 1 < F.length) { c.globalAlpha = a * fr; c.drawImage(F[i + 1], x, y, w, h); }
+  if (!BLINK.nearest && fr > 0.02 && i + 1 < F.length) { c.globalAlpha = a * fr; c.drawImage(F[i + 1], x, y, w, h); }   // the new blink never mixes two frames
   c.globalAlpha = 1;
 }
 // v4.9 round 5 (Ram: "Inside the circle I see some dark around diyan face make it disappear only diyan face"): a soft
@@ -2166,11 +2169,12 @@ function faceLoop(t) {
   if (AV2) {                                   // 4.24 natural blink (Ram: "Blink look odd not natural blink"): his own lids on the live picture,
     // a quick close (about 80 ms), a short hold, a slower open (about 190 ms), now and then a double blink; every 2.5-7 s
     if (t > face.nextBlink && !(mo.v || Math.hypot(gz.x, gz.y) > 0.12)) { face.blinkStart = t; face.dbl = Math.random() < 0.15;
-      face.nextBlink = t + (face.dbl ? 560 : 300) + 2500 + Math.random() * 4500; }
-    let q = face.blinkStart ? t - face.blinkStart : 1e9; if (face.dbl && q > 300 && q < 600) q -= 300;
+      face.nextBlink = t + (face.dbl ? 840 : 420) + 2500 + Math.random() * 4500; }
+    let q = face.blinkStart ? t - face.blinkStart : 1e9; if (face.dbl && q > 420 && q < 840) q -= 420;
     // the 13 real frames: 0-6 close, 6-12 open; played on the clock as a quick close, short hold and slower open
-    const MID = 6, LAST = BLINK.n - 1; face.blinkIdx = !BLINK.frames ? -1 : q < 85 ? MID * Math.pow(q / 85, 1.2) : q < 120 ? MID : q < 320 ? MID + (LAST - MID) * (1 - Math.pow(1 - (q - 120) / 200, 1.8)) : -1;
-    face.blinkAlpha = face.blinkIdx < 0 ? 0 : Math.min(1, face.blinkIdx / 1.2, (LAST - face.blinkIdx) / 2.5);
+    // a toddler's blink, a touch slower (about 0.4 s): a quick close, a short rest, a softer, slower open
+    const MID = (BLINK.n - 1) / 2, LAST = BLINK.n - 1; face.blinkIdx = !BLINK.frames ? -1 : q < 130 ? MID * Math.pow(q / 130, 1.3) : q < 180 ? MID : q < 400 ? MID + (LAST - MID) * (1 - Math.pow(1 - (q - 180) / 220, 2)) : -1;
+    face.blinkAlpha = face.blinkIdx < 0 ? 0 : BLINK.nearest ? 1 : Math.min(1, face.blinkIdx / 1.2, (LAST - face.blinkIdx) / 2.5);   // the new frames start and end on his own open eyes
     if (BLINK_HOLD >= 0) { face.blinkIdx = BLINK_HOLD * LAST; face.blinkAlpha = 1; }
   }
   const last = BLINK.n - 1;
