@@ -19,7 +19,7 @@ jobs:
         run: |
           pip install --index-url https://download.pytorch.org/whl/cpu torch torchvision
           grep -v -i -E "onnxruntime|gradio" LivePortrait/requirements_base.txt > req.txt || true
-          pip install -r req.txt onnxruntime "huggingface_hub[cli]"
+          pip install -r req.txt onnxruntime requests tqdm scipy pillow "huggingface_hub[cli]"
       - name: Weights
         run: |
           cd LivePortrait
