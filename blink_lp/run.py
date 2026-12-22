@@ -10,6 +10,7 @@ from src.utils.cropper import Cropper
 from src.utils.crop import prepare_paste_back, paste_back
 from src.utils.retargeting_utils import calc_eye_close_ratio
 inf = InferenceConfig(); crop = CropConfig()
+if hasattr(crop, 'scale'): crop.scale = 1.8          # tighter crop: more pixels on his eyes
 for o in (inf, crop):
     if hasattr(o, 'flag_force_cpu'): o.flag_force_cpu = True
 P('config', getattr(inf,'flag_force_cpu',None), getattr(inf,'device_id',None))
@@ -21,7 +22,7 @@ x_s_info = w.get_kp_info(I_s); f_s = w.extract_feature_3d(I_s); x_s = w.transfor
 er = calc_eye_close_ratio(lmk[None]); s0 = float(np.mean(er)); print('source eye ratio', er, s0)
 mask = prepare_paste_back(inf.mask_crop, ci['M_c2o'], dsize=(img.shape[1], img.shape[0]))
 os.makedirs('../blink_lp/out', exist_ok=True)
-for i, f in enumerate((1.0, 0.85, 0.68, 0.5, 0.34, 0.2, 0.1, 0.04, 0.0)):
+for i, f in enumerate((2.4, 2.0, 1.7, 1.45, 1.25, 1.05, 0.88, 0.72, 0.6, 0.5, 0.42, 0.34)):
     with torch.no_grad():
         ratio = w.calc_combined_eye_ratio([[s0 * f]], lmk)
         x_d = w.stitching(x_s, x_s + w.retarget_eye(x_s, ratio))
