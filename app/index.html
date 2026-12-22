@@ -1439,8 +1439,10 @@ async function speakGemini(text) {
   const band = (lo, hi) => { let s = 0, n = 0; for (let i = Math.floor(lo / hz); i <= Math.min(freq.length - 1, Math.ceil(hi / hz)); i++) { s += Math.pow(10, freq[i] / 10); n++; } return s / Math.max(1, n); };
   // the voice's own sound decides the shape: loudness opens the jaw, 1st vs 2nd formant energy picks spread (e, i)
   // or round (o, u), strong hiss (s, sh, f) narrows the mouth, near-silence closes the lips
+  let env = 0;
   face.sourceVis = () => { an.getFloatTimeDomainData(data); an.getFloatFrequencyData(freq);
-    let sum = 0; for (const v of data) sum += v * v; const lvl = Math.min(0.85, Math.sqrt(sum / data.length) * 4.2);   // 4.23: gentler, so the mouth never gapes
+    let sum = 0; for (const v of data) sum += v * v; const raw = Math.min(0.85, Math.sqrt(sum / data.length) * 4.2);   // 4.23: gentler, so the mouth never gapes
+    env = raw > env ? env + (raw - env) * 0.6 : env + (raw - env) * 0.22; const lvl = env;   // 4.24 (Ram: "lip sync look like robot movement"): opens fast, closes softly, no flutter
     const f1 = band(250, 900), f2 = band(1100, 2800), hiss = band(4000, 8000);
     let wide = Math.max(-1, Math.min(1, (Math.log10((f2 + 1e-12) / (f1 + 1e-12)) + 1.0) * 1.1)), jaw = lvl;
     if (hiss > f1 * 0.6) { jaw *= 0.35; wide = 0.55; }
@@ -1533,6 +1535,7 @@ function drawFace(open, blink = 0, t = 0) {
   const hi = faceHi.complete && faceHi.naturalWidth ? faceHi : faceImg, hs = hi.naturalWidth / 320;
   const talk = face.jaw > 0.05 ? 1 : 0.4;            // head moves a little more while talking
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); c.save(); c.scale(cv.width / 320, cv.height / 320);
+  c.save(); if (AV2) speakXf(c, t);                    // 4.24: while he talks the head nods and sways with the words
   c.imageSmoothingQuality = "high";
   if (!AV2) { c.translate(160 + Math.sin(t / 900) * 2 * talk, 160 + Math.sin(t / 1300) * 1.5 * talk); c.rotate(Math.sin(t / 1700) * 0.012 * talk); c.translate(-160, -160); }   // 4.17.1 (Ram: "Face should fixed location when straight face"): the new face never drifts
   const ma = moAlpha(t), live = idleOk();
@@ -1554,8 +1557,10 @@ function drawFace(open, blink = 0, t = 0) {
     else c.drawImage(warpPatch(), -4 + x0 * m, -4 + y0 * m, w * m, h * m);
   }
   c.globalAlpha = 1;
-  if (ma === 0 && face.blinkIdx != null && face.blinkIdx >= 0) drawBlink(c);
-  else if (ma < 0.5) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); drawGaze(cv, c); c.restore(); }
+  if (ma === 0 && face.blinkIdx != null && face.blinkIdx >= 0) drawBlink(c);   // 4.24 round 4 (Ram: "make it real like last time"): the real blink frames again, moving with his head
+  else if (ma < 0.5) { const M = c.getTransform(); c.save(); c.setTransform(1, 0, 0, 1, 0, 0); drawGaze(cv, c, M, 0); c.restore(); }
+  if (AV2 && ma === 0) { c.save(); c.setTransform(1, 0, 0, 1, 0, 0); drawSpeakRig(cv, c); c.restore(); }   // 4.24: brows and cheeks work as he speaks
+  c.restore();
   const mk = ma > 0 ? ovalMask : faceMask;      // a turned head reaches past the front face's outline, so clips use a soft oval
   if (mk) { c.globalCompositeOperation = "destination-in"; c.drawImage(mk, -4, -4, 328, 328); c.globalCompositeOperation = "source-over"; }
   c.restore();
@@ -1567,8 +1572,17 @@ function drawFace(open, blink = 0, t = 0) {
 const BLINK = AV2
   // 4.17.1 (Ram: "Straight face some time freeze. Like only photo"): his own eyelids close and open over the still face,
   // a quick single blink every 2.5-6 s, so the straight face is never a frozen photo. Frames: eyelid warp of his face.
-  ? { n: 13, fw: 400, fh: 115, frames: null, fd: 1000 / 60, src: "blink2.jpg", mask: "blink2-mask.png", single: true,
-      box: [-4 + 280 * 328 / 960, -4 + 415 * 328 / 960, 400 * 328 / 960, 115 * 328 / 960] }
+  // 4.24 round 6 (Ram: "Blink still odd"): a face-driven blink. LivePortrait (free, open source) closed and opened his own eyelids on
+  // his real straight face, step by step, so each frame is a true lid position, not a blend of two pictures; sharpened and
+  // colour-matched to the live face. Frames 0-6 close, 6-12 open.
+  // Round 6b (Ram: "frames 2 to 7 ... in the edge old eye traces"): the new lids now cover the whole eye up to the crease and down to
+  // the lower lash line at full strength, with only a thin soft edge, and the halfway frame is a pure warp (no mix of two pictures),
+  // so no trace of the open eye shows through as the lids move.
+  // Round 6c (Ram: circled eye corner, "Make eye blink little slow natural"): the corners and the skin under the eyes are now his own
+  // picture, moved with the lids (never a second copy of the old eye), only the lids themselves come from LivePortrait; 25 frames
+  // (0-12 close, 12-24 open), each a pure warp of its neighbour, so nothing doubles at any moment.
+  ? { n: 25, fw: 560, fh: 180, frames: null, fd: 1000 / 60, src: "blink6.jpg", mask: "blink6-mask.png", single: true, nearest: true,
+      box: [-4 + 200 * 328 / 960, -4 + 395 * 328 / 960, 560 * 328 / 960, 180 * 328 / 960] }
   : { n: 27, fw: 460, fh: 120, frames: null, fd: 1000 / 24 / 1.2, src: "blink.jpg", mask: "blink-mask.png",
       box: [-4 + 150 * 328 / 960, -4 + 370 * 328 / 960, 690 * 328 / 960, 180 * 328 / 960] };
 function blinkPrep() {
@@ -1581,9 +1595,9 @@ function blinkPrep() {
 }
 function drawBlink(c) {
   const F = BLINK.frames; if (!F || face.blinkIdx == null || face.blinkIdx < 0) return;
-  const i = Math.floor(face.blinkIdx), fr = face.blinkIdx - i, [x, y, w, h] = BLINK.box, a = face.blinkAlpha;
+  const i = BLINK.nearest ? Math.round(face.blinkIdx) : Math.floor(face.blinkIdx), fr = face.blinkIdx - i, [x, y, w, h] = BLINK.box, a = face.blinkAlpha;
   c.globalAlpha = a; c.drawImage(F[i], x, y, w, h);
-  if (fr > 0.02 && i + 1 < F.length) { c.globalAlpha = a * fr; c.drawImage(F[i + 1], x, y, w, h); }
+  if (!BLINK.nearest && fr > 0.02 && i + 1 < F.length) { c.globalAlpha = a * fr; c.drawImage(F[i + 1], x, y, w, h); }   // the new blink never mixes two frames
   c.globalAlpha = 1;
 }
 // v4.9 round 5 (Ram: "Inside the circle I see some dark around diyan face make it disappear only diyan face"): a soft
@@ -1703,19 +1717,20 @@ function gazeTick(t) {
   if (gz.hold.length === 2) { gz.x = gz.tx; gz.y = gz.ty; }
 }
 // the eye warp runs on the face canvas itself, so it moves the eyes of whatever is showing: the live video or the photo
-function drawGaze(cv, c) {
-  if (!AV2 || (Math.abs(gz.x) < 0.01 && Math.abs(gz.y) < 0.01)) return;
-  const sc = cv.width / 320, f = v => (-4 + v * 328 / 960) * sc;         // 960 px still coords -> canvas pixels
-  const bx = Math.floor(f(280)), by = Math.floor(f(415)), bw = Math.ceil(f(680)) - bx, bh = Math.ceil(f(530)) - by;
+function drawGaze(cv, c, M, bl = 0) {
+  if (!AV2 || (Math.abs(gz.x) < 0.01 && Math.abs(gz.y) < 0.01 && bl < 0.01)) return;
+  const sc = M ? M.a : cv.width / 320, p = v => -4 + v * 328 / 960, cx0 = p(480), cy0 = p(480);   // 960 px still coords -> canvas pixels, through the head's own move
+  const ox = M ? M.a * cx0 + M.c * cy0 + M.e - sc * cx0 : 0, oy = M ? M.b * cx0 + M.d * cy0 + M.f - sc * cy0 : 0, f = v => p(v) * sc, fX = v => f(v) + ox, fY = v => f(v) + oy;
+  const bx = Math.floor(fX(280)), by = Math.floor(fY(410)), bw = Math.ceil(fX(680)) - bx, bh = Math.ceil(fY(530)) - by;
   let img; try { img = c.getImageData(bx, by, bw, bh); } catch (e) { return; }
   const src = img.data; if (!gz.buf || gz.buf.length !== src.length) gz.buf = new Uint8ClampedArray(src.length);
   const out = gz.buf; out.set(src); const g = sc * 328 / 960;
-  const dx = -13 * g * gz.x, dy = 5 * g * gz.y, lid = gz.y > 0 ? 0.3 * gz.y : 0.16 * gz.y;   // + x = our right; + y = down
+  const dx = -13 * g * gz.x, dy = 5 * g * gz.y, lid = Math.max(gz.y > 0 ? 0.3 * gz.y : 0.16 * gz.y, bl);   // + x = our right; + y = down; bl = blink
   const smp = (sx, sy, o) => { sx = Math.max(0, Math.min(bw - 1.001, sx)); sy = Math.max(0, Math.min(bh - 1.001, sy));
     const xi = sx | 0, yi = sy | 0, fx = sx - xi, fy = sy - yi, i = (yi * bw + xi) * 4, j = i + bw * 4;
     for (let q = 0; q < 3; q++) out[o + q] = (src[i + q] * (1 - fx) + src[i + 4 + q] * fx) * (1 - fy) + (src[j + q] * (1 - fx) + src[j + 4 + q] * fx) * fy; };
   for (const e0 of GZ_EYES0) {
-    const e = { xl: f(e0.xl), xr: f(e0.xr), yl: f(e0.yl), yr: f(e0.yr), Uc: f(e0.Uc), Dc: f(e0.Dc) };
+    const e = { xl: fX(e0.xl), xr: fX(e0.xr), yl: fY(e0.yl), yr: fY(e0.yr), Uc: fY(e0.Uc), Dc: fY(e0.Dc) };
     const xm = (e.xl + e.xr) / 2, half = (e.xr - e.xl) / 2;
     for (let X = Math.floor(e.xl) - 2; X <= Math.ceil(e.xr) + 2; X++) {
       const s = Math.min(1, Math.abs(X - xm) / half), line = e.yl + (e.yr - e.yl) * (X - e.xl) / (e.xr - e.xl);
@@ -1724,11 +1739,61 @@ function drawGaze(cv, c) {
       for (let Y = Math.floor(Cr); Y <= Math.ceil(D); Y++) {
         if (Y - by < 0 || Y - by >= bh || X - bx < 0 || X - bx >= bw) continue;
         let sy, sx = X;
-        if (Y < E) sy = Cr + (Y - Cr) * (U - Cr) / Math.max(E - Cr, 1e-3);
+        if (Y < E) { sy = Cr + (Y - Cr) * (U - Cr) / Math.max(E - Cr, 1e-3); if (bl > 0.25 && Y > U - 2 * g) { const m = 0.55 * bl * hw * Math.min(1, (Y - U + 2 * g) / (4 * g)); sy += (Cr + 0.45 * (U - Cr) - sy) * m; } }   // the closing lid is smooth skin, not stretched lashes
         else { const v = (Y - E) / Math.max(D - E, 0.5), w = Math.pow(Math.sin(Math.PI * Math.min(1, Math.max(0, v))), 0.6) * hw;
           sy = U + v * (D - U) - dy * w; sx = X - dx * w; }
-        smp(sx - bx, sy - by, ((Y - by) * bw + (X - bx)) * 4);
+        const o = ((Y - by) * bw + (X - bx)) * 4; smp(sx - bx, sy - by, o);
+        if (bl > 0.15) { const dl = Math.abs(Y - E) / (2.2 * g); if (dl < 1) { const k = 1 - 0.38 * bl * (1 - dl) * hw; out[o] *= k; out[o + 1] *= k; out[o + 2] *= k; } }   // lashes at the lid's edge
       }
+    }
+  }
+  img.data.set(out); c.putImageData(img, bx, by);
+}
+// 4.24 real speaking (Ram, Dec 22: "lip sync look like robot movement let him have real speaking movement just like head turns",
+// "While speaking he need to look us and interactive ... like real human so according his faces every muscle need to work").
+// While he talks: eyes stay on you; the head nods on the stressed sounds and sways and tilts gently on his neck; brows lift
+// now and then on emphasis; cheeks rise into his smile (which lifts the lower eyelids a little); he blinks in the pauses.
+// Everything eases in when he starts and settles back to the still, centred face when he stops.
+const hd = { w: 0, env: 0, nodK: 0, nod: 0, browK: 0, brow: 0, cheek: 0, dir: 1, kickAt: 0, voiced: 0, blinkedPause: 0, gx: null, gy: null };
+function speakTick(t) {
+  const talking = !!face.sourceVis || lipQueue.length > 0 || face.jaw > 0.03;
+  hd.w += ((talking ? 1 : 0) - hd.w) * (talking ? 0.06 : 0.035);
+  const rise = face.jaw - hd.env; hd.env += (face.jaw - hd.env) * 0.08;
+  if (talking && rise > 0.16 && t > hd.kickAt) {                            // a stressed sound: a small nod, sometimes the brows too
+    hd.nodK = 0.55 + 0.45 * Math.random(); hd.dir = Math.random() < 0.5 ? -1 : 1; hd.kickAt = t + 260 + Math.random() * 420;
+    if (Math.random() < 0.35) hd.browK = 0.6 + 0.4 * Math.random(); }
+  hd.nodK *= 0.9; hd.browK *= 0.95;
+  hd.nod += (hd.nodK - hd.nod) * 0.22; hd.brow += (hd.browK - hd.brow) * 0.16;
+  hd.cheek += ((talking ? 0.35 + 0.55 * Math.max(0, face.wide) * Math.min(1, face.jaw * 3) : 0) - hd.cheek) * 0.1;
+  if (face.jaw > 0.1) hd.voiced = t;
+  if (talking && t - hd.voiced > 160 && t - hd.voiced < 240 && t - hd.blinkedPause > 2200 && Math.random() < 0.5) { hd.blinkedPause = t; face.nextBlink = Math.min(face.nextBlink, t); }   // blinks in the pauses
+}
+function speakXf(c, t) {                       // head on the neck: sway, tilt, nod, a touch closer on loud words
+  const w = hd.w; if (w < 0.002) return;
+  const x = w * (2.2 * Math.sin(t / 2100 + 1.3) + 0.9 * Math.sin(t / 830)), y = w * (1.0 * Math.sin(t / 1700) + 2.6 * hd.nod);
+  const r = w * (0.016 * Math.sin(t / 2600 + 0.7) + 0.006 * Math.sin(t / 1150 + 2) + 0.008 * hd.nod * hd.dir), s = 1 + w * 0.008 * hd.env;
+  c.translate(160 + x, 262 + y); c.rotate(r); c.scale(s, s); c.translate(-160, -262);
+}
+let rigBuf = null;
+function drawSpeakRig(cv, c) {                 // brows and cheeks: a smooth warp of the face canvas (positions from his 640 px video frame)
+  const B = hd.w * hd.brow, C = hd.w * hd.cheek; if (B < 0.02 && C < 0.02) return;
+  const sc = cv.width / 320, k = 328 / 640 * sc, f = v => (-4 + v * 328 / 640) * sc;
+  const bx = Math.floor(f(130)), by = Math.floor(f(225)), bw = Math.ceil(f(500)) - bx, bh = Math.ceil(f(435)) - by;
+  let img; try { img = c.getImageData(bx, by, bw, bh); } catch (e) { return; }
+  const src = img.data; if (!rigBuf || rigBuf.length !== src.length) rigBuf = new Uint8ClampedArray(src.length);
+  const out = rigBuf; out.set(src);
+  const G = (n, c0, sg) => { const a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = Math.exp(-Math.pow((i - c0) / sg, 2)); return a; };
+  const bLx = G(bw, f(215) - bx, 55 * k), bRx = G(bw, f(395) - bx, 50 * k), bY = G(bh, f(272) - by, 22 * k);   // brows
+  const cLx = G(bw, f(225) - bx, 45 * k), cRx = G(bw, f(410) - bx, 45 * k), cY = G(bh, f(385) - by, 35 * k);   // cheeks
+  const lb = -4.5 * B * k, lc = -4 * C * k, oc = 1.4 * C * k;
+  for (let Y = 0; Y < bh; Y++) {
+    const yb = bY[Y], yc = cY[Y]; if (yb < 0.01 && yc < 0.01) continue;
+    for (let X = 0; X < bw; X++) {
+      const gb = (bLx[X] + bRx[X]) * yb, gl = cLx[X] * yc, gr = cRx[X] * yc;
+      const dy = lb * gb + lc * (gl + gr), dx = oc * (gr - gl); if (Math.abs(dx) + Math.abs(dy) < 0.05) continue;
+      let sx = X - dx, sy = Y - dy; sx = Math.max(0, Math.min(bw - 1.001, sx)); sy = Math.max(0, Math.min(bh - 1.001, sy));
+      const xi = sx | 0, yi = sy | 0, fx = sx - xi, fy = sy - yi, i = (yi * bw + xi) * 4, j = i + bw * 4, o = (Y * bw + X) * 4;
+      for (let q = 0; q < 4; q++) out[o + q] = (src[i + q] * (1 - fx) + src[i + 4 + q] * fx) * (1 - fy) + (src[j + q] * (1 - fx) + src[j + 4 + q] * fx) * fy;
     }
   }
   img.data.set(out); c.putImageData(img, bx, by);
@@ -1790,15 +1855,15 @@ function warpPatch() {
 const seamAt = x => { const i = Math.max(0, Math.min(seam.length - 1.001, x)), a = i | 0; return seam[a] + (seam[Math.min(seam.length - 1, a + 1)] - seam[a]) * (i - a); };
 function warpMouth(jaw, wide, press) {
   const { x0, y0, w, h } = WARP, src = warpBase.data, out = warpOut.data, cx = 162 - x0, W2 = w * WS, H2 = h * WS;
-  const gap = (AV2 ? 12 : 22) * jaw,   /* 4.23 (Ram: "Lips need improvement natural lips move"): a smaller, softer opening */ ow = 56 * (wide >= 0 ? 0.8 + 0.15 * wide : 0.8 + 0.32 * wide), round = Math.max(0, -wide);
+  const gap = (AV2 ? 14 : 22) * jaw,   /* 4.23 (Ram: "Lips need improvement natural lips move"): a smaller, softer opening */ ow = 56 * (wide >= 0 ? 0.8 + 0.15 * wide : 0.8 + 0.32 * wide), round = Math.max(0, -wide);
   const sample = (sx, sy, o) => {                                         // smooth (bilinear) read at 2x, so nothing looks pixelated
     sx = Math.max(0, Math.min(W2 - 1.001, (sx + 0.5) * WS - 0.5)); sy = Math.max(0, Math.min(H2 - 1.001, (sy + 0.5) * WS - 0.5));
     const xi = sx | 0, yi = sy | 0, fx = sx - xi, fy = sy - yi, i = (yi * W2 + xi) * 4, j = i + W2 * 4;
     for (let k = 0; k < 3; k++) out[o + k] = (src[i + k] * (1 - fx) + src[i + 4 + k] * fx) * (1 - fy) + (src[j + k] * (1 - fx) + src[j + 4 + k] * fx) * fy;
     out[o + 3] = 255; };
   for (let X = 0; X < W2; X++) {
-    const x = (X + 0.5) / WS - 0.5, u = (x - cx) / ow, prof = Math.abs(u) < 1 ? Math.pow(1 - u * u, round > 0.3 ? 0.35 : 0.6) : 0;
-    const G = gap * prof, U = G * 0.36, jd = (AV2 ? 9 : 15) * jaw * Math.exp(-Math.pow((x - cx) / 72, 2)), L = G * 0.64 + jd * 0.5, ys = seamAt(x);
+    const x = (X + 0.5) / WS - 0.5, u = (x - cx) / ow, prof = Math.abs(u) < 1 ? Math.pow(1 - u * u, round > 0.3 ? 0.35 : AV2 ? 0.85 : 0.6) : 0;
+    const G = gap * prof, U = G * 0.36, jd = (AV2 ? 10 : 15) * jaw * Math.exp(-Math.pow((x - cx) / 72, 2)), L = G * 0.64 + jd * 0.5, ys = seamAt(x);
     const top = ys - U, bot = ys + L;
     for (let Y = 0; Y < H2; Y++) {
       const y = (Y + 0.5) / WS - 0.5, o = (Y * W2 + X) * 4, near = Math.exp(-Math.pow((y - ys) / 16, 2));
@@ -1814,20 +1879,37 @@ function warpMouth(jaw, wide, press) {
       } else if (bot - top < 1.6) {                                        // corners: lips still touch, keep the photo as it is
         sample(sxx, y, o);
       } else {                                                             // the opening: warm red inside, never black
-        const t = (y - top) / Math.max(0.5, bot - top), e = Math.min(t, 1 - t) * 2, edge = Math.min(1, Math.abs(u) > 0.7 ? (1 - Math.abs(u)) / 0.3 : 1);
-        // 4.23 (Ram: "No black color inside mouth make it subtle", "Make it blend natural lips", "Don't make it bizarre"): the inside is
-        // his own lip colour (read just above and below the opening), only a little deeper towards the middle, so it blends in
+        // 4.24 (Ram: "There is teeth inside his mouth while talk nothing seems clear ensure it. Make it natural"): a real little
+        // mouth inside the opening: his small upper teeth, clear and ivory, each with a soft rounded edge; a hint of lower teeth
+        // when he opens wide; a warm red mouth behind them (deep, never black) and the tongue low down. All fade into shadow at the corners.
+        const H = bot - top, yy = y - top, t = yy / Math.max(0.5, H), au = Math.abs(u), side = Math.min(1, Math.max(0, (0.66 - au) / 0.28));
         sample(sxx, ys - 3, o); const ur = out[o], ug = out[o + 1], ub = out[o + 2]; sample(sxx, ys + 4, o);
-        const lr0 = (ur + out[o]) / 2, lg0 = (ug + out[o + 1]) / 2, lb0 = (ub + out[o + 2]) / 2, dk = 0.8 - 0.16 * Math.pow(e, 0.8);
-        let r = Math.max(96, lr0 * dk), g = Math.max(46, lg0 * dk * 0.94), b = Math.max(48, lb0 * dk * 0.96);
-        const TT = AV2 ? 0.3 : 0.22, TA = AV2 ? 0.38 : 0.28;              // v4.17: his new face shows his little top teeth when he talks, softly, never a white line
-        if (t < TT && G > (AV2 ? 6 : 9)) { const a = Math.pow(1 - t / TT, 0.7) * TA * edge; r += (226 - r) * a; g += (214 - g) * a; b += (204 - b) * a; }
-        if (t > 0.62 && G > 6) { const a = Math.min(1, (t - 0.62) / 0.25) * 0.3; r += (lr0 * 0.95 - r) * a; g += (lg0 * 0.88 - g) * a; b += (lb0 * 0.9 - b) * a; }  // tongue
-        if (t < 0.45) { const sh = 0.1 * (1 - t / 0.45); r *= 1 - sh; g *= 1 - sh; b *= 1 - sh; }   // soft shadow under the upper lip
+        const lr0 = (ur + out[o]) / 2, lg0 = (ug + out[o + 1]) / 2, lb0 = (ub + out[o + 2]) / 2;
+        // 4.24 round 5 (Ram: "inside mouth color look artificial make it natural"): a real child's mouth: soft pink-red at the lips'
+        // inner edge and the gum behind the teeth, deepening to a dark red at the back (never black), a pink tongue low in the middle
+        const e = Math.min(t, 1 - t) * 2, open = Math.min(1, H / 5), kd = Math.min(1, Math.pow(e, 0.45) * open * (0.85 + 0.15 * side));
+        const er = 134, eg = 58, eb = 62;                                      // inner lip edge: a moist deep pink-red
+        let r = er + (62 - er) * kd, g = eg + (24 - eg) * kd, b = eb + (28 - eb) * kd;
+        if (t < 0.25) { const a = (1 - t / 0.25) * 0.2 * side; r += (150 - r) * a; g += (70 - g) * a; b += (72 - b) * a; }   // gum behind the teeth
+        if (t > 0.6 && side > 0) { const a = Math.min(1, (t - 0.6) / 0.25) * side * Math.min(1, H / 4.5) * 0.75, hl = t < 0.75 ? 1.06 : 1;   // tongue, its top catching a little light
+          r += (176 * hl - r) * a; g += (90 * hl - g) * a; b += (90 * hl - b) * a; }
+        // 4.24 round 3 (Ram: "teeth only two was there in the visible size little bigger check same size. Teeth's look pure white ... make it natural"):
+        // just his two front baby teeth, side by side and the same size, a little bigger, in a soft natural off-white (never pure white),
+        // a touch darker at the gum, slightly see-through at the biting edge, rounded corners and a fine line between them.
+        const TW = 11, lx = (x - cx) / TW, inT = Math.abs(lx) < 1, tl = inT ? Math.abs(lx) * 2 - 1 : 0;   // tl: -1..1 across each tooth
+        const th = H < 1.8 ? 0 : Math.min(5, 0.6 * H) * (0.72 + 0.28 * Math.pow(Math.max(0, 1 - tl * tl), 0.35));
+        if (inT && yy < th) {
+          const rim = Math.min(1, (th - yy) / 0.8), mid = Math.abs(lx) < 0.06 ? 0.72 : 1, sideSh = 1 - 0.14 * tl * tl;
+          const gum = yy < 1 ? 0.9 + 0.1 * yy : 1, tip = yy > th - 1.4 ? 0.88 : 1;
+          const lit = mid * sideSh * gum, a = rim * (tip < 1 ? 0.82 : 1);
+          r += (216 * lit - r) * a; g += (203 * lit - g) * a; b += (182 * lit - b) * a;
+        }
+        else if (inT && H > 2.2 && yy < th + 1.2) { const sh = 0.32 * (1 - (yy - th) / 1.2); r *= 1 - sh; g *= 1 - sh; b *= 1 - sh; }   // shadow under the teeth
+        if (yy < 1.4 && !(inT && yy < th)) { const sh = 0.25 * (1 - yy / 1.4); r *= 1 - sh; g *= 1 - sh; b *= 1 - sh; }   // shadow under the upper lip
         const ein = Math.min(y - top, bot - y);                              // distance from the nearest lip edge
         sample(sxx, y - top < bot - y ? ys - 3 : ys + 3, o);                  // lip colour just outside this edge
-        const lr = out[o], lgc = out[o + 1], lb = out[o + 2], k = Math.min(1, Math.max(0, (ein - 0.5) / 2.5));   // inner lip edge: lip colour, slightly darker
-        r = lr * 0.9 * (1 - k) + r * k; g = lgc * 0.86 * (1 - k) + g * k; b = lb * 0.86 * (1 - k) + b * k;
+        const lr = out[o], lgc = out[o + 1], lb = out[o + 2], k = Math.min(1, Math.max(0, (ein - 0.2) / (y - top < bot - y ? 0.8 : 1.4)));   // inner lip edge: lip colour, slightly darker (thin at the top so the teeth show)
+        r = lr * 0.88 * (1 - k) + r * k; g = lgc * 0.84 * (1 - k) + g * k; b = lb * 0.84 * (1 - k) + b * k;
         const cov = Math.min(1, ein + 0.5); out[o] += (r - out[o]) * cov; out[o + 1] += (g - out[o + 1]) * cov; out[o + 2] += (b - out[o + 2]) * cov;
       }
     }
@@ -2084,17 +2166,28 @@ function faceLoop(t) {
   face.vj = face.vj * 0.55 + (tv[0] - face.jaw) * 0.38; face.jaw = Math.max(0, Math.min(1.05, face.jaw + face.vj));
   face.wide += (tv[1] - face.wide) * 0.22; face.press += (tv[2] - face.press) * (tv[2] > face.press ? 0.5 : 0.25);
   face.open = face.jaw;
+  if (AV2) {                                   // 4.24 natural blink (Ram: "Blink look odd not natural blink"): his own lids on the live picture,
+    // a quick close (about 80 ms), a short hold, a slower open (about 190 ms), now and then a double blink; every 2.5-7 s
+    if (t > face.nextBlink && !(mo.v || Math.hypot(gz.x, gz.y) > 0.12)) { face.blinkStart = t; face.dbl = Math.random() < 0.15;
+      face.nextBlink = t + (face.dbl ? 840 : 420) + 2500 + Math.random() * 4500; }
+    let q = face.blinkStart ? t - face.blinkStart : 1e9; if (face.dbl && q > 420 && q < 840) q -= 420;
+    // the 13 real frames: 0-6 close, 6-12 open; played on the clock as a quick close, short hold and slower open
+    // a toddler's blink, a touch slower (about 0.4 s): a quick close, a short rest, a softer, slower open
+    const MID = (BLINK.n - 1) / 2, LAST = BLINK.n - 1; face.blinkIdx = !BLINK.frames ? -1 : q < 130 ? MID * Math.pow(q / 130, 1.3) : q < 180 ? MID : q < 400 ? MID + (LAST - MID) * (1 - Math.pow(1 - (q - 180) / 220, 2)) : -1;
+    face.blinkAlpha = face.blinkIdx < 0 ? 0 : BLINK.nearest ? 1 : Math.min(1, face.blinkIdx / 1.2, (LAST - face.blinkIdx) / 2.5);   // the new frames start and end on his own open eyes
+    if (BLINK_HOLD >= 0) { face.blinkIdx = BLINK_HOLD * LAST; face.blinkAlpha = 1; }
+  }
   const last = BLINK.n - 1;
-  if (t > face.nextBlink && BLINK.frames && !(BLINK.single && (mo.v || Math.hypot(gz.x, gz.y) > 0.12))) { face.blinkStart = t;   // Ram, Dec 18: "Make it blink twice": every blink is
+  if (!AV2 && t > face.nextBlink && BLINK.frames && !(BLINK.single && (mo.v || Math.hypot(gz.x, gz.y) > 0.12))) { face.blinkStart = t;   // Ram, Dec 18: "Make it blink twice": every blink is
     face.secondAt = BLINK.single ? 0 : t + last * BLINK.fd + 90;              // a double blink, the second just after the first (new face: one natural blink)
     face.nextBlink = (face.secondAt || t) + last * BLINK.fd + (BLINK.single ? 2500 + Math.random() * 3500 : 3000 + Math.random() * 3000); }   // repeats for as long as DIYAN is open
   if (face.secondAt && t >= face.secondAt) { face.blinkStart = face.secondAt; face.secondAt = 0; }
-  const pos = face.blinkStart ? (t - face.blinkStart) / BLINK.fd : 1e9;
+  if (!AV2) { const pos = face.blinkStart ? (t - face.blinkStart) / BLINK.fd : 1e9;
   face.blinkIdx = pos < last ? pos : -1;                                      // the real frames, in order
   face.blinkAlpha = Math.min(1, pos / 1.5, (last - pos) / 3);                 // ease in from and back into the still photo
-  if (BLINK_HOLD >= 0) { face.blinkIdx = BLINK_HOLD * last; face.blinkAlpha = 1; }
+  if (BLINK_HOLD >= 0) { face.blinkIdx = BLINK_HOLD * last; face.blinkAlpha = 1; } }
   face.blink = 0;
-  idleTick(t); moTick(t); gazeTick(t);
+  idleTick(t); moTick(t); gazeTick(t); speakTick(t);
   drawFace(face.open, face.blink, t);
   drawAura(t); drawBG(t);
   requestAnimationFrame(faceLoop);
@@ -2183,7 +2276,7 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.23";
+const VERSION = "4.24";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 <script src="lock.js"></script>
