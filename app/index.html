@@ -1572,8 +1572,11 @@ function drawFace(open, blink = 0, t = 0) {
 const BLINK = AV2
   // 4.17.1 (Ram: "Straight face some time freeze. Like only photo"): his own eyelids close and open over the still face,
   // a quick single blink every 2.5-6 s, so the straight face is never a frozen photo. Frames: eyelid warp of his face.
-  ? { n: 13, fw: 400, fh: 115, frames: null, fd: 1000 / 60, src: "blink2.jpg", mask: "blink2-mask.png", single: true,
-      box: [-4 + 280 * 328 / 960, -4 + 415 * 328 / 960, 400 * 328 / 960, 115 * 328 / 960] }
+  // 4.24 round 5 (Ram: "Eye blink not good enough ... try to close and check how it look odd"): his real closed eyelids, taken from
+  // a moment in his own Flow take where his eyes close, lined up on the straight face and colour-matched; the frames in between
+  // are an optical-flow morph from his open eyes to those real closed lids, so lids, lashes and skin are all his own.
+  ? { n: 13, fw: 460, fh: 115, frames: null, fd: 1000 / 60, src: "blink3.jpg", mask: "blink3-mask.png", single: true,
+      box: [-4 + 250 * 328 / 960, -4 + 415 * 328 / 960, 460 * 328 / 960, 115 * 328 / 960] }
   : { n: 27, fw: 460, fh: 120, frames: null, fd: 1000 / 24 / 1.2, src: "blink.jpg", mask: "blink-mask.png",
       box: [-4 + 150 * 328 / 960, -4 + 370 * 328 / 960, 690 * 328 / 960, 180 * 328 / 960] };
 function blinkPrep() {
@@ -1876,9 +1879,14 @@ function warpMouth(jaw, wide, press) {
         const H = bot - top, yy = y - top, t = yy / Math.max(0.5, H), au = Math.abs(u), side = Math.min(1, Math.max(0, (0.66 - au) / 0.28));
         sample(sxx, ys - 3, o); const ur = out[o], ug = out[o + 1], ub = out[o + 2]; sample(sxx, ys + 4, o);
         const lr0 = (ur + out[o]) / 2, lg0 = (ug + out[o + 1]) / 2, lb0 = (ub + out[o + 2]) / 2;
-        const dep = 0.62 + 0.38 * Math.pow(Math.abs(t - 0.5) * 2, 1.5) + 0.25 * (1 - side);           // deeper in the middle and at the back corners
-        let r = 74 + 58 * (1 - dep * 0.8), g = 28 + 16 * (1 - dep * 0.8), b = 32 + 16 * (1 - dep * 0.8);                       // deep warm red, never black
-        if (t > 0.58) { const a = Math.min(1, (t - 0.58) / 0.3) * 0.5 * side; r += (168 - r) * a; g += (80 - g) * a; b += (84 - b) * a; }   // tongue
+        // 4.24 round 5 (Ram: "inside mouth color look artificial make it natural"): a real child's mouth: soft pink-red at the lips'
+        // inner edge and the gum behind the teeth, deepening to a dark red at the back (never black), a pink tongue low in the middle
+        const e = Math.min(t, 1 - t) * 2, open = Math.min(1, H / 5), kd = Math.min(1, Math.pow(e, 0.45) * open * (0.85 + 0.15 * side));
+        const er = 134, eg = 58, eb = 62;                                      // inner lip edge: a moist deep pink-red
+        let r = er + (62 - er) * kd, g = eg + (24 - eg) * kd, b = eb + (28 - eb) * kd;
+        if (t < 0.25) { const a = (1 - t / 0.25) * 0.2 * side; r += (150 - r) * a; g += (70 - g) * a; b += (72 - b) * a; }   // gum behind the teeth
+        if (t > 0.6 && side > 0) { const a = Math.min(1, (t - 0.6) / 0.25) * side * Math.min(1, H / 4.5) * 0.75, hl = t < 0.75 ? 1.06 : 1;   // tongue, its top catching a little light
+          r += (176 * hl - r) * a; g += (90 * hl - g) * a; b += (90 * hl - b) * a; }
         // 4.24 round 3 (Ram: "teeth only two was there in the visible size little bigger check same size. Teeth's look pure white ... make it natural"):
         // just his two front baby teeth, side by side and the same size, a little bigger, in a soft natural off-white (never pure white),
         // a touch darker at the gum, slightly see-through at the biting edge, rounded corners and a fine line between them.
