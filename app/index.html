@@ -1242,6 +1242,23 @@ function cleanNumber(n) {                           // 10-digit Indian number ->
 // Inside the DIYAN phone app, Chrome opens the page with the app as referrer; remember that for this session.
 if (/^android-app:\/\/com\.finaixram\.diyan/.test(document.referrer)) sessionStorage.setItem("diyan_in_app", "1");
 if (new URLSearchParams(location.search).get("app") === "1") { sessionStorage.setItem("diyan_in_app", "1"); sessionStorage.setItem("diyan_app2", "1"); }
+// 4.27: the floating DIYAN bubble in the phone app opens DIYAN with ?ask=<what Ram said> or ?do=ffstop.
+// Only the phone app knows this device's bubble key (sent to it once below), so a link from anyone else can't run anything.
+(() => {
+  const q = new URLSearchParams(location.search), inApp = q.get("app") === "1" || sessionStorage.getItem("diyan_in_app") === "1";
+  let key = localStorage.getItem("diyan_bubble_key");
+  if (inApp && !key) {
+    key = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, "0")).join("");
+    localStorage.setItem("diyan_bubble_key", key);
+    addEventListener("load", () => setTimeout(() => { try { viaApp("bubblekey", { k: key }); } catch (e) {} }, 2500), { once: true });
+  }
+  const ask = (q.get("ask") || "").trim().slice(0, 500), d = q.get("do");
+  if (!ask && d !== "ffstop") return;
+  history.replaceState(null, "", location.pathname + (q.get("app") === "1" ? "?app=1" : ""));
+  if (!key || q.get("k") !== key) return;            // not from Ram's own phone app: ignore
+  const run = () => { if (ask) handle(ask); else sendLaptop({ command: "ffstop" }); };
+  if (document.readyState === "complete") setTimeout(run, 700); else addEventListener("load", () => setTimeout(run, 700), { once: true });
+})();
 const inApp = () => sessionStorage.getItem("diyan_in_app") === "1";
 const handsFree = () => sessionStorage.getItem("diyan_app2") === "1";    // phone app 3.0.6+: does the jobs itself
 const NATIVE = ["alarm", "timer", "call", "sms", "whatsapp", "open", "camera", "calendar", "settings", "torch", "volume"];
