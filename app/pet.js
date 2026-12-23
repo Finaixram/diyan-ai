@@ -11,7 +11,8 @@
   const RUN_SPEED = 1.4;                 // pet heights-of-frame per second, matched to his steps so the feet don't slide
   const NAP_AFTER = 90000;               // no touch for this long: he falls asleep (this also rests the phone)
   const pick = () => { const p = localStorage.getItem("diyan_pet"); return p === "off" || PETS[p] ? p : "orange"; };
-  const hero = document.getElementById("hero");
+  const hero = document.getElementById("hero"), wide = matchMedia("(min-width:900px)");
+  const home = () => wide.matches ? hero.parentElement : hero;   // phone: beside DIYAN's face; laptop: the left panel
   let on = null;
 
   window.diyanPetHTML = () => `<div class="opt"><span>Pet on the DIYAN screen</span><select id="pet-sel" onchange="diyanPetSet(this.value)">` +
@@ -37,7 +38,9 @@
 .pet-tray.open{opacity:1;transform:none;pointer-events:auto}
 .pet-tray.r{right:6px;transform-origin:right bottom}.pet-tray.l{left:6px;transform-origin:left bottom}
 .pet-tray button{width:38px;height:38px;border-radius:50%;font-size:20px;line-height:1;display:grid;place-items:center;background:rgba(6,14,30,.72);border:1px solid rgba(34,211,238,.5);box-shadow:0 0 12px rgba(34,211,238,.3)}
-@media (min-width:900px){.pet{--ps:200px}}
+/* laptop: he plays on the floor of the left panel, under the buttons; on a short window the panel closes up to make room */
+@media (min-width:900px){.side.haspet{position:relative}.side.haspet > :not(.hero):not(.pet){z-index:2}.side > .pet{bottom:8px;--ps:clamp(150px,calc(100vh - 600px),260px)}.side > .pet-tray{bottom:14px}}
+@media (min-width:900px) and (max-height:749px){.side.haspet{padding-top:12px;gap:8px}.side.haspet .hero{height:296px}.side.haspet .note{display:none}.side > .pet{--ps:clamp(110px,calc(100vh - 480px),180px)}.pet-tray{grid-template-columns:repeat(3,34px)}.pet-tray button{width:34px;height:34px;font-size:18px}}
 @media (max-width:999px) and (orientation:landscape) and (max-height:560px){.pet{--ps:128px}}
 @media (max-width:899px) and (max-height:620px) and (orientation:portrait){.pet{--ps:132px}}`;
   document.head.appendChild(css);
@@ -46,12 +49,12 @@
     const el = document.createElement("div"); el.className = "pet";
     el.innerHTML = `<div class="shade"></div><div class="flip"><video muted playsinline></video><video muted playsinline></video></div><i class="zz">z</i><i class="zz">z</i><i class="zz">Z</i><button class="hit" aria-label="${PETS[id]}: tap to play"></button>`;
     const tray = document.createElement("div"); tray.className = "pet-tray r";
-    hero.append(el, tray);
+    const settle = () => { home().append(el, tray); hero.parentElement.classList.toggle("haspet", wide.matches); }; settle();
     const flip = el.querySelector(".flip"), vids = [...el.querySelectorAll("video")], blobs = {}, t = { alive: true };
     vids.forEach(v => { v.muted = true; });
     let front = 0, side = -1, x = 0, state = "", lastTouch = performance.now(), queue = null, seq = 0, bag = [], trayTimer = 0, lastBaby = "", moveTo = null;
     const load = n => blobs[n] || (blobs[n] = fetch(`pet/${id}/${n}.webm`).then(r => { if (!r.ok) throw new Error(n); return r.blob(); }).then(b => URL.createObjectURL(b)).catch(e => { delete blobs[n]; throw e; }));
-    const size = () => el.offsetWidth, span = () => hero.clientWidth;
+    const size = () => el.offsetWidth, span = () => home().clientWidth;
     const spot = s => s < 0 ? size() * 0.36 : span() - size() * 0.36;           // standing places: left and right of the face
     const place = (px, ms) => { x = px; el.style.transition = ms ? `transform ${ms}ms linear` : "none"; el.style.transform = `translateX(${Math.round(px - size() / 2)}px)`; };
 
@@ -102,15 +105,15 @@
     function tapped(n) {
       lastTouch = performance.now(); halt();
       if (!n) { if (!bag.length) bag = ACTIONS.map(a => a[0]).sort(() => Math.random() - 0.5); n = bag.pop(); if (n === state) n = bag.pop() || "happy"; }
-      tray.className = "pet-tray open " + (x < span() / 2 ? "r" : "l"); clearTimeout(trayTimer); trayTimer = setTimeout(() => tray.classList.remove("open"), 6000);
+      tray.className = "pet-tray open " + (x < span() / 2 ? "r" : "l"); clearTimeout(trayTimer); trayTimer = setTimeout(() => tray.classList.remove("open"), 8000);
       act(n);
     }
     for (const [n, icon, label] of ACTIONS) { const b = document.createElement("button"); b.textContent = icon; b.title = label; b.setAttribute("aria-label", label); b.onclick = e => { e.stopPropagation(); tapped(n); }; tray.appendChild(b); }
     el.querySelector(".hit").onclick = e => { e.stopPropagation(); if (state === "sleep") { lastTouch = performance.now(); act("happy"); } else tapped(); };
     const vis = () => { const v = vids[front]; if (document.hidden) v.pause(); else if (!v.ended) v.play().catch(() => {}); };
-    const fit = () => { if (!moveTo) place(state === "sleep" ? (side < 0 ? size() * 0.5 : span() - size() * 0.5) : spot(side), 0); };
+    const fit = () => { if (el.parentElement !== home()) settle(); if (!moveTo) place(state === "sleep" ? (side < 0 ? size() * 0.5 : span() - size() * 0.5) : spot(side), 0); };
     document.addEventListener("visibilitychange", vis); addEventListener("resize", fit);
-    t.stop = () => { t.alive = false; seq++; document.removeEventListener("visibilitychange", vis); removeEventListener("resize", fit); el.remove(); tray.remove(); Object.values(blobs).forEach(p => p.then(u => URL.revokeObjectURL(u), () => {})); };
+    t.stop = () => { t.alive = false; seq++; document.removeEventListener("visibilitychange", vis); removeEventListener("resize", fit); hero.parentElement.classList.remove("haspet"); el.remove(); tray.remove(); Object.values(blobs).forEach(p => p.then(u => URL.revokeObjectURL(u), () => {})); };
     t.play = tapped; t.debug = () => ({ state, x, side, size: size(), clip: vids[front].currentTime });
     place(spot(-1) - size(), 0);
     load("idle").then(async () => { await runTo(spot(-1)); face(); state = "wave"; if (await show("wave").catch(() => show("idle"))) next();
