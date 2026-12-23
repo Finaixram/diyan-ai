@@ -1014,7 +1014,8 @@ function parseCommand(seg) {
     const say = (t.match(/(?:saying|say)\s+(.+)$/i) || [])[1] || "";
     return { type: "sms", name: pm && pm.name || findName(t, "to|text"), number, text: pm && pm.text || say };
   }
-  if ((KW.whatsapp.test(t) && (msgVerb || /open|text|chat|saying|say\b/i.test(t) || number)) || (msgVerb && pm && (pm.name || number) && !KW.call.test(t))) {
+  const onLaptop = /\b(laptop|computer|pc)\b|லேப்டாப்|लैपटॉप|ലാപ്ടോപ്/i.test(t) && !msgVerb && !number;   // 4.25: "open whatsapp on my laptop" goes to the laptop
+  if (!onLaptop && ((KW.whatsapp.test(t) && (msgVerb || /open|text|chat|saying|say\b/i.test(t) || number)) || (msgVerb && pm && (pm.name || number) && !KW.call.test(t)))) {
     const say = (t.match(/.*(?:saying|say|then|சொல்லு|बोलो|قل)\s+["“]?(.+?)["”]?$/i) || [])[1] || "";
     return { type: "whatsapp", name: me ? "Me" : pm ? pm.name : findName(t, "to|message|send"), number, text: (pm && pm.text) || say };
   }
@@ -1034,6 +1035,11 @@ function parseCommand(seg) {
     if (/\b(stop|cancel|halt|abort)\b.*\b(free\s?fall|laptop job|the job|it)\b|\bfree\s?fall\b.*\b(stop|cancel)\b/i.test(t)) return { type: "laptop", command: "ffstop", app: "", task: "" };   // Dec 23 test: "stop freefall" used to start Freefall with the task "stop"
     let app = (t.match(/open\s+(?:the\s+)?([a-z][\w .-]{1,24}?)(?:\s+(?:on|in)\s+(?:my\s+)?(?:laptop|computer|pc))?$/i) || [])[1] || "";
     if (/^(pannu|pannunga|karo|kar|cheyyu|panna|please)$/i.test(app)) app = "";
+    if (!app || /\b(and|then|search|type|write)\b/i.test(app) === false && !LAPTOP_APP_RE.test(app)) {   // 4.25 (Ram, Dec 23: "Next steps try more app"): app names in his languages and word orders
+      const verb = /\b(open|start|launch|run|kholo|khol|kholna|thira|thiran|thurakk\w*|chalu|on\s+pannu)\b|திற|ஓபன்|खोल|ओपन|തുറ|ഓപ്പൺ/i;
+      const hit = LAPTOP_APPS.find(([, re]) => re.test(t));
+      if (hit && verb.test(t) && laptopTask(t).split(/\s+/).length <= 6 && !/\b(and|then|search|type|write)\b/i.test(t)) app = hit[0];
+    }
     const task = laptopTask(t);
     const asksStatus = /\bstatus\b|battery|\bis\s+(?:my\s+)?(?:laptop|computer|pc)\s+(?:on|running|awake)\b|\brunning\b/i.test(t) && task.split(/\s+/).length <= 5;
     const command = /free\s?fall/i.test(t) && task ? "freefall" : /ultron/i.test(t) ? "ultron" : /jarvis|research/i.test(t) ? "jarvis"
@@ -1051,6 +1057,18 @@ function parseCommand(seg) {
   if ((m = t.match(KW.open))) { const app = (m[1] || m[2] || "").trim(); if (app && !/^(the|it|this|that)$/i.test(app)) return { type: "open", app }; }
   return null;
 }
+// 4.25 laptop app names (English, Tanglish, Tamil, Hindi, Malayalam); the laptop helper maps each name to the real program.
+const LAPTOP_APPS = [
+  ["youtube studio", /youtube\s?studio/i], ["youtube", /you\s?tube|யூடியூப்|यूट्यूब|യൂട്യൂബ്/i], ["gmail", /g\s?mail|ஜிமெயில்|जीमेल|ജിമെയിൽ/i],
+  ["flow", /\bgoogle\s+flow\b|\bflow\b/i], ["google drive", /\b(google\s+)?drive\b/i], ["chatgpt", /chat\s?gpt/i], ["gemini", /\bgemini\b/i],
+  ["instagram", /insta(gram)?/i], ["whatsapp", /whats\s?app|வாட்ஸ்அப்|व्हाट्सएप|വാട്ട്സ്ആപ്പ്/i], ["telegram", /telegram|டெலிகிராம்|टेलीग्राम|ടെലിഗ്രാം/i],
+  ["spotify", /spotify|ஸ்பாட்டிஃபை|स्पॉटिफाई/i], ["notepad", /note\s?pad|நோட்பேட்|नोटपैड|നോട്ട്പാഡ്/i], ["calculator", /calculator|\bcalc\b|கால்குலேட்டர்|कैलकुलेटर|കാൽക്കുലേറ്റർ/i],
+  ["paint", /\b(ms\s?)?paint\b|पेंट|பெயிண்ட்/i], ["word", /\b(ms\s+)?word\b|वर्ड|வேர்ட்/i], ["excel", /\bexcel\b|एक्सेल|எக்செல்/i], ["powerpoint", /power\s?point|\bppt\b/i],
+  ["file explorer", /file\s?explorer|\bmy\s+files\b|\bthis\s+pc\b/i], ["downloads", /\bdownloads?\b/i], ["settings", /\bsettings?\b|செட்டிங்ஸ்|सेटिंग्स|സെറ്റിംഗ്സ്/i],
+  ["camera", /\bcamera\b|கேமரா|कैमरा|ക്യാമറ/i], ["photos", /\bphotos?\b|गैलरी|gallery|ஃபோட்டோஸ்/i], ["snipping tool", /snipping|snip\s?tool/i],
+  ["vs code", /\bvs\s?code\b|visual\s+studio\s+code/i], ["chrome", /\bchrome\b|குரோம்|क्रोम|ക്രോം/i], ["calendar", /\bcalendar\b/i],
+  ["maps", /\b(google\s+)?maps?\b/i], ["diyan", /\bdiyan\s+app\b/i], ["claude", /\bclaude\b/i], ["github", /git\s?hub/i], ["clock", /\bclock\b|\balarm\b/i]];
+const LAPTOP_APP_RE = new RegExp(LAPTOP_APPS.map(([k]) => "^" + k + "$").join("|"), "i");
 // The job itself, with "on my laptop", "freefall" and politeness taken off: "on my laptop open chrome and search weather" -> "open chrome and search weather".
 function laptopTask(t) {
   return t.replace(/\b(hey\s+)?diyan\b[,:]?/ig, " ").replace(/\b(please|pls|plz)\b/ig, " ")
@@ -2277,7 +2295,7 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.24.1";
+const VERSION = "4.25";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 <script src="lock.js"></script>
