@@ -1017,7 +1017,9 @@ function parseCommand(seg) {
   const onLaptop = /\b(laptop|computer|pc)\b|லேப்டாப்|लैपटॉप|ലാപ്ടോപ്/i.test(t) && !msgVerb && !number;   // 4.25: "open whatsapp on my laptop" goes to the laptop
   if (!onLaptop && ((KW.whatsapp.test(t) && (msgVerb || /open|text|chat|saying|say\b/i.test(t) || number)) || (msgVerb && pm && (pm.name || number) && !KW.call.test(t)))) {
     const say = (t.match(/.*(?:saying|say|then|சொல்லு|बोलो|قل)\s+["“]?(.+?)["”]?$/i) || [])[1] || "";
-    return { type: "whatsapp", name: me ? "Me" : pm ? pm.name : findName(t, "to|message|send"), number, text: (pm && pm.text) || say };
+    const wName = me ? "Me" : pm ? pm.name : findName(t, "to|message|send"), wText = (pm && pm.text) || say;
+    if (!wName && !number && !wText && /\bopen\b/i.test(t)) return { type: "open", app: "WhatsApp" };   // 4.26: "open whatsapp" just opens it
+    return { type: "whatsapp", name: wName, number, text: wText };
   }
   const pre = t.match(/^(?:my\s+|en\s+)?(\S+?)(?:\s*-?\s*(?:ku|kku|ko|ki|को|க்கு|கு|ക്ക്))?\s+(?:call|kol|phone|கால்|போன்|फोन|कॉल|കോൾ)\s+(?:pannu|panna|pannunga|karo|kar|kardo|cheyyu|cheyy|பண்ணு|பண்ணுங்க|करो|कर|ചെയ്യ്)\S*$/i);
   if (pre) return { type: "call", name: relationOf(pre[1]) || pre[1], number };
@@ -1052,9 +1054,12 @@ function parseCommand(seg) {
   if (KW.volume.test(t) && /up|down|mute|increase|decrease|full|low|high|silent|கூட்டு|குறை|बढ़ा|कम|കൂട്ട|കുറ/i.test(t)) return { type: "volume", direction: /down|low|குறை|कम|കുറ|خفض/i.test(t) ? "down" : /mute|silent|மியூட்|म्यूट|മ്യൂട്ട്/i.test(t) ? "mute" : "up" };
   if (KW.camera.test(t) && /open|take|click|selfie|photo|pic|எடு|खोल|ले|എടുക്ക/i.test(t)) return { type: "camera" };
   if ((m = t.match(KW.maps))) return { type: "maps", destination: m[1].trim(), mode: /walk/i.test(t) ? "walking" : "driving" };
-  if ((m = t.match(KW.youtube))) return { type: "youtube", query: m[1].trim() };
+  if (/spotify|ஸ்பாட்டிஃபை|स्पॉटिफाई/i.test(t) && (m = t.match(/(?:play|பாடு|बजाओ|search)\s+(.+?)\s+(?:on|in)\s+spotify|spotify\s+(?:la|le|pe|par|mein|il)?\s*(.+?)\s+(?:play|podu|bajao|போடு|बजाओ)/i)))   // 4.26
+    return { type: "spotify", query: (m[1] || m[2] || "").trim() };
+  if ((m = t.match(KW.youtube))) return { type: "youtube", query: m[1].replace(/^(?:and\s+)?(?:search(?:\s+for)?|la|le|pe|par|mein|il)\s+/i, "").replace(/\s+(?:search|podu|pannu|dekho|kholo|போடு)$/i, "").trim() };
   if ((m = t.match(KW.music))) return { type: "music", query: (m[1] || m[2] || "").trim() };
   if ((m = t.match(KW.open))) { const app = (m[1] || m[2] || "").trim(); if (app && !/^(the|it|this|that)$/i.test(app)) return { type: "open", app }; }
+  if ((m = t.match(/([\u0B80-\u0BFF\u0900-\u097F\u0D00-\u0D7F]{2,20})\s*(?:ஓபன்|திற|खोलो|खोल|ओपन|തുറക്ക|ഓപ്പൺ)/))) return { type: "open", app: m[1] };   // 4.26: "வாட்ஸ்அப் திற", "यूट्यूब खोलो"
   return null;
 }
 // 4.25 laptop app names (English, Tanglish, Tamil, Hindi, Malayalam); the laptop helper maps each name to the real program.
@@ -1171,7 +1176,8 @@ async function answer(text) {
     const reply = auto ? (DOING_REPLY[lang.id] || DOING_REPLY.en) : (DONE_REPLY[lang.id] || DONE_REPLY.en);
     const lap = local.acts.filter(a => a.type === "laptop"), rest = local.acts.filter(a => a.type !== "laptop");
     const r2 = !rest.length ? (LAPTOP_REPLY[lang.id] || LAPTOP_REPLY.en) : reply;
-    addBubble("assistant", r2, true); rest.forEach(a => actionCard(a, auto)); lap.forEach(sendLaptop); say(r2); runHandsFree(rest);
+    const linkAuto = isAndroid && rest.length === 1 && LINKS.includes(rest[0].type);   // 4.26: opens by itself, no tap
+    addBubble("assistant", linkAuto ? (DOING_REPLY[lang.id] || DOING_REPLY.en) : r2, true); rest.forEach(a => actionCard(a, linkAuto ? "link" : auto)); lap.forEach(sendLaptop); say(linkAuto ? (DOING_REPLY[lang.id] || DOING_REPLY.en) : r2); runHandsFree(rest);
     await remember("user", text); await remember("assistant", r2); return;
   }
   const t = document.createElement("div"); t.className = "typing"; t.textContent = "DIYAN is thinking…"; $("chat").appendChild(t);
@@ -1248,14 +1254,55 @@ function nativeJSON(a) {                     // the card's values, in the form t
     case "call": case "sms": case "whatsapp": return { type: a.type, name: a.name === "Me" ? "" : (a.name || ""), phone: n.replace("+", "").length >= 8 ? n : "", text: a.text || "" };
     case "torch": return { type: "torch", on: a.on === false ? "0" : "1" };
     case "volume": return { type: "volume", dir: a.direction || "up" };
+    case "open": return { type: "open", app: phoneAppName(a.app) };
     case "calendar": { const b = new Date((a.date || new Date().toISOString().slice(0, 10)) + "T" + (a.time || "09:00"));
       return { type: "calendar", title: a.title || "", begin: b.getTime(), end: b.getTime() + (parseInt(a.minutes) || 30) * 60000 }; }
     default: return Object.assign({}, a);
   }
 }
+// 4.26 (Ram, Dec 23: "not only computer let work on phones app also"): phone app names in his languages and small
+// misspellings become the app's own name, so the DIYAN phone app finds it ("votsap" -> WhatsApp, "யூடியூப்" -> YouTube).
+const PHONE_APPS = ["WhatsApp", "YouTube", "YouTube Music", "Instagram", "Facebook", "Gmail", "Chrome", "Camera", "Gallery", "Photos",
+  "Settings", "Spotify", "Maps", "Telegram", "Phone", "Messages", "Contacts", "Calculator", "Calendar", "Clock", "PhonePe", "GPay",
+  "Paytm", "Amazon", "Flipkart", "Netflix", "Hotstar", "Zoom", "Files", "My Files", "Play Store", "Drive", "Meet", "Snapchat", "X",
+  "LinkedIn", "Swiggy", "Zomato", "Uber", "Ola", "Truecaller", "Notes", "Samsung Notes", "Voice Recorder", "Claude", "ChatGPT", "Gemini", "DIYAN"];
+const PHONE_SAY = { "யூடியூப்": "YouTube", "यूट्यूब": "YouTube", "യൂട്യൂബ്": "YouTube", "வாட்ஸ்அப்": "WhatsApp", "व्हाट्सएप": "WhatsApp",
+  "वॉट्सऐप": "WhatsApp", "വാട്ട്സ്ആപ്പ്": "WhatsApp", "இன்ஸ்டாகிராம்": "Instagram", "इंस्टाग्राम": "Instagram", "ഇൻസ്റ്റാഗ്രാം": "Instagram",
+  "கேமரா": "Camera", "कैमरा": "Camera", "ക്യാമറ": "Camera", "கேலரி": "Gallery", "गैलरी": "Gallery", "ഗാലറി": "Gallery",
+  "செட்டிங்ஸ்": "Settings", "सेटिंग्स": "Settings", "സെറ്റിംഗ്സ്": "Settings", "ஜிமெயில்": "Gmail", "जीमेल": "Gmail", "ജിമെയിൽ": "Gmail",
+  "குரோம்": "Chrome", "क्रोम": "Chrome", "ക്രോം": "Chrome", "டெலிகிராம்": "Telegram", "टेलीग्राम": "Telegram", "ടെലിഗ്രാം": "Telegram",
+  "ஸ்பாட்டிஃபை": "Spotify", "स्पॉटिफाई": "Spotify", "மேப்ஸ்": "Maps", "मैप्स": "Maps", "കാൽക്കുലേറ്റർ": "Calculator",
+  "கால்குலேட்டர்": "Calculator", "कैलकुलेटर": "Calculator", "போன்பே": "PhonePe", "फोनपे": "PhonePe", "votsap": "WhatsApp",
+  "whatsup": "WhatsApp", "watsapp": "WhatsApp", "insta": "Instagram", "fb": "Facebook", "yt": "YouTube", "google pay": "GPay",
+  "gallary": "Gallery", "galary": "Gallery", "playstore": "Play Store", "calci": "Calculator" };
+function editDist(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+function phoneAppName(name) {
+  const raw = String(name || "").trim(), low = raw.toLowerCase();
+  if (PHONE_SAY[raw] || PHONE_SAY[low]) return PHONE_SAY[raw] || PHONE_SAY[low];
+  const exact = PHONE_APPS.find(n => n.toLowerCase() === low || n.toLowerCase().replace(/\s/g, "") === low.replace(/\s/g, ""));
+  if (exact || low.length < 4) return exact || raw;
+  let best = raw, bd = 99;
+  for (const n of PHONE_APPS) { const k = editDist(low.replace(/\s/g, ""), n.toLowerCase().replace(/\s/g, "")); if (k < bd) { bd = k; best = n; } }
+  return bd <= Math.max(1, Math.floor(low.length / 4)) ? best : raw;     // only small slips; anything else goes as he said it
+}
+// Search and route jobs open the app itself at the result (YouTube, YouTube Music, Spotify, Maps); the web page is the fallback.
+const LINKS = ["youtube", "music", "spotify", "maps", "search"];
+function appLink(host, path, pkg, scheme, web) {
+  return isAndroid && pkg ? "intent://" + host + path + "#Intent;scheme=" + (scheme || "https") + ";package=" + pkg + ";S.browser_fallback_url=" + encodeURIComponent(web) + ";end" : web;
+}
 // In the DIYAN phone app every phone job runs by itself, in one go. In a browser the cards wait for a tap.
 function runHandsFree(acts) {
   const jobs = acts.filter(a => NATIVE.includes(a.type));
+  const link = acts.find(a => LINKS.includes(a.type));
+  if (isAndroid && link && !jobs.length && acts.length === 1) {   // 4.26: "play X", "youtube X", "directions to Y" open by themselves on the phone
+    const spec = ACTIONS[link.type]; setTimeout(() => spec.run(spec.init ? spec.init(link) : link, link), 700); return true;
+  }
   if (!handsFree() || !jobs.length) return false;
   viaApp("do", { q: JSON.stringify(jobs.map(nativeJSON)), wait: waitSecs() });
   return true;
@@ -1289,14 +1336,19 @@ const ACTIONS = {
       if (handsFree()) return viaApp("do", { q: JSON.stringify([{ type: "whatsapp", name: v.name === "Me" ? "" : v.name, phone, text: v.text || "" }]), wait: waitSecs() });
       viaApp("whatsapp", { phone, text: v.text || "" }, "https://wa.me/" + phone + "?text=" + encodeURIComponent(v.text || "")); } },
   open: { title: "Open an app", fields: [["app", "App name"]], btn: "Open it", note: "Opens the app with that name on your phone.",
-    run: v => v.app ? viaApp("open", { app: v.app }) : need("app") },
+    init: a => ({ app: phoneAppName(a.app) }), run: v => v.app ? viaApp("open", { app: phoneAppName(v.app) }) : need("app") },
   maps: { title: "Directions", fields: [["destination", "To"], ["mode", "How (driving, walking, transit)"]], btn: "Open Maps", note: "Google Maps opens with the route; you press start.",
     init: a => ({ destination: a.destination || "", mode: a.mode || "driving" }),
-    run: v => go("https://www.google.com/maps/dir/?api=1&destination=" + encodeURIComponent(v.destination) + "&travelmode=" + encodeURIComponent(v.mode || "driving")) },
+    run: v => { const q = "?api=1&destination=" + encodeURIComponent(v.destination) + "&travelmode=" + encodeURIComponent(v.mode || "driving");
+      go(appLink("www.google.com", "/maps/dir/" + q, "com.google.android.apps.maps", "https", "https://www.google.com/maps/dir/" + q)); } },
   music: { title: "Play music", fields: [["query", "Song, artist or mood"]], btn: "Open YouTube Music", note: "YouTube Music opens the search; tap a song to play.",
-    run: v => go("https://music.youtube.com/search?q=" + encodeURIComponent(v.query || "")) },
+    run: v => { const w = "https://music.youtube.com/search?q=" + encodeURIComponent(v.query || "");
+      go(appLink("music.youtube.com", "/search?q=" + encodeURIComponent(v.query || ""), "com.google.android.apps.youtube.music", "https", w)); } },
+  spotify: { title: "Spotify", fields: [["query", "Song, artist or playlist"]], btn: "Open Spotify", note: "Spotify opens the search; tap a song to play.",
+    run: v => { const q = "/search/" + encodeURIComponent(v.query || ""); go(appLink("open.spotify.com", q, "com.spotify.music", "https", "https://open.spotify.com" + q)); } },
   youtube: { title: "YouTube", fields: [["query", "Search"]], btn: "Open YouTube", note: "YouTube opens the search.",
-    run: v => go("https://www.youtube.com/results?search_query=" + encodeURIComponent(v.query || "")) },
+    run: v => { const q = "/results?search_query=" + encodeURIComponent(v.query || "");
+      go(appLink("www.youtube.com", q, "com.google.android.youtube", "https", "https://www.youtube.com" + q)); } },
   camera: { title: "Camera", fields: [], btn: "Open the camera", note: "Your camera app opens.", run: () => viaApp("camera", {}) },
   calendar: { title: "Calendar event or reminder", fields: [["title", "What"], ["date", "Date", "date"], ["time", "Time", "time"], ["minutes", "Minutes", "number"]], btn: "Open Calendar",
     note: "Your calendar opens with the event filled in; you press save.",
@@ -1377,6 +1429,8 @@ function actionCard(a, auto) {
   btn.onclick = () => { const v = {}; for (const k in inputs) v[k] = inputs[k].value.trim(); spec.run(v, a); };
   card.appendChild(btn);
   const note = document.createElement("small"); note.textContent = spec.note; card.appendChild(note);
+  if (isAndroid && LINKS.includes(a.type) && auto === "link") { const d = document.createElement("small"); d.className = "doing";
+    d.textContent = "Opening it for you now."; card.appendChild(d); btn.textContent = "Open again"; }
   if (auto && NATIVE.includes(a.type)) { const d = document.createElement("small"); d.className = "doing";
     d.textContent = ["call", "sms", "whatsapp"].includes(a.type) ? "DIYAN is doing this now. You can stop it during the countdown." : "Done by DIYAN on your phone.";
     card.appendChild(d); btn.textContent = "Do it again"; }
@@ -2295,7 +2349,7 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.25";
+const VERSION = "4.26";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 <script src="lock.js"></script>
