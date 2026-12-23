@@ -7,7 +7,7 @@
   const PETS = { orange: "Orange Diyan" };
   const ACTIONS = [["happy", "😄", "Happy"], ["cry", "😢", "Cry"], ["sweet", "🍭", "Give a sweet"], ["sleep", "😴", "Sleep"], ["dance", "💃", "Dance"], ["think", "🤔", "Think"]];
   const BABY = ["yawn", "peekaboo", "clap", "wave", "plop", "ball", "butterfly"];
-  const CLIPS = ["idle", "run", ...ACTIONS.map(a => a[0]), "sleep_in", "sleep_out", ...BABY];
+  const CLIPS = ["idle", "run_in", "run", "run_out", ...ACTIONS.map(a => a[0]), "sleep_in", "sleep_out", ...BABY];
   const RUN_SPEED = 1.4;                 // pet heights-of-frame per second, matched to his steps so the feet don't slide
   const NAP_AFTER = 90000;               // no touch for this long: he falls asleep (this also rests the phone)
   const pick = () => { const p = localStorage.getItem("diyan_pet"); return p === "off" || PETS[p] ? p : "orange"; };
@@ -52,16 +52,16 @@
     const settle = () => { home().append(el, tray); hero.parentElement.classList.toggle("haspet", wide.matches); }; settle();
     const flip = el.querySelector(".flip"), vids = [...el.querySelectorAll("video")], blobs = {}, t = { alive: true };
     vids.forEach(v => { v.muted = true; });
-    let front = 0, side = -1, x = 0, state = "", lastTouch = performance.now(), queue = null, seq = 0, bag = [], trayTimer = 0, lastBaby = "", moveTo = null;
+    let front = 0, side = -1, x = 0, state = "", lastTouch = performance.now(), queue = null, seq = 0, bag = [], trayTimer = 0, lastBaby = "", moving = false;
     const load = n => blobs[n] || (blobs[n] = fetch(`pet/${id}/${n}.webm`).then(r => { if (!r.ok) throw new Error(n); return r.blob(); }).then(b => URL.createObjectURL(b)).catch(e => { delete blobs[n]; throw e; }));
     const size = () => el.offsetWidth, span = () => home().clientWidth;
     const spot = s => s < 0 ? size() * 0.36 : span() - size() * 0.36;           // standing places: left and right of the face
-    const place = (px, ms) => { x = px; el.style.transition = ms ? `transform ${ms}ms linear` : "none"; el.style.transform = `translateX(${Math.round(px - size() / 2)}px)`; };
+    const place = (px, ms, ease) => { x = px; el.style.transition = ms ? `transform ${ms}ms ${ease || "linear"}` : "none"; el.style.transform = `translateX(${Math.round(px - size() / 2)}px)`; };
 
     // show a move; resolves when it ends (loops never end by themselves)
     async function show(n, loop) {
       const my = ++seq, url = await load(n); if (my !== seq || !t.alive) return false;
-      const v = vids[1 - front], old = vids[front]; v.loop = !!loop; v.src = url;
+      const v = vids[1 - front], old = vids[front]; v.loop = !!loop; v.src = url; v.playbackRate = 1;
       await new Promise(r => { v.onloadeddata = r; v.onerror = r; }); if (my !== seq || !t.alive) return false;
       await v.play().catch(() => {});
       if (v.requestVideoFrameCallback) await new Promise(r => { v.requestVideoFrameCallback(r); setTimeout(r, 120); });
@@ -70,18 +70,18 @@
       if (loop) return true;
       return new Promise(r => { v.onended = () => r(my === seq); });
     }
-    async function runTo(px) {
-      const d = px - x; if (Math.abs(d) < 8) return true;
-      if (!await Promise.race([load("run").then(() => true), new Promise(r => setTimeout(() => r(false), 1500))])) return true;
-      flip.style.transform = d > 0 ? "scaleX(-1)" : ""; const ms = Math.abs(d) / (RUN_SPEED * size()) * 1000;
-      if (await show("run", true) === false) return false;
-      const my = seq, from = x; moveTo = { from, to: px, at: performance.now(), ms }; place(px, ms);
-      await new Promise(r => setTimeout(r, ms)); moveTo = null; return my === seq;
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    async function runTo(px) {   // first step (0.4 s), whole run cycles, last steps (0.53 s)
+      const d = px - x, s = size(), dir = Math.sign(d); if (Math.abs(d) < s * 0.55) { place(px, 0); return true; }
+      if (!await Promise.race([Promise.all(["run_in", "run", "run_out"].map(load)).then(() => true, () => false), wait(1500).then(() => false)])) return true;
+      const mid = Math.abs(d) - s * 0.46, n = Math.max(1, Math.round(mid / s / 0.84)), ms = Math.min(n * 800, Math.max(n * 414, mid / s / RUN_SPEED * 1000));
+      flip.style.transform = d > 0 ? "scaleX(-1)" : ""; moving = true;
+      const p = show("run_in"); place(x + dir * s * 0.2, 400, "ease-in"); let ok = await p;
+      if (ok) { ok = await show("run", true); vids[front].playbackRate = n * 600 / ms; place(x + dir * mid, ms); await wait(ms - 80); }
+      if (ok) { const q = show("run_out"); await wait(80); place(px, 480, "ease-out"); ok = await q; }
+      moving = false; return ok;
     }
     const face = () => { flip.style.transform = ""; };
-    function halt() {   // stop where he is now, mid-run
-      if (!moveTo) return; const m = moveTo, k = Math.min(1, (performance.now() - m.at) / m.ms); moveTo = null; place(m.from + (m.to - m.from) * k, 0);
-    }
     async function wake() { el.classList.remove("asleep"); state = "waking"; const ok = await show("sleep_out"); el.classList.remove("lying"); return ok; }
     async function sleep() {
       side = x < span() / 2 ? -1 : 1; const near = side < 0 ? size() * 0.5 : span() - size() * 0.5; face(); place(near, 260);
@@ -103,15 +103,15 @@
       state = "idle"; if (await show("idle")) next();
     }
     function tapped(n) {
-      lastTouch = performance.now(); halt();
+      lastTouch = performance.now();
       if (!n) { if (!bag.length) bag = ACTIONS.map(a => a[0]).sort(() => Math.random() - 0.5); n = bag.pop(); if (n === state) n = bag.pop() || "happy"; }
       tray.className = "pet-tray open " + (x < span() / 2 ? "r" : "l"); clearTimeout(trayTimer); trayTimer = setTimeout(() => tray.classList.remove("open"), 8000);
-      act(n);
+      if (moving) queue = n; else act(n);   // mid-run he finishes the run first, so the move never plays behind the face
     }
     for (const [n, icon, label] of ACTIONS) { const b = document.createElement("button"); b.textContent = icon; b.title = label; b.setAttribute("aria-label", label); b.onclick = e => { e.stopPropagation(); tapped(n); }; tray.appendChild(b); }
     el.querySelector(".hit").onclick = e => { e.stopPropagation(); if (state === "sleep") { lastTouch = performance.now(); act("happy"); } else tapped(); };
     const vis = () => { const v = vids[front]; if (document.hidden) v.pause(); else if (!v.ended) v.play().catch(() => {}); };
-    const fit = () => { if (el.parentElement !== home()) settle(); if (!moveTo) place(state === "sleep" ? (side < 0 ? size() * 0.5 : span() - size() * 0.5) : spot(side), 0); };
+    const fit = () => { if (el.parentElement !== home()) settle(); if (!moving) place(state === "sleep" ? (side < 0 ? size() * 0.5 : span() - size() * 0.5) : spot(side), 0); };
     document.addEventListener("visibilitychange", vis); addEventListener("resize", fit);
     t.stop = () => { t.alive = false; seq++; document.removeEventListener("visibilitychange", vis); removeEventListener("resize", fit); hero.parentElement.classList.remove("haspet"); el.remove(); tray.remove(); Object.values(blobs).forEach(p => p.then(u => URL.revokeObjectURL(u), () => {})); };
     t.play = tapped; t.debug = () => ({ state, x, side, size: size(), clip: vids[front].currentTime });
