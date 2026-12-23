@@ -72,14 +72,14 @@
       return new Promise(r => { v.onended = () => r(my === seq); });
     }
     const wait = ms => new Promise(r => setTimeout(r, ms));
-    async function runTo(px) {   // first step (0.4 s), whole run cycles, last steps (0.53 s)
+    async function runTo(px) {   // crouch and first step (0.57 s), whole run cycles, last steps and a sway (0.87 s)
       const d = px - x, s = size(), dir = Math.sign(d); if (Math.abs(d) < s * 0.55) { place(px, 0); return true; }
       if (!await Promise.race([Promise.all(["run_in", "run", "run_out"].map(load)).then(() => true, () => false), wait(1500).then(() => false)])) return true;
       const mid = Math.abs(d) - s * 0.46, n = Math.max(1, Math.round(mid / s / 0.84)), ms = Math.min(n * 800, Math.max(n * 414, mid / s / RUN_SPEED * 1000));
       flip.style.transform = d > 0 ? "scaleX(-1)" : ""; moving = true; el.classList.add("running");
-      const p = show("run_in"); place(x + dir * s * 0.2, 400, "ease-in"); let ok = await p;
+      const p = show("run_in"), my = seq; setTimeout(() => { if (moving && my === seq) place(x + dir * s * 0.2, 390, "ease-in"); }, 170); let ok = await p;
       if (ok) { ok = await show("run", true); vids[front].playbackRate = n * 600 / ms; place(x + dir * mid, ms); await wait(ms - 80); }
-      if (ok) { const q = show("run_out"); await wait(80); place(px, 480, "ease-out"); ok = await q; }
+      if (ok) { const q = show("run_out"); await wait(80); place(px, 600, "ease-out"); ok = await q; }
       moving = false; el.classList.remove("running"); return ok;
     }
     const face = () => { flip.style.transform = ""; };
