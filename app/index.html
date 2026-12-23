@@ -1031,6 +1031,7 @@ function parseCommand(seg) {
   if (/\b(laptop|computer|pc|ultron|jarvis|free\s?fall|task\s?manager)\b|\b(my|the)\s+(system|desktop)\b|லேப்டாப்|लैपटॉप|ലാപ്ടോപ്|حاسوب/i.test(t) || (tidyAsk && !KW.open.test(t.replace(/task\s?manager/i, "")) && /\b(system|desktop|laptop|computer|pc)\b/i.test(t))) {
     if (tidyAsk) return { type: "laptop", command: "tidy", app: "", task: "" };              // Ram, Dec 19: "close unnecessary tasks ... leave chrome and claude"
     if (/task\s?manager/i.test(t)) return { type: "laptop", command: "taskmgr", app: "", task: "" };
+    if (/\b(stop|cancel|halt|abort)\b.*\b(free\s?fall|laptop job|the job|it)\b|\bfree\s?fall\b.*\b(stop|cancel)\b/i.test(t)) return { type: "laptop", command: "ffstop", app: "", task: "" };   // Dec 23 test: "stop freefall" used to start Freefall with the task "stop"
     let app = (t.match(/open\s+(?:the\s+)?([a-z][\w .-]{1,24}?)(?:\s+(?:on|in)\s+(?:my\s+)?(?:laptop|computer|pc))?$/i) || [])[1] || "";
     if (/^(pannu|pannunga|karo|kar|cheyyu|panna|please)$/i.test(app)) app = "";
     const task = laptopTask(t);
@@ -1313,10 +1314,10 @@ function laptopCmd(a) {
   const c = (a.command || "status").toLowerCase().replace(/[^a-z]/g, "");
   if (c === "freefall") return "/ff " + String(a.task || "").trim().slice(0, 300);
   if (c === "open") return "/open " + String(a.app || "").trim().slice(0, 40);
-  return "/" + (["ultron", "jarvis", "shot", "status", "lock", "tidy", "taskmgr"].includes(c) ? c : "status");
+  return "/" + (["ultron", "jarvis", "shot", "status", "lock", "tidy", "taskmgr", "ffstop"].includes(c) ? c : "status");
 }
 const LAPTOP_SAYS = { tidy: "Closing the apps you don't need (Chrome and Claude stay open)", taskmgr: "Opening Task Manager", shot: "Taking a screenshot",
-  status: "Checking the laptop", lock: "Locking the laptop", ultron: "Starting ULTRON", jarvis: "Starting Jarvis" };
+  status: "Checking the laptop", ffstop: "Stopping Freefall", lock: "Locking the laptop", ultron: "Starting ULTRON", jarvis: "Starting Jarvis" };
 async function sendLaptop(a) {
   if (window.diyanLocked && diyanLocked()) return;   // 4.20: laptop jobs wait behind the lock
   const cmd = laptopCmd(a), c = $("chat"), card = document.createElement("div"); card.className = "act";
@@ -2276,7 +2277,7 @@ try {
   sb.auth.getSession().then(({ data }) => onAuth(data.session));
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.24";
+const VERSION = "4.24.1";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 <script src="lock.js"></script>
