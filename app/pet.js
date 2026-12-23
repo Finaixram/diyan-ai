@@ -102,7 +102,8 @@
       if (queue) { const q = queue; queue = null; return act(q); }
       if (performance.now() - lastTouch > NAP_AFTER) return sleep();
       const r = Math.random(); face();
-      if (r < 0.34) { state = "run"; side = -side; if (await runTo(spot(side))) { face(); return next(); } return; }
+      if (r < 0.34 && !tray.classList.contains("open")) {   // never runs under the open buttons
+         state = "run"; side = -side; if (await runTo(spot(side))) { face(); return next(); } return; }
       if (r < 0.68) { let b; do b = BABY[Math.random() * BABY.length | 0]; while (b === lastBaby); lastBaby = b; state = b; if (await show(b).catch(() => show("idle"))) next(); return; }
       state = "idle"; if (await show("idle")) next();
     }
