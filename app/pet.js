@@ -34,6 +34,9 @@
 .pet.asleep .zz{animation:petz 3.6s ease-in-out infinite}
 .pet.asleep .zz:nth-of-type(2){animation-delay:1.2s}.pet.asleep .zz:nth-of-type(3){animation-delay:2.4s}
 @keyframes petz{0%{opacity:0;transform:translate(0,0) scale(.5)}25%{opacity:1}100%{opacity:0;transform:translate(16px,-46px) scale(1.25)}}
+.pet-glow{display:none;position:absolute;width:calc(var(--fs) + 12px);height:calc(var(--fs) + 12px);border-radius:50%;pointer-events:none;z-index:0;box-shadow:0 0 18px 2px #22d3ee88,0 0 46px 6px #22d3ee33;animation:breathe 4.2s ease-in-out infinite}
+/* phone: the face's glow moves behind the pet, so it never tints him; the face itself stays in front */
+@media (max-width:899px){.hero.petin .pet-glow{display:block}.hero.petin .face::before{box-shadow:none!important}.hero .face.talking ~ .pet-glow{animation-duration:1.1s;box-shadow:0 0 26px 4px #22d3eecc,0 0 70px 14px #22d3ee55,inset 0 0 18px #22d3ee88}}
 .pet-tray{position:absolute;bottom:10px;display:grid;grid-template-columns:repeat(2,38px);gap:6px;z-index:3;opacity:0;transform:scale(.7);pointer-events:none;transition:opacity .18s,transform .18s}
 .pet-tray.open{opacity:1;transform:none;pointer-events:auto}
 .pet-tray.r{right:6px;transform-origin:right bottom}.pet-tray.l{left:6px;transform-origin:left bottom}
@@ -49,6 +52,7 @@
     const el = document.createElement("div"); el.className = "pet";
     el.innerHTML = `<div class="shade"></div><div class="flip"><video muted playsinline></video><video muted playsinline></video></div><i class="zz">z</i><i class="zz">z</i><i class="zz">Z</i><button class="hit" aria-label="${PETS[id]}: tap to play"></button>`;
     const tray = document.createElement("div"); tray.className = "pet-tray r";
+    const glow = document.createElement("div"); glow.className = "pet-glow"; hero.append(glow); hero.classList.add("petin");
     const settle = () => { home().append(el, tray); hero.parentElement.classList.toggle("haspet", wide.matches); }; settle();
     const flip = el.querySelector(".flip"), vids = [...el.querySelectorAll("video")], blobs = {}, t = { alive: true };
     vids.forEach(v => { v.muted = true; });
@@ -113,7 +117,7 @@
     const vis = () => { const v = vids[front]; if (document.hidden) v.pause(); else if (!v.ended) v.play().catch(() => {}); };
     const fit = () => { if (el.parentElement !== home()) settle(); if (!moving) place(state === "sleep" ? (side < 0 ? size() * 0.5 : span() - size() * 0.5) : spot(side), 0); };
     document.addEventListener("visibilitychange", vis); addEventListener("resize", fit);
-    t.stop = () => { t.alive = false; seq++; document.removeEventListener("visibilitychange", vis); removeEventListener("resize", fit); hero.parentElement.classList.remove("haspet"); el.remove(); tray.remove(); Object.values(blobs).forEach(p => p.then(u => URL.revokeObjectURL(u), () => {})); };
+    t.stop = () => { t.alive = false; seq++; document.removeEventListener("visibilitychange", vis); removeEventListener("resize", fit); hero.parentElement.classList.remove("haspet"); el.remove(); tray.remove(); glow.remove(); hero.classList.remove("petin"); Object.values(blobs).forEach(p => p.then(u => URL.revokeObjectURL(u), () => {})); };
     t.play = tapped; t.debug = () => ({ state, x, side, size: size(), clip: vids[front].currentTime });
     place(spot(-1) - size(), 0);
     load("idle").then(async () => { await runTo(spot(-1)); face(); state = "wave"; if (await show("wave").catch(() => show("idle"))) next();
