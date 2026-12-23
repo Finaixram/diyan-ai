@@ -539,7 +539,7 @@ function openAccount() {
       <button class="btn danger" onclick="forgetAll()">Delete all my chats</button></div>` + settingsHTML();
     card.querySelector("b").textContent = user.email || (user.id === "owner" ? "you (Telegram)" : "you");
   } else {
-    card.innerHTML = `<h2>Sign in to DIYAN</h2><p>Pick either way to sign in on this device.</p>
+    card.innerHTML = `<h2>Sign in to DIYAN</h2><p>Pick either way to sign in on this device.${serverDrive ? " Your Google Drive is linked: sign in and your saved chats come back." : ""}</p>
       <p class="small"><b>Sign in with Telegram</b>: DIYAN sends a 6-digit code to your Telegram.</p>
       <div class="row"><button class="btn" id="tg-send" onclick="sendCode()">Send code to my Telegram</button></div>
       <p class="small" style="margin-top:14px"><b>Sign in with your Gmail</b> (or any email): DIYAN emails you a sign-in link.</p>
@@ -642,7 +642,9 @@ async function driveLoad() {
   const who = user && user.id, bt = await brainBearer(); if (!bt) return;
   try {
     const r = await fetch("/api/drive", { headers: { Authorization: "Bearer " + bt } });
+    if (!r.ok) { driveErr = (await r.json().catch(() => ({}))).error || ("error " + r.status); const b = $("drive-box"); if (b) b.innerHTML = driveBoxHTML(); }
     if (!r.ok || (user && user.id) !== who) return;                 // not connected yet, or signed out meanwhile
+    driveErr = "";
     const j = await r.json(), d = j.data || { facts: [], history: [] };
     const lockNewer = window.diyanLockImport ? diyanLockImport(d.lock) : false;
     const since = localStorage.getItem("diyan_drive_at_" + who) || "";
@@ -675,7 +677,10 @@ let driveState = localStorage.getItem("diyan_drive_state") || "";   // kept if t
 function driveBoxHTML(step) {
   if (!step && !driveOn && driveState && Date.now() - +(localStorage.getItem("diyan_drive_state_at") || 0) < 18 * 60e3) step = "paste";
   if (driveOn && !step) return `<div class="opt"><span>Google Drive</span><span class="small ok-pill">Connected · DIYAN folder</span></div>
+    <p class="small">Last saved to Drive: ${driveSavedText()}</p>
     <button class="btn ghost small-btn" onclick="driveConnect()">Connect again</button>`;
+  if (!step && serverDrive) return `<div class="opt"><span>Google Drive</span><span class="small ok-pill">Connected on DIYAN</span></div>
+    <p class="small">Your Drive is linked. ${driveErr ? "This sign-in can't open it: " + esc(driveErr) + "." : "Loading your chats from Drive…"}</p>`;
   if (step === "paste") return `<p class="small"><b>Step 2 of 2.</b> After you press <b>Allow</b>, Google opens a page that says it can't load. That's expected.
     Copy the full address at the top of that page, come back here and press <b>Paste and finish</b>.</p>
     <input id="drive-link" autocomplete="off" placeholder="http://127.0.0.1:53682/?state=…&code=…">
@@ -684,9 +689,27 @@ function driveBoxHTML(step) {
   return `<p class="small"><b>Save chats in your Google Drive</b> so they follow you to every phone and laptop. One time only.</p>
     <button class="btn" onclick="driveConnect()">Connect Google Drive</button><p class="small" id="drive-msg"></p>`;
 }
+let serverDrive = false, driveErr = "";
+fetch("/api/health").then(r => r.json()).then(j => { serverDrive = !!j.drive; const b = $("drive-box"); if (b) b.innerHTML = driveBoxHTML(); }).catch(() => {});
+function esc(t) { return String(t).replace(/[<>&"]/g, c => ({ "<": "&lt;", ">": "&gt;", "&": "&amp;", '"': "&quot;" })[c]); }
+function driveSavedText() {
+  const at = localStorage.getItem("diyan_drive_at_" + (user && user.id));
+  if (!at) return "not yet from this phone";
+  const d = new Date(at); return isNaN(d) ? "not yet from this phone" : d.toLocaleString([], { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+}
 function driveMsg(t) { const m = $("drive-msg"); if (m) m.textContent = t; else setStatus(t); }
 async function driveConnect() {
   const bt = await brainBearer(); if (!bt) { driveMsg("Sign in to DIYAN first."); return; }
+  if (sessionStorage.getItem("diyan_dc") === "1") {   // 4.28: the app catches Google's answer itself, so no "can't load" page
+    viaApp("drivecatch", {}); driveMsg("Opening Google…");
+    try {
+      await new Promise(r => setTimeout(r, 1500));
+      const r = await fetch("/api/drive-connect", { headers: { Authorization: "Bearer " + bt } }), j = await r.json();
+      if (!r.ok || !j.ready) throw new Error(j.error || "not ready");
+      driveState = j.state; localStorage.setItem("diyan_drive_state", j.state); localStorage.setItem("diyan_drive_state_at", String(Date.now()));
+      location.href = j.url; return;                // Google -> phone catcher -> DIYAN's server -> "Google Drive connected"
+    } catch (e) { driveMsg("Couldn't open Google: " + (e.message || e)); return; }
+  }
   const tab = window.open("", "_blank");          // open now (inside the tap), fill in the address when it arrives
   try {
     const r = await fetch("/api/drive-connect", { headers: { Authorization: "Bearer " + bt } }), j = await r.json();
@@ -1242,6 +1265,7 @@ function cleanNumber(n) {                           // 10-digit Indian number ->
 // Inside the DIYAN phone app, Chrome opens the page with the app as referrer; remember that for this session.
 if (/^android-app:\/\/com\.finaixram\.diyan/.test(document.referrer)) sessionStorage.setItem("diyan_in_app", "1");
 if (new URLSearchParams(location.search).get("app") === "1") { sessionStorage.setItem("diyan_in_app", "1"); sessionStorage.setItem("diyan_app2", "1"); }
+if (new URLSearchParams(location.search).get("dc") === "1") sessionStorage.setItem("diyan_dc", "1");   // app 3.0.23+: catches Google Drive's answer on request
 // 4.27: the floating DIYAN bubble in the phone app opens DIYAN with ?ask=<what Ram said> or ?do=ffstop, plus this phone's bubble key.
 // The key is made here and handed to the new phone app once (it opens DIYAN with b=1); old apps never get it.
 // A link without the right key never runs anything: the words just wait in the message box for Ram's own Send.
@@ -2366,10 +2390,13 @@ drawLangs(); loadLocal(); loadFacts(); memNote(); drawChat(); drawFace(0);
 if (ownerTok()) onAuth({ user: OWNER_USER });                       // Telegram sign-in needs no Supabase
 try {
   sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, detectSessionInUrl: true, flowType: "pkce", storageKey: "sb-ukxkjxucbpmcecomtmme-auth-token" } });
-  sb.auth.getSession().then(({ data }) => onAuth(data.session));
+  const linkTry = /[?&#](code|error_description|error)=/.test(location.search + location.hash);
+  sb.auth.getSession().then(({ data }) => { onAuth(data.session);
+    if (linkTry && !data.session && !ownerTok()) setStatus("That Gmail sign-in link didn't finish here. Send a new link and open it on this phone, or sign in with the Telegram code.");
+    if (linkTry) history.replaceState(null, "", location.pathname + (inApp() ? "?app=1" : "")); });
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.26";
+const VERSION = "4.28";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 <script src="lock.js"></script>
