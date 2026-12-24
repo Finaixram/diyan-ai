@@ -219,10 +219,10 @@ function locks() {
   h += `<div class="card"><div class="switch"><h3>App lock</h3><button class="tg ${s.lockOn ? "on" : ""}" id="lk"></button></div>
     <div class="status"><span class="${s.helper ? "y" : "n"}">DIYAN's helper ${s.helper ? "is on" : "is off"}${s.helper ? "" : ` <button class="pill" style="padding:2px 10px" onclick="A.openHelper()">Turn on</button>`}</span>
     <span class="${s.hasPin ? "y" : "n"}">DIYAN PIN ${s.hasPin ? "is set" : "not set yet"}</span><span class="${s.phoneLock ? "y" : "n"}">Phone's own lock ${s.phoneLock ? "works as a way back in" : "is off"}</span></div>
-    <div class="pin">${s.hasPin ? `<input id="old" type="password" inputmode="numeric" maxlength="8" placeholder="Current PIN">` : ""}<input id="pin" type="password" inputmode="numeric" maxlength="8" placeholder="${s.hasPin ? "New PIN" : "New DIYAN PIN"}">
+    <div class="pin">${s.hasPin ? `<input id="old" type="password" inputmode="numeric" maxlength="8" placeholder="Old PIN">` : ""}<input id="pin" type="password" inputmode="numeric" maxlength="8" placeholder="${s.hasPin ? "New PIN" : "New DIYAN PIN"}">
     <button class="pill" id="setpin">${s.hasPin ? "Change" : "Set"}</button></div>
     <div class="sm">Pick the apps to cover:</div><div class="apps">${apps.map(a => `<label><img loading="lazy" src="${esc((window.PREVIEW_ICON && window.PREVIEW_ICON(a.p)) || "/icon?p=" + encodeURIComponent(a.p))}">${esc(a.n)}<input type="checkbox" value="${esc(a.p)}" ${on.has(a.p) ? "checked" : ""}></label>`).join("")}</div>
-    ${s.lockOn && s.hasPin ? `<div class="pin"><input id="lpin" type="password" inputmode="numeric" maxlength="8" placeholder="DIYAN PIN, to turn off or remove apps"></div>` : ""}
+    ${s.lockOn && s.hasPin ? `<div class="pin"><input id="lpin" type="password" inputmode="numeric" maxlength="8" placeholder="DIYAN PIN (to turn off or remove apps)"></div>` : ""}
     <button class="pill solid" id="savelk">Save</button>
     <div class="limits">Calls, emergency calls, the phone app, Settings, the keyboard, the Home screen and DIYAN are never covered. If you forget the DIYAN PIN, your phone's own lock still opens a locked app. App lock is a cover, not encryption: someone who reaches Settings can switch DIYAN's helper off. For private apps, Samsung's Secure Folder is stronger.</div></div>`;
   h += `<div class="card"><h3>Hide an app</h3><div class="sm">Android lets no app hide other apps. Samsung's Home screen can: Home screen settings, then Hide apps.</div>
