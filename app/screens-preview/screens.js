@@ -6,7 +6,7 @@ const $ = s => document.querySelector(s);
 const view = $("#view");
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const J = (s, d) => { try { return JSON.parse(s); } catch (e) { return d; } };
-const media = (u, kind) => (window.PREVIEW_MEDIA && window.PREVIEW_MEDIA(u, kind)) || "/" + kind + "?u=" + encodeURIComponent(u);   // preview pictures only off the phone
+const media = (u, kind, video) => (window.PREVIEW_MEDIA && window.PREVIEW_MEDIA(u, kind)) || "/" + kind + "?u=" + encodeURIComponent(u) + (video ? "&v=1" : "");   // preview pictures only off the phone
 const when = ms => { const d = new Date(ms), now = new Date(), t = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
   return d.toDateString() === now.toDateString() ? t : d.toLocaleDateString([], { day: "numeric", month: "short" }) + ", " + t; };
 const dur = ms => { const s = Math.round((ms || 0) / 1000); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
@@ -195,7 +195,7 @@ function videos() {
   let h = `<div class="card"><div class="t" style="font-size:15px">${head}</div>`;
   if (dated && !hit.length && list.length) h += `<div class="sm">None from then, so here are your newest.</div>`;
   if (!list.length) h += `<div class="sm">No videos found on this phone${q ? " for that" : ""}.</div>`;
-  h += `<div class="grid">${list.filter(v => okU(v.uri)).map(v => `<div class="cell" data-a="play" data-u="${esc(v.uri)}" data-n="${esc(v.name)}"><img loading="lazy" src="${esc(media(v.uri, "thumb") + "&v=1")}"><div class="dur">${dur(v.ms)}</div></div>`).join("")}</div></div>`;
+  h += `<div class="grid">${list.filter(v => okU(v.uri)).map(v => `<div class="cell" data-a="play" data-u="${esc(v.uri)}" data-n="${esc(v.name)}"><img loading="lazy" src="${esc(media(v.uri, "thumb", true))}"><div class="dur">${dur(v.ms)}</div></div>`).join("")}</div></div>`;
   const one = hit.length === 1 && dated ? hit[0] : list.length === 1 ? list[0] : null;   // just one: it plays right here, above the list
   view.innerHTML = (one ? player(one.uri, one.name) : "") + h;
 }
