@@ -1,0 +1,23 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>DIYAN app lock cover (drawn to match the app's native screen)</title>
+<style>
+body{margin:0 auto;max-width:412px;min-height:100vh;background:#070b18;color:#fff;font-family:system-ui,Roboto,sans-serif;display:flex;flex-direction:column;align-items:center;padding:56px 24px 24px;box-sizing:border-box}
+.face{width:112px;height:112px;border-radius:50%;border:3px solid #38bdf8;padding:5px;box-sizing:border-box;position:relative}
+.face img{width:100%;height:100%;border-radius:50%;object-fit:cover}
+.app{position:absolute;right:-6px;bottom:-4px;width:40px;height:40px;border-radius:11px;background:#f472b6;display:grid;place-items:center;font-weight:800;font-size:20px}
+h1{font-size:22px;margin:18px 0 6px} p{color:#94a3b8;font-size:14px;margin:0;text-align:center}
+.dots{color:#7dd3fc;font-size:28px;letter-spacing:11px;height:40px;margin-top:14px}
+.pad{display:grid;grid-template-columns:repeat(3,68px);gap:16px 20px;margin-top:10px}
+.pad b{width:68px;height:68px;border-radius:50%;background:#111b33;border:1px solid #2563eb;display:grid;place-items:center;font-size:22px;font-weight:400}
+.pad b.e{background:none;border:0}
+.row{display:flex;gap:12px;margin-top:20px}
+.pill{border:2px solid #38bdf8;color:#7dd3fc;border-radius:22px;padding:10px 18px;font-size:15px}
+small{color:#64748b;margin-top:18px;font-size:12px}
+</style></head><body>
+<div class="face"><img src="../avatar-hd.jpg"><div class="app">G</div></div>
+<h1>Gallery is locked</h1><p>Touch the fingerprint sensor, or use your DIYAN PIN</p>
+<div class="dots">••</div>
+<div class="pad"><b>1</b><b>2</b><b>3</b><b>4</b><b>5</b><b>6</b><b>7</b><b>8</b><b>9</b><b class="e"></b><b>0</b><b>⌫</b></div>
+<div class="row"><span class="pill">Fingerprint</span><span class="pill">Use phone's lock</span></div>
+<small>Calls and emergency calls are never locked</small>
+</body></html>

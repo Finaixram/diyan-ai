@@ -381,10 +381,10 @@ const PERSONA = "You are DIYAN, the user's own personal AI: quick, warm, a littl
   "The user may write Hindi, English, Tamil, Malayalam, Arabic or Tanglish. " +
   "You CAN control the user's phone and laptop through buttons that the user taps to confirm: alarm, timer, call, sms, whatsapp, open (any app by name), " +
   "maps (directions), music, youtube, camera, calendar (event or reminder), settings (wifi, bluetooth, display, sound, location, battery, data, airplane), " +
-  "torch (flashlight on/off), volume (up/down/mute), search (web), and laptop (ULTRON voice assistant, Jarvis research, laptop screenshot, laptop status, lock laptop, open an app on the laptop, tidy: close the apps the user doesn't need on the laptop (keeps Chrome and Claude), taskmgr: open Task Manager, and freefall: any other job on the laptop screen, which Freefall does by looking at the screen and clicking). Laptop jobs go to the laptop at once, with no button. " +
+  "torch (flashlight on/off), volume (up/down/mute), search (web), screenshot (a phone screenshot, shown in DIYAN's screenshot screen to view, edit or send), videos (play a video from the phone's gallery inside DIYAN), lock (lock the phone screen), locks (app lock: cover chosen apps with fingerprint or a PIN), hideapps (open Samsung's Hide apps), jobs (show DIYAN's job cards: how each phone job went, and replies), and laptop (ULTRON voice assistant, Jarvis research, laptop screenshot, laptop status, lock laptop, open an app on the laptop, tidy: close the apps the user doesn't need on the laptop (keeps Chrome and Claude), taskmgr: open Task Manager, and freefall: any other job on the laptop screen, which Freefall does by looking at the screen and clicking). Laptop jobs go to the laptop at once, with no button. " +
   "When the user asks for any of these, reply in one short sentence saying what the button does, and add a line starting with ##ACT: followed by a JSON array on one line. Fields: " +
   'alarm {hour 0-23, minute, label}; timer {seconds, label}; call {name, number}; sms {name, number, text}; whatsapp {name, number, text}; open {app}; maps {destination, mode: driving|walking|transit}; ' +
-  'music {query}; youtube {query}; camera {}; calendar {title, date YYYY-MM-DD, time HH:MM, minutes}; settings {page}; torch {on: true|false}; volume {direction: up|down|mute}; search {query}; ' +
+  'music {query}; youtube {query}; camera {}; calendar {title, date YYYY-MM-DD, time HH:MM, minutes}; settings {page}; torch {on: true|false}; volume {direction: up|down|mute}; search {query}; screenshot {}; videos {query, from YYYY-MM-DD, to YYYY-MM-DD} (for a festival or event like Diwali, give that day\'s date in from and to; leave dates empty if no time was said); lock {}; locks {}; hideapps {}; jobs {}; ' +
   'laptop {command: ultron|jarvis|shot|status|lock|open|tidy|taskmgr|freefall, app, task (for freefall: the job in the user\'s words)}. Leave a number empty if the user did not give one. Example: ##ACT: [{"type":"alarm","hour":5,"minute":0,"label":"Wake up"}] ' +
   "Never claim an action is already done, and never say you will do something on the phone or laptop without the ##ACT line. Today is " + new Date().toDateString() + ".";
 
@@ -1288,7 +1288,7 @@ if (new URLSearchParams(location.search).get("dc") === "1") sessionStorage.setIt
 })();
 const inApp = () => sessionStorage.getItem("diyan_in_app") === "1";
 const handsFree = () => sessionStorage.getItem("diyan_app2") === "1";    // phone app 3.0.6+: does the jobs itself
-const NATIVE = ["alarm", "timer", "call", "sms", "whatsapp", "open", "camera", "calendar", "settings", "torch", "volume"];
+const NATIVE = ["alarm", "timer", "call", "sms", "whatsapp", "open", "camera", "calendar", "settings", "torch", "volume", "screenshot", "videos", "lock", "locks", "hideapps", "jobs"];
 const waitSecs = () => Math.max(0, Math.min(5, parseInt(localStorage.getItem("diyan_wait") ?? "3")));
 function nativeJSON(a) {                     // the card's values, in the form the DIYAN app reads
   const n = cleanNumber(a.number || "");
@@ -1299,6 +1299,7 @@ function nativeJSON(a) {                     // the card's values, in the form t
     case "torch": return { type: "torch", on: a.on === false ? "0" : "1" };
     case "volume": return { type: "volume", dir: a.direction || "up" };
     case "open": return { type: "open", app: phoneAppName(a.app) };
+    case "videos": return { type: "videos", q: String(a.query || "").slice(0, 60), from: /^\d{4}-\d{2}-\d{2}$/.test(a.from || "") ? a.from : "", to: /^\d{4}-\d{2}-\d{2}$/.test(a.to || "") ? a.to : "" };
     case "calendar": { const b = new Date((a.date || new Date().toISOString().slice(0, 10)) + "T" + (a.time || "09:00"));
       return { type: "calendar", title: a.title || "", begin: b.getTime(), end: b.getTime() + (parseInt(a.minutes) || 30) * 60000 }; }
     default: return Object.assign({}, a);
@@ -1354,6 +1355,8 @@ function runHandsFree(acts) {
 // Native phone actions go through the DIYAN app (diyan://...). webUrl is what to open when the app isn't there.
 function viaApp(path, params, webUrl) {
   if (!isAndroid) { webUrl ? go(webUrl) : setStatus("This one works from the DIYAN phone app."); return; }
+  // 4.29: screenshots and locks act at once only with this phone's bubble key (any other link makes the app ask first)
+  const bk = localStorage.getItem("diyan_bubble_key"); if (bk && ["do", "screenshot", "lock"].includes(path)) params = Object.assign({}, params, { k: bk });
   const fallback = webUrl || location.origin + "/app/#needs-app";
   location.href = "intent://" + path + "?" + new URLSearchParams(params) + "#Intent;scheme=diyan;package=com.finaixram.diyan;S.browser_fallback_url=" +
     encodeURIComponent(fallback) + ";end";
@@ -1405,6 +1408,15 @@ const ACTIONS = {
     titleOf: a => a.on === false ? "Flashlight off" : "Flashlight on" },
   volume: { title: "Volume", fields: [["direction", "up, down or mute"]], btn: "Change volume", note: "Changes the phone's media volume.",
     init: a => ({ direction: a.direction || "up" }), run: v => viaApp("volume", { dir: (v.direction || "up").toLowerCase() }) },
+  // 4.29 (Ram, Dec 24): job cards, screenshots, gallery videos and locks live in DIYAN's own screens in the phone app
+  screenshot: { title: "Screenshot", fields: [], btn: "Take a screenshot", note: "DIYAN takes it and opens it, to view, edit or send.", run: () => viaApp("screenshot", {}) },
+  videos: { title: "Video from your gallery", fields: [["query", "What (words in the name or folder)"], ["from", "From", "date"], ["to", "To", "date"]], btn: "Show the videos",
+    note: "Plays inside DIYAN from your phone. Nothing is uploaded.", init: a => ({ query: a.query || "", from: a.from || "", to: a.to || a.from || "" }),
+    run: v => viaApp("videos", { q: v.query || "", from: v.from || "", to: v.to || v.from || "" }) },
+  lock: { title: "Lock the phone", fields: [], btn: "Lock it", note: "Locks the screen. Unlock as usual, with your fingerprint or your phone's PIN.", run: () => viaApp("lock", {}) },
+  locks: { title: "App lock", fields: [], btn: "Open app lock", note: "Pick apps to cover with your fingerprint or a DIYAN PIN.", run: () => viaApp("locks", {}) },
+  hideapps: { title: "Hide an app", fields: [], btn: "Open Hide apps", note: "Android lets only Samsung's Home screen hide apps; this opens its settings.", run: () => viaApp("hideapps", {}) },
+  jobs: { title: "Job cards", fields: [], btn: "See how it went", note: "What DIYAN did on your phone, step by step, and any replies.", run: () => viaApp("jobs", {}) },
   search: { title: "Search the web", fields: [["query", "Search"]], btn: "Search", note: "Opens the search in your browser.",
     run: v => go("https://www.google.com/search?q=" + encodeURIComponent(v.query || "")) },
   laptop: { title: "On your laptop", fields: [["command", "ultron, jarvis, shot, status, lock, open or freefall"], ["app", "App (for open)"], ["task", "Job for Freefall (it looks at the screen and clicks)"]],
@@ -1476,8 +1488,12 @@ function actionCard(a, auto) {
   if (isAndroid && LINKS.includes(a.type) && auto === "link") { const d = document.createElement("small"); d.className = "doing";
     d.textContent = "Opening it for you now."; card.appendChild(d); btn.textContent = "Open again"; }
   if (auto && NATIVE.includes(a.type)) { const d = document.createElement("small"); d.className = "doing";
-    d.textContent = ["call", "sms", "whatsapp"].includes(a.type) ? "DIYAN is doing this now. You can stop it during the countdown." : "Done by DIYAN on your phone.";
-    card.appendChild(d); btn.textContent = "Do it again"; }
+    // 4.29: never "done" on a guess: the phone app's job card says how it really went (WhatsApp only once its tick shows)
+    d.textContent = ["call", "sms", "whatsapp"].includes(a.type) ? "DIYAN is doing this now. You can stop it during the countdown."
+      : ["locks", "hideapps", "jobs", "videos"].includes(a.type) ? "Opening it in DIYAN on your phone." : "Sent to DIYAN on your phone.";
+    card.appendChild(d); btn.textContent = "Do it again";
+    if (!["locks", "hideapps", "jobs", "videos"].includes(a.type)) { const how = document.createElement("button"); how.className = "btn ghost"; how.textContent = "See how it went";
+      how.onclick = () => viaApp("jobs", {}); card.appendChild(how); } }
   c.appendChild(card); c.scrollTop = c.scrollHeight;
 }
 function drawInAppNote() {
@@ -2396,7 +2412,7 @@ try {
     if (linkTry) history.replaceState(null, "", location.pathname + (inApp() ? "?app=1" : "")); });
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.28";
+const VERSION = "4.29";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 <script src="lock.js"></script>
