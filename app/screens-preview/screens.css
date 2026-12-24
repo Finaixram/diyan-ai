@@ -91,3 +91,4 @@ h3{font-size:14px;color:var(--accent);letter-spacing:.3px;font-weight:700}
 .ed .bottom button{flex:1}
 .preview-frame body,body.preview{max-width:412px;margin:0 auto;border-left:1px solid #1d3352;border-right:1px solid #1d3352}
 body.preview nav,body.preview .ed{max-width:412px;margin:0 auto}
+main::-webkit-scrollbar,.apps::-webkit-scrollbar{display:none}
