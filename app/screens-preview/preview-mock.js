@@ -2,7 +2,7 @@
 (function () {
   if (window.DiyanApp) return;
   document.addEventListener("DOMContentLoaded", () => { document.body.classList.add("preview"); const f = document.querySelector(".face img"); if (f) f.src = "../avatar-hd.jpg"; });
-  const now = Date.now(), m = 60000;
+  const now = Date.now() + 19800000, m = 60000;   // the preview browser runs on UTC: show India time
   const S = n => "content://media/external/images/media/" + n, V = n => "content://media/external/video/media/" + n;
   const jobs = [
     { id: "a1", app: "whatsapp", title: "WhatsApp to Usha", who: "Usha", text: "hi", at: now - 6 * m, state: "done", note: "Confirmed on WhatsApp's own screen: Delivered",
