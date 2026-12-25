@@ -51,7 +51,7 @@
 .pet .glow.warm{opacity:1;background:radial-gradient(closest-side,rgba(255,190,90,.42),rgba(255,150,50,.14) 60%,transparent)}
 .pet .glow.gold{opacity:1;background:radial-gradient(closest-side,rgba(255,226,130,.62),rgba(255,180,40,.22) 55%,transparent);animation:petglow 1.1s ease-in-out infinite alternate}
 .pet .glow.night{opacity:1;background:radial-gradient(closest-side,rgba(70,110,220,.42),rgba(30,50,140,.18) 60%,transparent)}
-.pet.night video{filter:brightness(.60) saturate(.62) contrast(1.05) drop-shadow(1px -1px 1px rgba(170,200,255,.6));transition:filter .8s}
+.pet.night video{filter:brightness(var(--nb,.60)) saturate(var(--ns,.62)) contrast(1.05) drop-shadow(1px -1px 1px rgba(170,200,255,.6));transition:filter .8s}
 .pet.shake .flip{animation:petshake .28s linear}
 @keyframes petglow{to{transform:scale(1.07)}}
 @keyframes petshake{25%{transform:translate(3px,-1px)}50%{transform:translate(-3px,1px)}75%{transform:translate(2px,0)}}
@@ -258,6 +258,7 @@
   function Pet(id) {
     const room = document.createElement("div"); room.className = "petroom"; const el = document.createElement("div"); el.className = "pet";
     const me = PETS[id], HAS = me.clips.split(" "), ACTIONS = me.acts, sits = n => me.sit.includes(n), grip = me.grip ? [me.grip[0] - .5, me.grip[1] - .46] : [0, 0];   // grip = the fist that holds the balloon strings
+    if (me.night) { el.style.setProperty("--nb", me.night[0]); el.style.setProperty("--ns", me.night[1]); }   // how dark and how colourful he is by moonlight
     if (me.grip) [["--gx", grip[0]], ["--gy", grip[1]], ["--gy2", me.grip[1] - .08]].forEach(([k, v]) => el.style.setProperty(k, v * 100 + "%"));
     el.innerHTML = `<div class="glow"></div><div class="shade"></div><div class="lift"><svg viewBox="0 0 100 110"><g fill="none" stroke="rgba(255,240,245,.7)" stroke-width=".7"><path d="M31 46Q40 76 49 108"/><path d="M70 51Q60 80 51 108"/><path d="M51 26Q48 70 50 108"/></g></svg><i style="left:8%;top:8%;background-position:20% 33.3%"></i><i style="left:47%;top:13%;background-position:80% 66.6%;animation-delay:-1.1s"></i><i style="left:28%;top:-13%;background-position:46.6% 0;animation-delay:-.5s"></i></div><div class="flip"><video muted playsinline></video><video muted playsinline></video></div><canvas class="fx"></canvas><i class="zz">z</i><i class="zz">z</i><i class="zz">Z</i><button class="hit" aria-label="${me.name}: tap to play, drag to move"></button>`;
     const tray = document.createElement("div"); tray.className = "pet-tray"; room.append(el, tray); document.body.append(room); hero.parentElement.classList.toggle("haspet", wide.matches);
