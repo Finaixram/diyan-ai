@@ -133,6 +133,7 @@
 
   // ── thread: a light line of points that bends, sways in the air and trails behind what it hangs on; pulled at both ends it runs tight ──
   const breeze = (x, y, t) => 24 * Math.sin(t * .8 + y * .012) + 16 * Math.sin(t * 2.3 + x * .010 + y * .03);
+  const dbg = m => { let e = document.getElementById("dbg"); if (!e) { e = document.createElement("pre"); e.id = "dbg"; e.style.cssText = "position:fixed;right:4px;bottom:90px;z-index:99;font:10px monospace;color:#fff;background:#000a;margin:0;pointer-events:none"; document.body.append(e); } const L = (e.textContent + "\n" + (performance.now() / 1000).toFixed(1) + " " + m).split("\n"); e.textContent = L.slice(-26).join("\n"); };
   function Thread(len, x, y, n = 11) {
     const X = [], Y = [], A = [], B = []; for (let i = 0; i <= n; i++) { X[i] = A[i] = x + Math.sin(i * 1.7) * len * .02; Y[i] = B[i] = y + len / n * i * .96; }
     let hx = x, hy = y, ex = null, ey = 0, T = Math.random() * 9;
@@ -422,13 +423,14 @@
       const s0 = seq; await Promise.all(["reach", "carry"].map(n => HAS.includes(n) && load(n).catch(() => null))); if (s0 !== seq || !t.alive) return false;   // both clips are here before the balloons start to fill
       const pre = HAS.includes("reach") ? .24 : 0, f = Flight(x, y, q => size() * deep(q), grip, px, py, pre); let my = -1, over; const landed = new Promise(r => { over = r; });
       flip.style.transition = "none"; flip.style.transformOrigin = `${50 + grip[0] * 100}% ${46 + grip[1] * 100}%`; el.classList.add("fly");
-      const ok = win.go("carry", f, () => { if (my !== seq || !t.alive || held) { f.done = true; return over(false); } place(f.x, f.y, 0); el.style.setProperty("--air", f.air.toFixed(2)); flip.style.transform = `rotate(${(-f.a * 57.3).toFixed(2)}deg)`; if (f.done) over(true); });
+      const ok = win.go("carry", f, () => { if (my !== seq || !t.alive || held) { dbg(`STOP my=${my} seq=${seq} held=${!!held}`); f.done = true; return over(false); } place(f.x, f.y, 0); el.style.setProperty("--air", f.air.toFixed(2)); flip.style.transform = `rotate(${(-f.a * 57.3).toFixed(2)}deg)`; if (f.done) over(true); });
+      dbg(`fly ${x|0},${y|0}>${px|0},${py|0} ok=${ok}`); let n_ = 0; const iv = setInterval(() => { dbg(`t=${f.t.toFixed(2)} f=${f.x|0},${f.y|0} b=${f.b.map(b => (b.x|0) + "," + (b.y|0) + "r" + (b.r|0))} P=${win.info().n}`); if (f.done && n_++ > 2) clearInterval(iv); }, 500);
       if (!ok) { el.classList.remove("fly"); tidy(); return puffTo(px, py); }
       const up = pre ? show("reach") : show("carry", true); my = seq;
-      const lost = () => { f.done = true; el.classList.remove("fly"); tidy(); win.go("free", f); return false; };   // somebody else took over before he hung on the threads
+      const lost = () => { dbg("LOST"); f.done = true; el.classList.remove("fly"); tidy(); win.go("free", f); return false; };   // somebody else took over before he hung on the threads
       if (!await up) return lost(); if (pre) { const hang = show("carry", true); my = seq; if (!await hang) return lost(); }
       [["squeak", .55, .13, 1.45], ["squeak", .67, .13, 1.6], ["squeak", .79, .13, 1.8], ["lift", 1.15, .34, 1], ["giggle", 1.8, .32, 1]].forEach(([s, d, v, r]) => Sounds.at(s, Math.max(0, d - f.t), v, r));
-      const good = await Promise.race([landed, wait(14000).then(() => my === seq && !held)]); f.done = true; tidy(); el.classList.remove("fly"); if (!good || !HAS.includes("let_go")) win.go("free", f); if (good) { place(px, py, 0); if (HAS.includes("let_go")) fx.go("dust", .5, .935, 7); else land(.8); Sounds.play("land", .22); if (HAS.includes("let_go")) { f.tied = true; const r = show("let_go"); setTimeout(() => { f.tied = false; win.go("free", f); }, 190); return r; } } return good;
+      const good = await Promise.race([landed, wait(14000).then(() => my === seq && !held)]); f.done = true; tidy(); el.classList.remove("fly"); if (!good || !HAS.includes("let_go")) win.go("free", f); dbg("landed " + good); if (good) { place(px, py, 0); if (HAS.includes("let_go")) fx.go("dust", .5, .935, 7); else land(.8); Sounds.play("land", .22); if (HAS.includes("let_go")) { f.tied = true; const r = show("let_go"); setTimeout(() => { dbg("free"); f.tied = false; win.go("free", f); }, 190); return r; } } return good;
     }
     const tidy = () => { flip.style.transition = flip.style.transform = flip.style.transformOrigin = ""; };
     // up to the glass: the clip is drawn picture by picture on a canvas over the window; its own clock also times the sound and the shaking of the window
