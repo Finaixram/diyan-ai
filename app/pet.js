@@ -166,7 +166,7 @@
       f.left = t > T1; f.dip = t > T3 ? .04 * Math.exp(-(((t - T3 - .15) / .085) ** 2)) : 0; f.air = Math.min(1, rise); const [hx, hy] = at(), vx = (hx - ox) / Math.max(dt, .004), ax = (vx - ovx) / Math.max(dt, .004); ox = hx; ovx = vx;
       if (t > T1 && t < T3) { const L = S * .62; va += (-900 * u / L * Math.sin(f.a) - .85 * va - Math.max(-500, Math.min(500, ax)) / L * Math.cos(f.a)) * dt; f.a = Math.max(-.33, Math.min(.33, f.a + va * dt)); if (t > T2) f.a *= Math.exp(-dt * 16 * (t - T2) / (T3 - T2)); } else { f.a *= Math.exp(-dt * 12); va = 0; }
       const k = Math.min(6, Math.ceil(dt * 120)), h = dt / k;
-      for (const b of f.b) { b.s += (1 - b.s) * (t > b.d ? 1 - Math.exp(-dt * 9) : 0); b.r = R * b.s; b.yaw += dt * .7; b.L = b.full * (.14 + .86 * ez((t - b.d) / .5)); b.thread.len = b.L; }   // they fill one after the other and draw the threads out of his fist
+      for (const b of f.b) { b.s += (1 - b.s) * (t > b.d ? 1 - Math.exp(-dt * 9) : 0); b.r = R * b.s; b.yaw += dt * .7; b.L = b.full * (.14 + .86 * ez((t - b.d) / .5)); const load = Math.min(1, Math.max(0, (t - T1 + .16) / .22)) * Math.min(1, Math.max(0, (T3 - t) / .2)), far = Math.hypot(b.x - Math.sin(b.tilt) * b.r * .92 - hx, b.y + Math.cos(b.tilt) * b.r * .92 - hy) * 1.012; b.thread.len = b.L + (Math.min(b.L, far) - b.L) * load * .92; }   // they fill one after the other and draw the threads out of his fist; just before he leaves the floor the threads pull tight
       for (let s = 0; s < k; s++) for (const b of f.b) {
         const wind = vx * 1.25 + breeze(b.x, b.y, t) * .8, drag = Math.exp(-3 * h); b.vx = wind + (b.vx - wind) * drag + b.o * 130 * u * h * Math.min(1, Math.max(0, t - b.d - .35)); b.vy = (b.vy - (t < T1 + .7 ? 1050 : 430) * u * b.s * h) * drag;
         for (const c of f.b) if (c !== b) { const dx = b.x - c.x, dy = b.y - c.y, q = Math.hypot(dx, dy) || 1, m = (b.r + c.r) * .93; if (q < m) { const e = (m - q) * 26 * h / q; b.vx += dx * e * 9; if (dy < 0) b.vy += dy * e * 9; } }
@@ -388,9 +388,9 @@
       if (n === "butterfly") every(q[0], q[1], .3, () => fx.go("mote", .56, .2, 2));
     }
     // show a move; resolves when it ends (loops never end by themselves)
-    async function show(n, loop) {
+    async function show(n, loop, rate = 1) {
       n = clip(n); const my = ++seq, url = await load(n); if (my !== seq || !t.alive) return false;
-      const v = vids[1 - front], old = vids[front]; v.loop = !!loop; v.src = url; v.playbackRate = 1;
+      const v = vids[1 - front], old = vids[front]; v.loop = !!loop; v.src = url; v.playbackRate = rate;
       await new Promise(r => { v.onloadeddata = r; v.onerror = r; }); if (my !== seq || !t.alive) return false;
       await v.play().catch(() => {});
       if (v.requestVideoFrameCallback) await new Promise(r => { v.requestVideoFrameCallback(r); setTimeout(r, 500); });
@@ -421,14 +421,14 @@
     }
     async function flyTo(px, py) {   // balloons fill at his fist and rise, their threads run tight, he is lifted, swings along and lands with his weight
       const s0 = seq; await Promise.all(["reach", "carry"].map(n => HAS.includes(n) && load(n).catch(() => null))); if (s0 !== seq || !t.alive) return false;   // both clips are here before the balloons start to fill
-      const pre = HAS.includes("reach") ? .24 : 0, f = Flight(x, y, q => size() * deep(q), grip, px, py, pre); let my = -1, over; const landed = new Promise(r => { over = r; });
+      const pre = HAS.includes("reach") ? .42 : 0, f = Flight(x, y, q => size() * deep(q), grip, px, py, pre); let my = -1, over; const landed = new Promise(r => { over = r; });
       flip.style.transition = "none"; flip.style.transformOrigin = `${50 + grip[0] * 100}% ${46 + grip[1] * 100}%`; el.classList.add("fly");
       const ok = win.go("carry", f, () => { if (my !== seq || !t.alive || held) { f.done = true; return over(false); } place(f.x, f.y, 0); el.style.setProperty("--air", f.air.toFixed(2)); flip.style.transform = `rotate(${(-f.a * 57.3).toFixed(2)}deg)`; if (f.done) over(true); });
       if (!ok) { el.classList.remove("fly"); tidy(); return puffTo(px, py); }
-      const up = pre ? show("reach") : show("carry", true); my = seq;
+      const up = pre ? show("reach", false, .6) : show("carry", true); my = seq;
       const lost = () => { f.done = true; el.classList.remove("fly"); tidy(); win.go("free", f); return false; };   // somebody else took over before he hung on the threads
       if (!await up) return lost(); if (pre) { const hang = show("carry", true); my = seq; if (!await hang) return lost(); }
-      [["squeak", .40, .13, 1.45], ["squeak", .47, .13, 1.6], ["squeak", .56, .13, 1.8], ["lift", .95, .34, 1], ["giggle", 1.55, .32, 1]].forEach(([s, d, v, r]) => Sounds.at(s, Math.max(0, d - f.t), v, r));
+      [["squeak", .56, .13, 1.45], ["squeak", .63, .13, 1.6], ["squeak", .70, .13, 1.8], ["lift", 1.02, .34, 1], ["giggle", 1.65, .32, 1]].forEach(([s, d, v, r]) => Sounds.at(s, Math.max(0, d - f.t), v, r));
       const good = await Promise.race([landed, wait(14000).then(() => my === seq && !held)]); f.done = true; tidy(); el.classList.remove("fly"); if (!good || !HAS.includes("let_go")) win.go("free", f); if (good) { place(px, py, 0); if (HAS.includes("let_go")) fx.go("dust", .5, .935, 7); else land(.8); Sounds.play("land", .22); if (HAS.includes("let_go")) { f.tied = true; const r = show("let_go"); setTimeout(() => { f.tied = false; win.go("free", f); }, 190); return r; } } return good;
     }
     const tidy = () => { flip.style.transition = flip.style.transform = flip.style.transformOrigin = ""; };
