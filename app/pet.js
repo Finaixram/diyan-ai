@@ -290,8 +290,9 @@
       paper(p) { const c = Math.cos(p.t * p.f + p.ph), l = 46 + 34 * Math.max(0, c) ** 3 + 12 * Math.abs(c); g.save(); g.translate(p.x + Math.sin(p.t * 2 + p.ph) * 14, p.y); g.rotate(p.rot); if (p.img) { g.globalAlpha *= .6; g.drawImage(p.img, -p.r, -p.r, p.r * 2, p.r * 2); } else if (p.curl) { for (let q = 0; q < p.n; q++) { const a = p.t * p.f * .8 + p.ph + q * p.cu, k = Math.cos(a), X = (q - p.n / 2) * p.r * .5, X2 = X + p.r * .54, Y = Math.sin(a) * p.r * .55, Y2 = Math.sin(a + p.cu) * p.r * .55, w = p.r * .42; g.fillStyle = `hsl(${p.h},85%,${k > 0 ? 52 + 34 * k ** 3 : 34 - 10 * k}%)`; g.beginPath(); g.moveTo(X, Y - w); g.lineTo(X2, Y2 - w); g.lineTo(X2, Y2 + w); g.lineTo(X, Y + w); g.fill(); } } else { g.scale(1, c); const q = g.createLinearGradient(-p.r, 0, p.r, 0); q.addColorStop(0, `hsl(${p.h},85%,${Math.min(94, l + 10)}%)`); q.addColorStop(1, `hsl(${p.h},85%,${l - 14}%)`); g.fillStyle = q; g.fillRect(-p.r, -p.r * .55, p.r * 2, p.r * 1.1); } g.restore(); },
       mist(p) { g.drawImage(whiteC, p.x - p.r, p.y - p.r, p.r * 2, p.r * 2); }
     };
+    // a slow phone loses the extras for good, but never the balloons that carry him: he would hang in the air
     function tick(now) {
-      const dt = Math.max(.004, Math.min(.05, (now - last) / 1000 || .016)); if (now - last > 90) { if (++slow > 25) { off = true; P.length = 0; } } else slow = Math.max(0, slow - 1); last = now;
+      const dt = Math.max(.004, Math.min(.05, (now - last) / 1000 || .016)); if (now - last > 90) { if (++slow > 25) { off = true; for (let i = P.length; i--;) if (P[i].k !== "bunch") P.splice(i, 1); } } else slow = Math.max(0, slow - 1); last = now;
       size(); g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, W, H); L.setTransform(.5, 0, 0, .5, 0, 0); if (lit) { L.globalCompositeOperation = "source-over"; L.clearRect(0, 0, W, H); lit = false; }
       g.save();   // everything passes in front of DIYAN's face
       for (let pass = 0, i = 0; pass < 2; pass++, i = 0) { if (pass) g.restore(); for (; i < P.length; i++) {
@@ -306,7 +307,7 @@
     const run = () => { if (!raf) { cv.style.display = "block"; last = performance.now(); raf = requestAnimationFrame(tick); } };
     return { ready: () => Promise.all(Object.keys(SHEET).map(ready)).catch(e => console.warn("Pet effects:", e)),
       calm() { for (const p of P) if (!p.bye && p.k !== "bunch") { p.bye = 1; if (p.d > 0) p.life = 0; else if (p.k === "balloon" || p.k === "fly") { p.vx *= 2.2; p.vy *= 2.2; } else if (p.k === "paper") p.vy *= 1.7; else if (p.k === "laddu") p.life = Math.min(p.life, p.t + .94); else if (p.k === "kiss") p.life = Math.min(p.life, p.t + .9); else p.life = Math.min(p.life, p.t + .35); } },
-      go(k, ...a) { if (off || document.hidden || (NEED[k] || []).concat(k === "free" || k === "carry" ? ["balloon"] : []).some(s => !S[s] || !S[s].im)) return false; cv.style.display = "block"; size(); show[k](...a); run(); return true; },
+      go(k, ...a) { if ((off && k !== "free") || document.hidden || (NEED[k] || []).concat(k === "free" || k === "carry" ? ["balloon"] : []).some(s => !S[s] || !S[s].im)) return false; cv.style.display = "block"; size(); show[k](...a); run(); return true; },
       pop(x, y) { for (let i = P.length; i--;) { const p = P[i]; if (p.k === "balloon" && !(p.d > 0) && Math.hypot((p.px || p.x) - x, p.y - y) < p.r * 1.15) { P.splice(i, 1); const X = p.px || p.x; add(1, () => ({ k: "flash", x: X, y: p.y, r: p.r * 1.3, life: .16 })); add(9, i => { const q = rnd(0, 6.283), v = rnd(150, 480); return { k: "tear", i: i % 4, c: p.c, x: X + Math.cos(q) * p.r * .5, y: p.y + Math.sin(q) * p.r * .5, vx: Math.cos(q) * v, vy: Math.sin(q) * v - 90, g: 900, drag: 1.6, r: p.r * rnd(.22, .5), rot: rnd(0, 6), vr: rnd(-12, 12), f: rnd(5, 14), life: rnd(.7, 1.2) }; }); burst(X, p.y, 8, .8); if (hear) hear("pop"); return true; } } return false; },
       clear() { P.length = 0; }, info: () => ({ n: P.length, off }) };
   }
