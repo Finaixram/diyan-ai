@@ -274,15 +274,20 @@
     // where he stands: x, y = the point between his feet on the screen. Lower on the screen is nearer to you, so he is a little bigger there.
     const size = () => el.offsetWidth, deep = py => .84 + .30 * Math.max(0, Math.min(1, py / innerHeight));
     const place = (px, py, ms, ease) => { x = px; y = py; const s = size(); el.style.transition = ms ? `transform ${ms}ms ${ease || "linear"}` : "none"; el.style.transform = `translate(${(px - s / 2).toFixed(1)}px,${(py - s * .942).toFixed(1)}px) scale(${deep(py).toFixed(3)})`; };
-    const inside = (px, py) => { const s = size() * deep(py); return [Math.max(s * .2, Math.min(innerWidth - s * .2, px)), Math.max(s * .84, Math.min(barTop() - 4, py))]; };
-    const homeSpot = side => { const r = (wide.matches ? hero.parentElement : hero).getBoundingClientRect(), s = size(); return inside(side < 0 ? r.left + s * .36 : r.right - s * .36, r.bottom - (wide.matches ? 8 : 2) - s * .058); };   // beside DIYAN's face; on a laptop the floor of the left panel
+    const floorAt = right => { const b = bar && bar.getBoundingClientRect(); return b && right > b.left ? b.top : innerHeight - 6; };   // the message box, or the bottom of the window beside it
+    const inside = (px, py) => { const s = size() * deep(py); return [Math.max(s * .2, Math.min(innerWidth - s * .2, px)), Math.max(s * .84, Math.min(floorAt(px + s * .2) - 4, py))]; };
+    const homeSpot = side => { const r = (wide.matches ? hero.parentElement : hero).getBoundingClientRect(), s = size(); return inside(side < 0 ? r.left + s * .36 : r.right - s * .36, r.bottom - (wide.matches ? 2 : 2 + s * .058)); };   // beside DIYAN's face; on a laptop the floor of the left panel
     const saved = () => { try { const p = JSON.parse(localStorage.getItem("diyan_pet_at")); return p && inside(p[0] * innerWidth, p[1] * innerHeight); } catch (e) { return null; } };
     // what he keeps clear of on his own walks: words, the message box, the buttons, and for standing also DIYAN's face
-    const blocks = () => { const R = []; document.querySelectorAll(".who,.side .acct,.langbtn,.bar,#status,.side .note").forEach(e => R.push(e.getBoundingClientRect())); if (chat) for (const m of chat.children) { if (m.classList.contains("empty")) { const r = document.createRange(); r.selectNodeContents(m); R.push(...r.getClientRects()); } else R.push(m.getBoundingClientRect()); } return R.filter(r => r.width && r.height); };
+    const blocks = () => { const R = []; document.querySelectorAll(".who,.side .acct,.langbtn,.bar,#status,.side .note").forEach(e => R.push(e.getBoundingClientRect())); if (chat) for (const m of chat.children) { if (m.classList.contains("empty")) { const r = document.createRange(); r.selectNodeContents(m); R.push(...r.getClientRects()); } else { const r = m.getBoundingClientRect(), c = chat.getBoundingClientRect(), top = Math.max(r.top, c.top), bottom = Math.min(r.bottom, c.bottom); if (bottom > top) R.push({ left: r.left, right: r.right, top, bottom, width: r.width, height: bottom - top }); } } return R.filter(r => r.width && r.height); };
     const free = (px, py, R) => { const b = box(px, py); return R.every(r => b.right + 6 < r.left || b.left - 6 > r.right || b.bottom + 4 < r.top || b.top - 4 > r.bottom); };
-    function wander() {   // a free place he can reach without crossing words or buttons
-      const W = blocks(), f = dface.getBoundingClientRect(), s = size();
-      for (let k = 0; k < 90; k++) { const [a, b] = inside(Math.random() * innerWidth, s + Math.random() * (barTop() - s)); if (Math.hypot(a - x, b - y) < s * .55 || !free(a, b, W.concat(f))) continue; let ok = true; for (let i = 1; i < 9 && ok; i++) ok = free(x + (a - x) * i / 9, y + (b - y) * i / 9 - (i > 1 && i < 8 ? 20 : 0), W); if (ok || k > 70 && !free(x, y, W)) return [a, b]; } return null; }
+    // a free place, and a way there that crosses no words or buttons (floating, his balloons need room too). far = he may also just puff over
+    function wander(far) {
+      const W = blocks(), f = dface.getBoundingClientRect(), s = size(), open = (a, b, up) => { const q = box(a, b); q.top -= up; return W.every(r => q.right + 6 < r.left || q.left - 6 > r.right || q.bottom + 4 < r.top || q.top - 4 > r.bottom); }; let spare = null;
+      for (let k = 0; k < 140; k++) { const [a, b] = inside(Math.random() * innerWidth, s + Math.random() * (innerHeight - s)); if (Math.hypot(a - x, b - y) < s * .55 || !free(a, b, W.concat(f))) continue; spare = spare || [a, b]; const up = b - y > s * .3 && Math.abs(a - x) < (b - y) * .6 ? 0 : s * .62; let ok = true; for (let i = 0; i <= 16 && ok; i++) ok = open(x + (a - x) * i / 16, y + (b - y) * i / 16 - (up && 24), up); if (ok) return [a, b]; }
+      return far && spare ? [...spare, "puff"] : null; }
+    const home = () => { const W = blocks(), h = [homeSpot(-1), homeSpot(1)]; return h.find(p => free(...p, W)) || (wander(true) || h[0]).slice(0, 2); };   // too full everywhere: the edge beside DIYAN's face
+    async function puffTo(px, py) { moving = true; fx.go("ring", .5, .46, 20); fx.go("spark", .5, .5, 14); el.classList.add("gone"); await wait(260); if (!t.alive || held) { el.classList.remove("gone"); return false; } place(px, py, 0); await wait(60); el.classList.remove("gone"); fx.go("ring", .5, .46, 20); moving = false; return true; }
 
     // light and particles for a move, timed to the clip (cues = seconds in this pet's own clip)
     function light(n) {
@@ -368,8 +373,8 @@
       if (queue) { const q = queue; queue = null; return act(q); }
       const now = performance.now(); if (now - lastTouch > NAP_AFTER) return sleep();
       if (!rested) { rested = true; state = "idle"; for (let i = pose === "sit" ? 4 : 1 + (Math.random() * 1.6 | 0); i--;) if (!await show(rest())) return; return next(); }
-      rested = false; const stay = now - putAt < STAY || tray.classList.contains("open"), to = !stay && Math.random() < .55 && wander();
-      if (to) { state = "walk"; if (await go(...to)) next(); return; }
+      rested = false; const stay = now - putAt < STAY || tray.classList.contains("open"), to = !stay && Math.random() < .55 && wander(true);
+      if (to) { state = "walk"; if (await (to[2] ? puffTo(...to) : go(...to))) next(); return; }
       let b, k = 0; do b = me.play[Math.random() * me.play.length | 0]; while (b === lastBaby || (k++ < 2 && sits(b) !== (pose === "sit"))); lastBaby = b; state = b; if (await show(b).catch(() => show(rest()))) next();
     }
     function tapped(n) {
@@ -383,12 +388,12 @@
     for (const [n, icon, label] of ACTIONS) key(icon, label, "", () => tapped(n));
     const face = b => { b.textContent = Sounds.muted() ? "🔇 Sound off" : "🔊 Sound on"; b.setAttribute("aria-label", Sounds.muted() ? "Turn the pet's sounds on" : "Turn the pet's sounds off"); }; face(key("", "Sound", "pick", b => { Sounds.toggle(); face(b); })); key("Change pet", "Change pet", "pick", () => window.diyanPetChoose());
     const vis = () => { const v = vids[front]; if (document.hidden) { v.pause(); Sounds.hush(); } else if (!v.ended) v.play().catch(() => {}); };
-    const fit = () => { hero.parentElement.classList.toggle("haspet", wide.matches); if (!moving && !held) place(...inside(...(saved() || (state === "" ? homeSpot(-1) : [x, y]))), 0); };
-    const words = new MutationObserver(() => setTimeout(() => { if (!t.alive || moving || held || performance.now() - putAt < STAY || state === "sleep" || free(x, y, blocks())) return; const to = wander() || homeSpot(x < innerWidth / 2 ? -1 : 1); state = "walk"; go(...to).then(ok => { if (ok) { rested = false; next(); } }); }, 500)); if (chat) words.observe(chat, { childList: true });   // new words where he stands: he makes room
+    const fit = () => { hero.parentElement.classList.toggle("haspet", wide.matches); if (!moving && !held) place(...inside(...(state === "" ? saved() || home() : [x, y])), 0); };
+    let wordTimer = 0; const words = new MutationObserver(() => { clearTimeout(wordTimer); wordTimer = setTimeout(() => { if (!t.alive || moving || held || performance.now() - putAt < STAY || state === "sleep" || free(x, y, blocks())) return; const to = wander(true) || [...home(), "puff"]; state = "walk"; (to[2] ? show(rest()).then(() => 1, () => 1) && puffTo(to[0], to[1]) : go(...to)).then(ok => { if (ok) { rested = false; next(); } }); }, 500); }); if (chat) words.observe(chat, { childList: true, subtree: true, characterData: true });   // new words where he stands: he makes room
     document.addEventListener("visibilitychange", vis); addEventListener("resize", fit); addEventListener("pointerdown", tap, { capture: true, passive: true });
     t.stop = () => { t.alive = false; seq++; cues.forEach(clearTimeout); fx.stop(); win.clear(); Sounds.hush(); words.disconnect(); removeEventListener("pointerdown", tap, { capture: true }); sheet.remove(); beam.remove(); night.remove(); hero.classList.remove("petdim"); document.removeEventListener("visibilitychange", vis); removeEventListener("resize", fit); hero.parentElement.classList.remove("haspet"); room.remove(); Object.values(blobs).forEach(p => p.then(u => URL.revokeObjectURL(u), () => {})); };
     t.play = tapped; t.go = go; t.debug = () => ({ state, x, y, size: size(), clip: vids[front].currentTime, pose, moving, fx: fx.info(), win: win.info() });
-    place(...(saved() || homeSpot(-1)), 0); el.classList.add("gone");
+    place(...(saved() || home()), 0); el.classList.add("gone");
     load("idle").then(async () => { state = me.hello; const p = show(me.hello).catch(() => show("idle")); setTimeout(() => { el.classList.remove("gone"); fx.go("spark", .5, .5, 18); }, 350); if (await p) next();
       for (const n of HAS) await load(n).catch(() => {}); }).catch(e => { console.warn("Pet off:", e.message); t.stop(); });
     return t;
