@@ -157,18 +157,18 @@
   }
   // three balloons carry him from here to there. They pull ahead, the threads run tight to his closed fist, and his body hangs and swings below it.
   function Flight(x, y, near, grip, tx, ty, pre = 0) {   // near(y) = his size at that height on the screen, pre = how long his fist still needs to get up
-    const S = near(y), f = { x, y, a: 0, t: 0, done: false, left: false, air: 0, dip: 0 }, u = S / 170, R = S * .184, at = f.fist = () => [f.x + grip[0] * near(f.y), f.y - near(f.y) * (.482 - grip[1] - f.dip)], [fx, fy] = at(), far = Math.hypot(tx - x, ty - y), T1 = 1.15 + pre * .3, T2 = T1 + Math.max(1.7, far / (S * .60)), T3 = T2 + .55, up = Math.max(26 * u, Math.min(92 * u, far * .36, Math.min(y, ty) - S * 1.74));   // as high as the balloons still fit under the top of the screen
+    const S = near(y), f = { x, y, a: 0, t: 0, done: false, left: false, air: 0, dip: 0 }, u = S / 170, R = S * .184, at = f.fist = () => [f.x + grip[0] * near(f.y), f.y - near(f.y) * (.482 - grip[1] - f.dip)], [fx, fy] = at(), far = Math.hypot(tx - x, ty - y), T1 = .90 + pre * .3, T2 = T1 + Math.max(1.7, far / (S * .60)), T3 = T2 + .55, up = Math.max(26 * u, Math.min(92 * u, far * .36, Math.min(y, ty) - S * 1.74));   // as high as the balloons still fit under the top of the screen
     const ez = q => (q = Math.max(0, Math.min(1, q)), q * q * q * (q * (6 * q - 15) + 10)); let va = 0, ox = fx, ovx = 0;
-    f.b = [[1, .46, -.22], [2, .42, .24], [0, .68, .02]].map(([c, l, o], i) => ({ c, o: o + grip[0] * .7, L: l * S, x: fx + o * 20, y: fy - R * .5, vx: 0, vy: 0, d: .10 + pre + i * .11, s: .16, full: l * S, r: R, tilt: 0, yaw: i * 2.1, thread: Thread(l * S * .2, fx, fy - R * .4, 11) }));
+    f.b = [[1, .46, -.22], [2, .42, .24], [0, .68, .02]].map(([c, l, o], i) => ({ c, o: o + grip[0] * .7, L: l * S, x: fx + o * 20, y: fy - R * .5, vx: 0, vy: 0, d: .16 + pre + i * .06, s: .1, full: l * S, r: R, tilt: 0, yaw: i * 2.1, thread: Thread(l * S * .2, fx, fy - R * .4, 11) }));
     f.step = dt => {
-      f.t += dt; const t = f.t, px = f.x, w = ez((t - T1) / (T2 - T1)), rise = ez((t - T1) / .8) * (t < T2 ? 1 : 1 - Math.min(1, (t - T2) / (T3 - T2)) ** 1.25);
-      const tug = q => (q > 0 && q < 1 ? Math.sin(q * Math.PI) : 0) * 5 * u; f.x = x + (tx - x) * w; f.y = y + (ty - y) * w - up * rise - (t < T1 ? tug((t - .74) / .2) + 1.4 * tug((t - .99) / .22) : 0) + (t > T1 ? 2.4 * u * Math.sin((t - T1) * 5.2) * Math.min(1, t - T1) * rise : 0);
+      f.t += dt; const t = f.t, px = f.x, w = ez((t - T1) / (T2 - T1)), rise = ez((t - T1) / .62) * (t < T2 ? 1 : 1 - Math.min(1, (t - T2) / (T3 - T2)) ** 1.25);
+      const tug = q => (q > 0 && q < 1 ? Math.sin(q * Math.PI) : 0) * 5 * u; f.x = x + (tx - x) * w; f.y = y + (ty - y) * w - up * rise - (t < T1 ? tug((t - .62) / .18) + 1.4 * tug((t - .80) / .2) : 0) + (t > T1 ? 2.4 * u * Math.sin((t - T1) * 5.2) * Math.min(1, t - T1) * rise : 0);
       f.left = t > T1; f.dip = t > T3 ? .04 * Math.exp(-(((t - T3 - .15) / .085) ** 2)) : 0; f.air = Math.min(1, rise); const [hx, hy] = at(), vx = (hx - ox) / Math.max(dt, .004), ax = (vx - ovx) / Math.max(dt, .004); ox = hx; ovx = vx;
       if (t > T1 && t < T3) { const L = S * .62; va += (-900 * u / L * Math.sin(f.a) - .85 * va - Math.max(-500, Math.min(500, ax)) / L * Math.cos(f.a)) * dt; f.a = Math.max(-.33, Math.min(.33, f.a + va * dt)); if (t > T2) f.a *= Math.exp(-dt * 16 * (t - T2) / (T3 - T2)); } else { f.a *= Math.exp(-dt * 12); va = 0; }
       const k = Math.min(6, Math.ceil(dt * 120)), h = dt / k;
-      for (const b of f.b) { b.s += (1 - b.s) * (t > b.d ? 1 - Math.exp(-dt * 7) : 0); b.r = R * b.s; b.yaw += dt * .7; b.L = b.full * (.14 + .86 * ez((t - b.d) / .75)); b.thread.len = b.L; }   // they fill one after the other and draw the threads out of his fist
+      for (const b of f.b) { b.s += (1 - b.s) * (t > b.d ? 1 - Math.exp(-dt * 9) : 0); b.r = R * b.s; b.yaw += dt * .7; b.L = b.full * (.14 + .86 * ez((t - b.d) / .5)); b.thread.len = b.L; }   // they fill one after the other and draw the threads out of his fist
       for (let s = 0; s < k; s++) for (const b of f.b) {
-        const wind = vx * 1.25 + breeze(b.x, b.y, t) * .8, drag = Math.exp(-3 * h); b.vx = wind + (b.vx - wind) * drag + b.o * 130 * u * h * Math.min(1, Math.max(0, t - b.d - .5)); b.vy = (b.vy - 430 * u * b.s * h) * drag;
+        const wind = vx * 1.25 + breeze(b.x, b.y, t) * .8, drag = Math.exp(-3 * h); b.vx = wind + (b.vx - wind) * drag + b.o * 130 * u * h * Math.min(1, Math.max(0, t - b.d - .35)); b.vy = (b.vy - (t < T1 + .7 ? 1050 : 430) * u * b.s * h) * drag;
         for (const c of f.b) if (c !== b) { const dx = b.x - c.x, dy = b.y - c.y, q = Math.hypot(dx, dy) || 1, m = (b.r + c.r) * .93; if (q < m) { const e = (m - q) * 26 * h / q; b.vx += dx * e * 9; if (dy < 0) b.vy += dy * e * 9; } }
         b.vx += (Math.max(0, b.r + 6 - b.x) - Math.max(0, b.x + b.r + 6 - innerWidth)) * 260 * h; b.x += b.vx * h; b.y += b.vy * h; const low = hy - b.r * 1.15; if (b.y > low) { b.y += (low - b.y) * Math.min(1, 14 * h); if (b.vy > 0) b.vy = 0; }   // a full balloon stands over the fist, never beside it
         const dx = b.x - hx, dy = b.y - hy, q = Math.hypot(dx, dy) || 1, m = b.L * .995 + b.r * .92; if (q > m) { const nx = dx / q, ny = dy / q, vn = b.vx * nx + b.vy * ny; b.x = hx + nx * m; b.y = hy + ny * m; if (vn > 0) { b.vx -= vn * nx * 1.15; b.vy -= vn * ny * 1.15; } }
@@ -260,8 +260,8 @@
         g.save(); g.translate(x, p.y); g.rotate(tilt); if (p.m) g.scale(-1, 1); if (p.near) { g.globalAlpha *= .9; pic("balloon", i, p.c, 0, 0, w, "near"); } else { pic("balloon", i, p.c, 0, 0, w); g.globalAlpha *= yaw - i; pic("balloon", i + 1, p.c, 0, 0, w); } g.restore(); },
       bunch(p, u, dt) {   // the three that carry him; the one behind first
         const f = p.f; if (!f.done || f.tied) { f.step(dt); if (!f.done) p.move(f); } else if (p.over = (p.over || 0) + dt, p.over > .4) p.life = 0;   // he lets go: `free` takes the very same balloons over
-        for (const b of f.b) b.thread.draw(g, 1.25, "rgba(255,240,245,.80)"); const [hx, hy] = f.fist(); g.strokeStyle = "rgba(255,240,245,.80)"; g.beginPath(); g.moveTo(hx, hy); g.quadraticCurveTo(hx + 2 - f.a * 20, hy + b8(f), hx + 3 - f.a * 34, hy + b8(f) * 1.9); g.stroke();   // the ends hang out below his fist
-        for (const b of f.b) { const i = 7.5 + 6 * Math.sin(b.yaw) | 0; g.save(); g.translate(b.x, b.y); g.rotate(b.tilt); pic("balloon", i, b.c, 0, 0, b.r * 2.5); g.restore(); } },
+        const out = f.b.filter(b => f.t > b.d); if (!out.length) return; for (const b of out) b.thread.draw(g, 1.25, "rgba(255,240,245,.80)"); const [hx, hy] = f.fist(); g.strokeStyle = "rgba(255,240,245,.80)"; g.beginPath(); g.moveTo(hx, hy); g.quadraticCurveTo(hx + 2 - f.a * 20, hy + b8(f), hx + 3 - f.a * 34, hy + b8(f) * 1.9); g.stroke();   // the ends hang out below his fist
+        for (const b of out) { const i = 7.5 + 6 * Math.sin(b.yaw) | 0; g.save(); g.translate(b.x, b.y); g.rotate(b.tilt); pic("balloon", i, b.c, 0, 0, b.r * 2.5); g.restore(); } },
       tear(p) { g.save(); g.translate(p.x, p.y); g.rotate(p.rot); g.scale(1, Math.cos(p.t * p.f)); pic("tear", p.i, p.c, 0, 0, p.r * 2); g.restore(); },
       flash(p, u) { g.globalCompositeOperation = "lighter"; g.globalAlpha = (1 - u) ** 2 * .8; const r = p.r * (.6 + u); g.drawImage(whiteC, p.x - r, p.y - r, r * 2, r * 2); g.globalCompositeOperation = "source-over"; },
       kiss(p) {   // glossy lips come up to the glass, press, and leave their print
@@ -428,7 +428,7 @@
       const up = pre ? show("reach") : show("carry", true); my = seq;
       const lost = () => { f.done = true; el.classList.remove("fly"); tidy(); win.go("free", f); return false; };   // somebody else took over before he hung on the threads
       if (!await up) return lost(); if (pre) { const hang = show("carry", true); my = seq; if (!await hang) return lost(); }
-      [["squeak", .55, .13, 1.45], ["squeak", .67, .13, 1.6], ["squeak", .79, .13, 1.8], ["lift", 1.15, .34, 1], ["giggle", 1.8, .32, 1]].forEach(([s, d, v, r]) => Sounds.at(s, Math.max(0, d - f.t), v, r));
+      [["squeak", .40, .13, 1.45], ["squeak", .47, .13, 1.6], ["squeak", .56, .13, 1.8], ["lift", .95, .34, 1], ["giggle", 1.55, .32, 1]].forEach(([s, d, v, r]) => Sounds.at(s, Math.max(0, d - f.t), v, r));
       const good = await Promise.race([landed, wait(14000).then(() => my === seq && !held)]); f.done = true; tidy(); el.classList.remove("fly"); if (!good || !HAS.includes("let_go")) win.go("free", f); if (good) { place(px, py, 0); if (HAS.includes("let_go")) fx.go("dust", .5, .935, 7); else land(.8); Sounds.play("land", .22); if (HAS.includes("let_go")) { f.tied = true; const r = show("let_go"); setTimeout(() => { f.tied = false; win.go("free", f); }, 190); return r; } } return good;
     }
     const tidy = () => { flip.style.transition = flip.style.transform = flip.style.transformOrigin = ""; };
