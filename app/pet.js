@@ -184,7 +184,7 @@
     const near = i => (1 / tr.d[i] - 1 / D0) / (1 / dm - 1 / D0), at = i => { i = Math.max(0, Math.min(N - 1, i)); const q = (D0 - tr.d[i]) / (D0 - dm), k = k0 * kn ** q, g = D0 / tr.d[i] * (1 - q); return { k, x: Cx + (X0 - Cx) * g, y: Cy + (Y0 - Cy) * g }; }, on = (i, u) => { const a = at(i); return [a.x + u[0] * a.k, a.y - u[1] * a.k, a.k]; };
     let fogC = null, blob = null, wiped = 0; const soft = (g, x, y, a, b, r, c) => { g.save(); g.translate(x, y); g.rotate(r); g.scale(a, b); const q = g.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, `rgba(${c},1)`); q.addColorStop(.62, `rgba(${c},.75)`); q.addColorStop(1, `rgba(${c},0)`); g.fillStyle = q; g.fillRect(-1, -1, 2, 2); g.restore(); };
     const breath = () => canvas(384, 384, g => { g.scale(1.5, 1.5);   // thin haze with a ragged edge and tiny beads of water, brightest at the rim, clearest in the middle
-      for (let i = 0; i < 210; i++) { const q = rnd(0, 6.283), r = Math.sqrt(Math.random()) * 86, z = rnd(14, 40) * (1 - r / 190); g.globalAlpha = .055 + .03 * r / 86; soft(g, 128 + Math.cos(q) * r, 128 + Math.sin(q) * r * .92, z, z, 0, "214,232,246"); }
+      for (let i = 0; i < 210; i++) { const q = rnd(0, 6.283), r = Math.sqrt(Math.random()) * 86, z = rnd(14, 40) * (1 - r / 190); g.globalAlpha = .055 + .03 * r / 86; soft(g, 128 + Math.cos(q) * r, 128 + Math.sin(q) * r * .92, z, z, 0, "232,241,250"); }
       for (let i = 0; i < 620; i++) { const q = rnd(0, 6.283), r = 30 + Math.sqrt(Math.random()) * 74, z = rnd(.35, 1.0); g.globalAlpha = rnd(.15, .5); soft(g, 128 + Math.cos(q) * r, 128 + Math.sin(q) * r * .95, z, z, 0, "255,255,255"); } });
     const hand = (g, [x, y, k], m, a) => { g.globalAlpha = a; const z = k * (tr.big ? .030 : .017), c = "232,242,250"; soft(g, x, y + z * .5, z * 1.05, z * .95, 0, c); [[-.95, -.75, -.42], [-.42, -1.35, -.12], [.18, -1.42, .06], [.75, -1.12, .30]].forEach(([a, b, r]) => soft(g, x + a * z * m, y + b * z, z * .24, z * .50, r * m, c)); soft(g, x + 1.12 * z * m, y + z * .35, z * .26, z * .46, .8 * m, c); };
     return { on, at, near, N,
@@ -193,7 +193,8 @@
         if (live) {
           const n = near(i), { k, x, y } = at(i), w = tr.w[i] * k, h = w * tr.r; g.globalAlpha = tr.dim * Math.min(1, n * 1.6); g.fillStyle = "#020614"; g.fillRect(0, 0, W, H);
           const [fx, fy] = on(i, [0, tr.g[i]]), z = k * .21 / tr.d[i]; if (fy < H + z) { g.globalAlpha = .62 * (1 - .4 * n); soft(g, fx, fy, z, z * .20, 0, "0,0,0"); }
-          g.globalAlpha = 1; g.imageSmoothingQuality = "high"; g.drawImage(im, x - w / 2, y - tr.v[i] * k - h / 2, w, h);
+          g.globalAlpha = 1; g.imageSmoothingQuality = "high"; const q = tr.big ? T(tr.hit[0]) : -1, e = q >= 0 && q < .6 ? Math.exp(-q * 9) * Math.cos(q * 21) : 0;   // his face hits the glass: wide and flat for a moment, then it springs back
+          const sx = 1 + .13 * e, sy = 1 - .06 * e, [hx, hy] = tr.big ? on(tr.hit[0], tr.at[0]) : [x, y]; g.drawImage(im, hx + (x - w / 2 - hx) * sx, hy + (y - tr.v[i] * k - h / 2 - hy) * sy, w * sx, h * sy);
         }
         for (const h of tr.hit) { const q = T(h); if (q < 0 || q > .42) continue; const [x, y, k] = on(h, tr.at[tr.hit.indexOf(h)]), e = 1 - (1 - q / .42) ** 2, r = tr.big ? k * .42 * (.35 + e) : k * (.050 + .062 * e), m = tr.big ? .45 : .55; for (const [d, c, a] of [[0, "255,255,255", .55 * m], [2.5, "20,40,80", .35 * m], [-r * .28, "255,255,255", .25 * m]]) { g.globalAlpha = a * (1 - q / .42) ** 1.4; g.strokeStyle = `rgb(${c})`; g.lineWidth = 2.2; g.beginPath(); g.arc(x, y, Math.max(1, r + d), 0, 6.283); g.stroke(); } }
         for (const [from, i, u, m] of tr.prints || []) { const q = T(from); if (q > 0 && q < 3.6) hand(g, on(i, u), m, .34 * Math.min(1, q * 8) * (1 - q / 3.6)); }
@@ -202,7 +203,7 @@
           const [a, b, wa, wb] = tr.fog, q = T(a), end = (wb - a) / 30, life = end + .45, D = .5; if (q < life) {
             if (!fogC) { fogC = canvas(Math.ceil(W * D), Math.ceil(H * D), () => {}); blob = breath(); } const f = fogC.getContext("2d"), [x, y, k] = on(b, tr.mouth), r = k * .33 * (1 - (1 - Math.min(1, q / .7)) ** 3) * (1 - .22 * Math.max(0, (q - 1.2) / (end - 1.2))); f.setTransform(D, 0, 0, D, 0, 0); f.globalCompositeOperation = "source-over"; f.clearRect(0, 0, W, H); f.drawImage(blob, x + k * .05 - r * 1.35, y + k * .035 - r * 1.2, r * 2.7, r * 2.4);
             const m = Math.min(wb, Math.floor(t * 30)); if (m > wa) { f.globalCompositeOperation = "destination-out"; f.lineCap = f.lineJoin = "round"; for (const [z, a, o] of [[.40, .22, -.02], [.33, .28, -.02], [.27, .36, -.01], [.20, .5, 0], [.14, .6, 0]]) { f.strokeStyle = `rgba(0,0,0,${a})`; f.lineWidth = k * z; f.beginPath(); for (let j = wa; j <= m; j++) { const [x, y] = on(j, tr.palm[j - wa]); f[j > wa ? "lineTo" : "moveTo"](x, y + k * o); } f.stroke(); } }
-            g.globalAlpha = .62 * Math.min(1, (life - q) / .45); g.drawImage(fogC, 0, 0, W, H); } }
+            g.globalAlpha = .52 * Math.min(1, (life - q) / .45); g.drawImage(fogC, 0, 0, W, H); } }
         g.globalAlpha = 1; return live || t < N / 30 + (tr.after || 0);
       } };
   }
