@@ -29,6 +29,7 @@
 
   const css = document.createElement("style");
   css.textContent = `
+.app{overflow:clip}   /* the pet's light reaches past the edge: a tap on him must never slide the page sideways */
 .pet{position:absolute;left:0;bottom:2px;width:var(--ps);height:var(--ps);z-index:3;pointer-events:none;will-change:transform;--ps:168px}
 .pet .flip{position:absolute;inset:0}
 .pet video{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none}
