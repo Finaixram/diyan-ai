@@ -5,9 +5,13 @@ for (const [id, p] of Object.entries(pets)) for (const n of p.glass || []) test(
   const t = JSON.parse(fs.readFileSync(new URL(`${id}/glass.json`, dir)))[n];
   assert.ok(fs.existsSync(new URL(`${id}/${n}.webm`, dir))); assert.equal(t.hit.length, t.px.length); assert.equal(t.hit.length, t.at.length); assert.equal(t.w.length, t.d.length);
   for (const [s, f] of t.snd) { assert.ok(fs.existsSync(new URL(`snd/${s}.mp3`, dir)), s); assert.ok(f < t.d.length); }
-  const hits = t.snd.filter(q => q[0] === "knock" || q[0] === "thump").map(q => q[1]); assert.deepEqual(hits, t.hit);   // each knock is heard on the picture where he touches
+  const hits = t.snd.filter(q => /^(knock|thump)/.test(q[0])).map(q => q[1]); assert.deepEqual(hits, t.hit);   // each knock is heard on the picture where he touches
 });
-test("the shake swings both ways and ends", () => {
-  const quake = new Function(src.match(/const quake = [^\n]+/)[0] + "return quake;")(), at = ms => quake([[0, 8]], ms, .14, 8);
-  const y = Array.from({ length: 30 }, (_, i) => at(i * 16).y); assert.equal(at(0).y, 8); assert.ok(Math.min(...y) < -4); assert.ok(y.slice(1).some((v, i) => i > 4 && v > 2)); assert.ok(at(1000).still);
+test("the window goes in, springs out past its place, and comes to rest", () => {
+  const quake = new Function(src.match(/const quake = [^\n]+/)[0] + "return quake;")(), at = ms => quake([[0, 12]], ms, .19, 5.2), z = Array.from({ length: 40 }, (_, i) => at(i * 16).z);
+  assert.ok(Math.min(...z) < -.012 && Math.min(...z) > -.031); assert.ok(Math.max(...z) > .006); assert.ok(z.indexOf(Math.min(...z)) < z.indexOf(Math.max(...z))); assert.ok(at(1200).still); assert.equal(at(1200).z, 0);
+});
+test("prints: five steps of drying in three rows, every print names one of them", () => {
+  for (const n of ["knock", "bump"]) { const t = JSON.parse(fs.readFileSync(new URL("orange/glass.json", dir)))[n]; assert.ok(t.after >= 6); for (const [from, i, u, m, row, span] of t.prints) { assert.ok(from < t.d.length && i < t.d.length && Math.abs(m) === 1 && row >= 0 && row < 3 && span > .1); assert.equal(u.length, 2); } }
+  assert.ok(fs.existsSync(new URL("orange/touch.webp", dir)));
 });

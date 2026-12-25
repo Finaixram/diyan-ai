@@ -179,14 +179,16 @@
     return f;
   }
   // ── the glass of the screen: he comes up to it. A track goes with the clip: how far away he is in every picture, so he grows as in real life ──
-  function Glass(tr, W, H, x, y, s) {   // x, y = where his feet are now, s = his size there
+  function Glass(tr, W, H, x, y, s, touch) {   // x, y = where his feet are now, s = his size there, touch = his own prints: rows = palm, knuckles, nose and cheeks; columns = five steps of drying
     const U0 = .342857, D0 = tr.d[0], N = tr.d.length, dm = Math.min(...tr.d), k0 = s / U0, kn = Math.max(1, Math.min(tr.fit[0] * W / tr.fit[1], tr.fit[2] * H / tr.fit[3]) / k0), X0 = x, Y0 = y - s * .442, Cx = W / 2, Cy = tr.look[1] * H + tr.look[0] * k0 * kn, rnd = (a, b) => a + Math.random() * (b - a);
     const near = i => (1 / tr.d[i] - 1 / D0) / (1 / dm - 1 / D0), at = i => { i = Math.max(0, Math.min(N - 1, i)); const q = (D0 - tr.d[i]) / (D0 - dm), k = k0 * kn ** q, g = D0 / tr.d[i] * (1 - q); return { k, x: Cx + (X0 - Cx) * g, y: Cy + (Y0 - Cy) * g }; }, on = (i, u) => { const a = at(i); return [a.x + u[0] * a.k, a.y - u[1] * a.k, a.k]; };
     let fogC = null, blob = null, wiped = 0; const soft = (g, x, y, a, b, r, c) => { g.save(); g.translate(x, y); g.rotate(r); g.scale(a, b); const q = g.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, `rgba(${c},1)`); q.addColorStop(.62, `rgba(${c},.75)`); q.addColorStop(1, `rgba(${c},0)`); g.fillStyle = q; g.fillRect(-1, -1, 2, 2); g.restore(); };
     const breath = () => canvas(384, 384, g => { g.scale(1.5, 1.5);   // thin haze with a ragged edge and tiny beads of water, brightest at the rim, clearest in the middle
       for (let i = 0; i < 210; i++) { const q = rnd(0, 6.283), r = Math.sqrt(Math.random()) * 86, z = rnd(14, 40) * (1 - r / 190); g.globalAlpha = .055 + .03 * r / 86; soft(g, 128 + Math.cos(q) * r, 128 + Math.sin(q) * r * .92, z, z, 0, "232,241,250"); }
       for (let i = 0; i < 620; i++) { const q = rnd(0, 6.283), r = 30 + Math.sqrt(Math.random()) * 74, z = rnd(.35, 1.0); g.globalAlpha = rnd(.15, .5); soft(g, 128 + Math.cos(q) * r, 128 + Math.sin(q) * r * .95, z, z, 0, "255,255,255"); } });
-    const hand = (g, [x, y, k], m, a) => { g.globalAlpha = a; const z = k * (tr.big ? .030 : .017), c = "232,242,250"; soft(g, x, y + z * .5, z * 1.05, z * .95, 0, c); [[-.95, -.75, -.42], [-.42, -1.35, -.12], [.18, -1.42, .06], [.75, -1.12, .30]].forEach(([a, b, r]) => soft(g, x + a * z * m, y + b * z, z * .24, z * .50, r * m, c)); soft(g, x + 1.12 * z * m, y + z * .35, z * .26, z * .46, .8 * m, c); };
+    const LIFE = [8, 6, 6.5], print = (g, [x, y, k], q, row, span, m, v) => {   // a greasy print on the pane: there from the first touch, then it dries unevenly, finger tips last
+      const L = LIFE[row], c = touch.width / 5, r = touch.height / 3, u = Math.max(0, (q - 1.4) / (L - 1.4)) * 4, n = Math.min(4, u | 0), z = span * k, a = row === 1 ? Math.min(1, Math.max(0, q - .1) * 7) : Math.min(1, .25 + q * .9); g.save(); g.translate(x, y); g.scale(m, 1);
+      for (const [i, w] of [[n, 1 - (u - n)], [n + 1, u - n]]) if (i < 5 && w > .01) { g.globalAlpha = a * w * v; g.drawImage(touch, i * c, row * r, c, r, -z / 2, -z / 2, z, z); } g.restore(); };
     return { on, at, near, N,
       draw(g, im, i, t) {   // t = seconds since the clip began; after the last picture only what is left on the glass
         g.clearRect(0, 0, W, H); const T = q => t - q / 30, live = im && i < N;
@@ -196,19 +198,18 @@
           g.globalAlpha = 1; g.imageSmoothingQuality = "high"; const q = tr.big ? T(tr.hit[0]) : -1, e = q >= 0 && q < .6 ? Math.exp(-q * 9) * Math.cos(q * 21) : 0;   // his face hits the glass: wide and flat for a moment, then it springs back
           const sx = 1 + .13 * e, sy = 1 - .06 * e, [hx, hy] = tr.big ? on(tr.hit[0], tr.at[0]) : [x, y]; g.drawImage(im, hx + (x - w / 2 - hx) * sx, hy + (y - tr.v[i] * k - h / 2 - hy) * sy, w * sx, h * sy);
         }
-        for (const h of tr.hit) { const q = T(h); if (q < 0 || q > .42) continue; const [x, y, k] = on(h, tr.at[tr.hit.indexOf(h)]), e = 1 - (1 - q / .42) ** 2, r = tr.big ? k * .42 * (.35 + e) : k * (.050 + .062 * e), m = tr.big ? .45 : .55; for (const [d, c, a] of [[0, "255,255,255", .55 * m], [2.5, "20,40,80", .35 * m], [-r * .28, "255,255,255", .25 * m]]) { g.globalAlpha = a * (1 - q / .42) ** 1.4; g.strokeStyle = `rgb(${c})`; g.lineWidth = 2.2; g.beginPath(); g.arc(x, y, Math.max(1, r + d), 0, 6.283); g.stroke(); } }
-        for (const [from, i, u, m] of tr.prints || []) { const q = T(from); if (q > 0 && q < 3.6) hand(g, on(i, u), m, .34 * Math.min(1, q * 8) * (1 - q / 3.6)); }
-        if (tr.nose) { const [from, i, u] = tr.nose, q = T(from); if (q > 0 && q < 3.4) { const [x, y, k] = on(i, u); g.globalAlpha = .36 * (1 - q / 3.4); soft(g, x, y, k * .062, k * .036, 0, "240,236,236"); g.globalAlpha *= .6; for (const m of [-1, 1]) soft(g, x + m * k * .15, y + k * .055, k * .075, k * .060, 0, "240,236,236"); g.globalAlpha *= .9; soft(g, x, y + k * .115, k * .075, k * .026, 0, "240,236,236"); } }
+        tr.hit.forEach((h, n) => { const [x, y, k] = on(h, tr.at[n]); for (let j = 0; j < 3; j++) { const q = (T(h) - j * .075) / .75; if (q <= 0 || q >= 1) continue; const r = k * (.03 + (tr.big ? .62 : .30) * (1 - (1 - q) ** 2)), m = (1 - q) ** 1.7 * (1 - j * .28) * Math.min(1, tr.px[n] / 9); for (const [d, c, a, w] of [[0, "255,255,255", .55, 2.6], [3, "8,20,60", .38, 3], [-4, "190,220,255", .22, 5]]) { g.globalAlpha = Math.min(1, a * m); g.strokeStyle = `rgb(${c})`; g.lineWidth = w; g.beginPath(); g.arc(x, y, Math.max(1, r + d), 0, 6.283); g.stroke(); } } });   // rings run out through the pane from the very spot
+        if (touch) for (const [from, i, u, m, row, span] of tr.prints || []) { const q = T(from); if (q > 0 && q < LIFE[row]) print(g, on(i, u), q, row, span, m, .92 - .40 * (live ? Math.min(1, near(i)) : 0)); }
         if (tr.fog && T(tr.fog[0]) > 0) {   // his warm breath on the glass, wider than his face and a little to one side so it never looks like a beard; his palm wipes it off and the rest dries
           const [a, b, wa, wb] = tr.fog, q = T(a), end = (wb - a) / 30, life = end + .45, D = .5; if (q < life) {
-            if (!fogC) { fogC = canvas(Math.ceil(W * D), Math.ceil(H * D), () => {}); blob = breath(); } const f = fogC.getContext("2d"), [x, y, k] = on(b, tr.mouth), r = k * .33 * (1 - (1 - Math.min(1, q / .7)) ** 3) * (1 - .22 * Math.max(0, (q - 1.2) / (end - 1.2))); f.setTransform(D, 0, 0, D, 0, 0); f.globalCompositeOperation = "source-over"; f.clearRect(0, 0, W, H); f.drawImage(blob, x + k * .05 - r * 1.35, y + k * .035 - r * 1.2, r * 2.7, r * 2.4);
+            if (!fogC) { fogC = canvas(Math.ceil(W * D), Math.ceil(H * D), () => {}); blob = breath(); } const f = fogC.getContext("2d"), [x, y, k] = on(b, tr.mouth), r = k * (tr.puff || .33) * (1 - (1 - Math.min(1, q / .7)) ** 3) * (1 - .22 * Math.max(0, (q - 1.2) / (end - 1.2))); f.setTransform(D, 0, 0, D, 0, 0); f.globalCompositeOperation = "source-over"; f.clearRect(0, 0, W, H); f.drawImage(blob, x + k * .05 - r * 1.35, y + k * .035 - r * 1.2, r * 2.7, r * 2.4);
             const m = Math.min(wb, Math.floor(t * 30)); if (m > wa) { f.globalCompositeOperation = "destination-out"; f.lineCap = f.lineJoin = "round"; for (const [z, a, o] of [[.40, .22, -.02], [.33, .28, -.02], [.27, .36, -.01], [.20, .5, 0], [.14, .6, 0]]) { f.strokeStyle = `rgba(0,0,0,${a})`; f.lineWidth = k * z; f.beginPath(); for (let j = wa; j <= m; j++) { const [x, y] = on(j, tr.palm[j - wa]); f[j > wa ? "lineTo" : "moveTo"](x, y + k * o); } f.stroke(); } }
             g.globalAlpha = .52 * Math.min(1, (life - q) / .45); g.drawImage(fogC, 0, 0, W, H); } }
         g.globalAlpha = 1; return live || t < N / 30 + (tr.after || 0);
       } };
   }
-  // the whole window answers a knock: back and forth, strongest on the picture of the knock itself, gone a moment later. L = [[when (ms), px], ...]
-  const quake = (L, now, tau, hz) => { let x = 0, y = 0, z = 0; for (const [at, a] of L) { const q = (now - at) / 1000; if (q < 0 || q > tau * 6) continue; const e = a * Math.exp(-q / tau), c = Math.cos(6.283 * hz * q); x += e * .55 * Math.cos(6.283 * hz * .83 * q); y += e * c; z += e * c; } return { x, y, z, still: L.every(([at]) => now - at > tau * 6000) }; };
+  // the whole window answers a knock like a pane in its frame: pushed in, springs back out, settles. L = [[when (ms), how hard 0..15], ...]; z = in (-) and out (+), as a share of its size
+  const quake = (L, now, tau, hz) => { let x = 0, y = 0, z = 0; for (const [at, a] of L) { const q = (now - at) / 1000; if (q < 0 || q > tau * 6) continue; const e = a * Math.exp(-q / tau) * Math.min(1, .35 + q / .022), c = Math.cos(6.283 * hz * q); x += e * .28 * Math.sin(6.283 * hz * .83 * q); y += e * .35 * Math.sin(6.283 * hz * q); z -= e * c * .0021; } return { x, y, z, still: L.every(([at]) => now - at > tau * 6000) }; };
 
   // ── effects over the whole DIYAN window: only when he is tapped, a few seconds long, and never in the way of typing or taps ──
   const canvas = (w, h, f) => { const c = document.createElement("canvas"); c.width = w; c.height = h; f(c.getContext("2d"), w, h); return c; };
@@ -332,8 +333,9 @@
     // exact: starts after `ahead` seconds by the sound card's own clock, a little earlier by what the speaker lags behind
     function at(n, ahead, vol = .5, rate = 1) { if (!ac || muted() || busy() || document.hidden) return; load(n).then(b => { if (!b || muted()) return; const s = ac.createBufferSource(), v = ac.createGain(); s.buffer = b; s.playbackRate.value = rate; v.gain.value = vol; s.connect(v).connect(out); on.add(s); s.onended = () => on.delete(s); s.start(Math.max(ac.currentTime, asked + ahead - (ac.outputLatency || ac.baseLatency || 0))); }); const asked = ac.currentTime; }
     return { muted, busy, play, at,
-      wake() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (!out) { out = ac.createGain(); out.gain.value = .55; out.connect(ac.destination); } if (ac.state === "suspended") ac.resume(); ["pop", "kiss", "lift", "land", "giggle", "clap", "knock", "thump", "step", "breath", "squeak", "peel"].forEach(load); } catch (e) { ac = null; } },
+      wake() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (!out) { out = ac.createGain(); out.gain.value = .55; out.connect(ac.destination); } if (ac.state !== "running") ac.resume(); ["pop", "kiss", "lift", "land", "giggle", "clap", "knock", "knock2", "knock3", "thump", "step", "breath", "squeak", "peel"].forEach(load); } catch (e) { ac = null; } },
       move(n, q, at) { hush(); if (MOVE[n] && (q.length || n === "sleep_in" || n === "wave")) MOVE[n](q).forEach(([s, t, v]) => at(Math.max(0, t), () => play(s, v))); },
+      awake() { if (ac && ac.state !== "running") ac.resume().catch(() => {}); },   // back from another app
       toggle() { localStorage.setItem("diyan_pet_sound", muted() ? "on" : "off"); if (muted()) hush(); return muted(); }, hush };
   })();
   window.diyanPetSounds = Sounds;
@@ -436,24 +438,25 @@
     }
     const tidy = () => { flip.style.transition = flip.style.transform = flip.style.transformOrigin = ""; };
     // up to the glass: the clip is drawn picture by picture on a canvas over the window; its own clock also times the sound and the shaking of the window
-    const isGlass = n => (me.glass || []).includes(n), tracks = me.glass ? fetch(`pet/${id}/glass.json`).then(r => r.json()).catch(() => ({})) : null; let leave = null, quakes = [], shaking = 0;
-    function shake(at, px, tau, hz) {
-      quakes.push([at, px]); if (shaking) return;
-      const go = now => { const q = quake(quakes, now, tau, hz); if (q.still || !t.alive) { quakes = []; shaking = 0; document.body.style.transform = ""; const c = document.querySelector(".petglass"); if (c) c.style.transform = ""; return; } document.body.style.transform = `translate(${q.x.toFixed(2)}px,${q.y.toFixed(2)}px) scale(${(1 + Math.abs(q.z) * .0012 + (Math.abs(q.x) * 2.2) / innerWidth).toFixed(4)})`; const c = document.querySelector(".petglass"); if (c) c.style.transform = `translate(${(q.x * .4).toFixed(2)}px,${(q.y * .4).toFixed(2)}px)`; shaking = requestAnimationFrame(go); }; shaking = requestAnimationFrame(go);
+    const isGlass = n => (me.glass || []).includes(n), tracks = me.glass ? fetch(`pet/${id}/glass.json`).then(r => r.json()).catch(() => ({})) : null; const touch = tracks && new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = `pet/${id}/touch.webp`; }); let leave = null, quakes = [], shaking = 0, lift = 0;
+    // while he is near, the window stands 3% larger, so that it can be pushed in without its edges showing
+    function sway() {
+      if (shaking) return; const go = now => { const q = quake(quakes, now, .19, 5.2), c = document.querySelector(".petglass:last-of-type"); if (!leave) lift *= .9; if (!t.alive || (q.still && !leave && lift < .01)) { quakes = []; shaking = lift = 0; document.body.style.transform = ""; if (c) c.style.transform = ""; return; }
+        document.body.style.transform = `translate(${q.x.toFixed(2)}px,${q.y.toFixed(2)}px) scale(${(1 + .032 * lift + q.z).toFixed(4)})`; if (c) c.style.transform = `scale(${(1 + q.z * .4).toFixed(4)})`; shaking = requestAnimationFrame(go); }; shaking = requestAnimationFrame(go);
     }
     async function toGlass(n) {
-      const tr = (await tracks)[n], url = await load(n).catch(() => null); if (!tr || !url || !t.alive || held) return true;
-      const my = ++seq, cv = document.createElement("canvas"), g = cv.getContext("2d"), v = document.createElement("video"), D = Math.min(devicePixelRatio || 1, 1.5), W = innerWidth, H = innerHeight, G = Glass(tr, W, H, x, y, size() * deep(y)), told = new Set(); cv.className = "petglass"; cv.width = Math.round(W * D); cv.height = Math.round(H * D); g.setTransform(D, 0, 0, D, 0, 0);
+      const tr = (await tracks)[n], im = await touch, url = await load(n).catch(() => null); if (!tr || !url || !t.alive || held) return true;
+      const my = ++seq, cv = document.createElement("canvas"), g = cv.getContext("2d"), v = document.createElement("video"), D = Math.min(devicePixelRatio || 1, 1.5), W = innerWidth, H = innerHeight, G = Glass(tr, W, H, x, y, size() * deep(y), im), told = new Set(); cv.className = "petglass"; cv.width = Math.round(W * D); cv.height = Math.round(H * D); g.setTransform(D, 0, 0, D, 0, 0);
       v.muted = true; v.playsInline = true; v.src = url; await new Promise(r => { v.oncanplay = v.onerror = r; setTimeout(r, 1500); }); if (my !== seq || !t.alive) return false;
       light(n); moving = true; tray.classList.remove("open"); document.documentElement.appendChild(cv); let left = "", begun = 0, last = -1;   // beside the page, not in it: when the page shakes he stands still behind the glass
-      leave = () => { left = left || "early"; };
+      leave = () => { left = left || "early"; }; sway();
       const done = await new Promise(end => {
         const picture = (now, m) => {
           if (left || my !== seq || !t.alive || Sounds.busy() || typed()) return end(false);
           const at = m ? m.mediaTime : v.currentTime, i = Math.min(G.N - 1, Math.round(at * 30)), due = m && m.expectedDisplayTime || performance.now(); if (!begun) { begun = 1; el.classList.add("gone", "still"); }
-          if (i !== last) { last = i; G.draw(g, v, i, at); }
+          if (i !== last) { last = i; lift = G.near(i); G.draw(g, v, i, at); }
           tr.snd.forEach(([s, f, vol, rate], j) => { const ahead = f / 30 - at; if (!told.has(j) && ahead < .16 && ahead > -.2) { told.add(j); Sounds.at(s, (due - performance.now()) / 1000 + ahead, vol, rate); } });
-          tr.hit.forEach((f, j) => { const ahead = f / 30 - at; if (!told.has("h" + j) && ahead < .16 && ahead > -.2) { told.add("h" + j); shake(due + ahead * 1000, tr.px[j] * (W > 700 ? 1.4 : 1), tr.big ? .15 : .14, tr.big ? 7.5 : 8); } });
+          tr.hit.forEach((f, j) => { const ahead = f / 30 - at; if (!told.has("h" + j) && ahead < .16 && ahead > -.2) { told.add("h" + j); quakes.push([due + ahead * 1000, tr.px[j]]); } });
           if (v.ended || at > G.N / 30 - .02) return end(true); v.requestVideoFrameCallback ? v.requestVideoFrameCallback(picture) : requestAnimationFrame(t => picture(t));
         };
         v.onended = () => end(true); setTimeout(() => end(false), tr.d.length / 30 * 1000 + 4000);
@@ -465,7 +468,7 @@
     }
     // coming to the glass on his own: only while nobody types, talks, listens or taps, with long gaps, a few times a visit
     const box1 = document.getElementById("text"), typed = () => !!(box1 && box1.value.trim()); let lastInput = performance.now(), knockAt = -1e9, knocks = 0, bumpAt = performance.now() - 90000, bumps = 0;
-    const input = e => { lastInput = performance.now(); if (leave && e.type !== "pointermove") leave(); if (e.type === "pointerdown") Sounds.wake(); }, INPUTS = ["pointerdown", "keydown", "wheel", "input"];
+    const input = e => { lastInput = performance.now(); if (leave && e.type !== "pointermove") leave(); if (e.type !== "pointermove") Sounds.wake(); }, LIFTS = ["pointerup", "touchend", "click"], INPUTS = ["pointerdown", "keydown", "wheel", "input"], first = () => Sounds.wake();
     const quiet = ms => performance.now() - lastInput > ms && !document.hidden && !Sounds.busy() && !typed() && !document.querySelector(".sheet.open,.petpick,.typing,#dlock,body.langs-open");
     const visit = () => { const now = performance.now(); if (isGlass("knock") && knocks < 3 && now - knockAt > 240000 && quiet(45000)) { knocks++; knockAt = now; return "knock"; } if (isGlass("bump") && bumps < 3 && now - bumpAt > 150000 && now - knockAt > 25000 && quiet(20000)) { bumps++; bumpAt = now; return "bump"; } return null; };
     function land(soft) { fx.go("dust", .5, .935, 7); flip.animate([{ transform: "none" }, { transform: `scale(${1 + .07 * soft},${1 - .08 * soft})`, offset: .3 }, { transform: `scale(${1 - .02 * soft},${1 + .03 * soft})`, offset: .62 }, { transform: "none" }], { duration: 380, easing: "ease-out" }); flip.style.transformOrigin = "50% 94%"; setTimeout(() => { flip.style.transformOrigin = ""; }, 390); }
@@ -514,11 +517,11 @@
     const key = (txt, label, cls, f) => { const b = document.createElement("button"); b.textContent = txt; b.title = label; b.setAttribute("aria-label", label); if (cls) b.className = cls; b.onclick = e => { e.stopPropagation(); Sounds.wake(); f(b); }; tray.appendChild(b); return b; };
     for (const [n, icon, label] of ACTIONS) key(icon, label, "", () => tapped(n));
     const face = b => { b.textContent = Sounds.muted() ? "🔇 Sound off" : "🔊 Sound on"; b.setAttribute("aria-label", Sounds.muted() ? "Turn the pet's sounds on" : "Turn the pet's sounds off"); }; face(key("", "Sound", "pick", b => { Sounds.toggle(); face(b); })); key("Change pet", "Change pet", "pick", () => window.diyanPetChoose());
-    const vis = () => { const v = vids[front]; if (document.hidden) { v.pause(); Sounds.hush(); } else if (!v.ended) v.play().catch(() => {}); };
+    const vis = () => { const v = vids[front]; if (document.hidden) { v.pause(); Sounds.hush(); } else { Sounds.awake(); if (!v.ended) v.play().catch(() => {}); } };
     const fit = () => { hero.parentElement.classList.toggle("haspet", wide.matches); if (!moving && !held) place(...inside(...(state === "" ? saved() || home() : [x, y])), 0); };
     let wordTimer = 0; const words = new MutationObserver(() => { clearTimeout(wordTimer); wordTimer = setTimeout(() => { if (!t.alive || moving || held || performance.now() - putAt < STAY || state === "sleep" || free(x, y, blocks())) return; const to = wander(true) || [...home(), "puff"]; state = "walk"; (to[2] ? show(rest()).then(() => 1, () => 1) && puffTo(to[0], to[1]) : go(...to)).then(ok => { if (ok) { rested = false; next(); } }); }, 500); }); if (chat) words.observe(chat, { childList: true, subtree: true, characterData: true });   // new words where he stands: he makes room
-    document.addEventListener("visibilitychange", vis); addEventListener("resize", fit); addEventListener("pointerdown", tap, { capture: true, passive: true }); INPUTS.forEach(k => addEventListener(k, input, { capture: true, passive: true }));
-    t.stop = () => { t.alive = false; seq++; cues.forEach(clearTimeout); fx.stop(); win.clear(); Sounds.hush(); words.disconnect(); INPUTS.forEach(k => removeEventListener(k, input, { capture: true })); document.querySelectorAll(".petglass").forEach(c => c.remove()); document.body.style.transform = ""; removeEventListener("pointerdown", tap, { capture: true }); sheet.remove(); beam.remove(); night.remove(); skyF.remove(); hero.classList.remove("petdim"); document.removeEventListener("visibilitychange", vis); removeEventListener("resize", fit); hero.parentElement.classList.remove("haspet"); room.remove(); Object.values(blobs).forEach(p => p.then(u => URL.revokeObjectURL(u), () => {})); };
+    document.addEventListener("visibilitychange", vis); addEventListener("resize", fit); addEventListener("pointerdown", tap, { capture: true, passive: true }); INPUTS.forEach(k => addEventListener(k, input, { capture: true, passive: true })); LIFTS.forEach(k => addEventListener(k, first, { capture: true, passive: true }));   // phones let sound start only when a finger is lifted
+    t.stop = () => { t.alive = false; seq++; cues.forEach(clearTimeout); fx.stop(); win.clear(); Sounds.hush(); words.disconnect(); INPUTS.forEach(k => removeEventListener(k, input, { capture: true })); LIFTS.forEach(k => removeEventListener(k, first, { capture: true })); document.querySelectorAll(".petglass").forEach(c => c.remove()); document.body.style.transform = ""; removeEventListener("pointerdown", tap, { capture: true }); sheet.remove(); beam.remove(); night.remove(); skyF.remove(); hero.classList.remove("petdim"); document.removeEventListener("visibilitychange", vis); removeEventListener("resize", fit); hero.parentElement.classList.remove("haspet"); room.remove(); Object.values(blobs).forEach(p => p.then(u => URL.revokeObjectURL(u), () => {})); };
     t.play = tapped; t.go = go; t.debug = () => ({ state, x, y, size: size(), clip: vids[front].currentTime, pose, moving, fx: fx.info(), win: win.info() });
     place(...(saved() || home()), 0); el.classList.add("gone");
     load("idle").then(async () => { state = me.hello; const p = show(me.hello).catch(() => show("idle")); setTimeout(() => { el.classList.remove("gone"); fx.go("spark", .5, .5, 18); }, 350); if (await p) next();
