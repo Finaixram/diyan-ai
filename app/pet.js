@@ -420,10 +420,11 @@
     }
     async function flyTo(px, py) {   // balloons fill at his fist and rise, their threads run tight, he is lifted, swings along and lands with his weight
       const s0 = seq; await Promise.all(["reach", "carry"].map(n => HAS.includes(n) && load(n).catch(() => null))); if (s0 !== seq || !t.alive) return false;   // both clips are here before the balloons start to fill
-      const pre = HAS.includes("reach") ? .24 : 0, up = pre ? show("reach") : show("carry", true); let my = seq; const f = Flight(x, y, q => size() * deep(q), grip, px, py, pre); let over; const landed = new Promise(r => { over = r; });
+      const pre = HAS.includes("reach") ? .24 : 0, f = Flight(x, y, q => size() * deep(q), grip, px, py, pre); let my = -1, over; const landed = new Promise(r => { over = r; });
       flip.style.transition = "none"; flip.style.transformOrigin = `${50 + grip[0] * 100}% ${46 + grip[1] * 100}%`; el.classList.add("fly");
       const ok = win.go("carry", f, () => { if (my !== seq || !t.alive || held) { f.done = true; return over(false); } place(f.x, f.y, 0); el.style.setProperty("--air", f.air.toFixed(2)); flip.style.transform = `rotate(${(-f.a * 57.3).toFixed(2)}deg)`; if (f.done) over(true); });
       if (!ok) { el.classList.remove("fly"); tidy(); return puffTo(px, py); }
+      const up = pre ? show("reach") : show("carry", true); my = seq;
       const lost = () => { f.done = true; el.classList.remove("fly"); tidy(); win.go("free", f); return false; };   // somebody else took over before he hung on the threads
       if (!await up) return lost(); if (pre) { const hang = show("carry", true); my = seq; if (!await hang) return lost(); }
       [["squeak", .55, .13, 1.45], ["squeak", .67, .13, 1.6], ["squeak", .79, .13, 1.8], ["lift", 1.15, .34, 1], ["giggle", 1.8, .32, 1]].forEach(([s, d, v, r]) => Sounds.at(s, Math.max(0, d - f.t), v, r));
