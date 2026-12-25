@@ -287,7 +287,7 @@
     // light and particles for a move, timed to the clip (cues = seconds in this pet's own clip)
     function light(n) {
       cues.forEach(clearTimeout); cues = []; glow.className = "glow" + (n === "sleep" ? " night" : ""); el.classList.toggle("night", n === "sleep"); if (n === "sleep_in" && !sky) { sky = true; [["st", starry(innerWidth, innerHeight, 260)], ["st b", starry(innerWidth, innerHeight, 260)]].forEach(([c, v]) => { v.className = c; night.prepend(v); }); } night.classList.toggle("on", n === "sleep" && big); hero.classList.toggle("petdim", n === "sleep" && big);
-      const loud = big && window.diyanPetSounds, wide = big && BIG[n]; if (loud) loud.move(n, me.cues[n] || [], (s, f) => cues.push(setTimeout(() => { if (t.alive) f(); }, s * 1000))); if (big && n !== "sleep_out") win.calm(); if (n !== "sleep_in" && n !== "sleep") big = false;
+      const loud = big && window.diyanPetSounds, wide = big && BIG[n]; if (loud && n !== "sleep_out") loud.move(n, me.cues[n] || [], (s, f) => cues.push(setTimeout(() => { if (t.alive) f(); }, s * 1000))); if (big && n !== "sleep_out") win.calm(); if (n !== "sleep_in" && n !== "sleep" && n !== "sleep_out") big = false;
       const q = me.cues[n], at = (s, f) => cues.push(setTimeout(() => { if (t.alive) f(); }, s * 1000)), every = (a, b, step, f) => { for (let s = a; s < b; s += step) at(s, f); }, hue = (c, a, b) => { at(a, () => glow.className = "glow " + c); at(b, () => glow.className = "glow"); }; if (wide) { at(q ? q[0] : .4, () => win.go(wide)); if (n === "cry") at(q[1] + .3, () => win.go("sun")); } if (!q) return;
       const low = sits(n) ? .13 : 0;   // sitting, his hands and face are lower
       if (n === "clap") q.forEach(s => at(s, () => fx.go("spark", .5, .47 + low, 7)));
