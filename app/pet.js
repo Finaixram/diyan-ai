@@ -186,7 +186,7 @@
     const breath = () => canvas(384, 384, g => { g.scale(1.5, 1.5);   // thin haze with a ragged edge and tiny beads of water, brightest at the rim, clearest in the middle
       for (let i = 0; i < 210; i++) { const q = rnd(0, 6.283), r = Math.sqrt(Math.random()) * 86, z = rnd(14, 40) * (1 - r / 190); g.globalAlpha = .055 + .03 * r / 86; soft(g, 128 + Math.cos(q) * r, 128 + Math.sin(q) * r * .92, z, z, 0, "232,241,250"); }
       for (let i = 0; i < 620; i++) { const q = rnd(0, 6.283), r = 30 + Math.sqrt(Math.random()) * 74, z = rnd(.35, 1.0); g.globalAlpha = rnd(.15, .5); soft(g, 128 + Math.cos(q) * r, 128 + Math.sin(q) * r * .95, z, z, 0, "255,255,255"); } });
-    const LIFE = [8, 6, 6.5], print = (g, [x, y, k], q, row, span, m, v) => {   // a greasy print on the pane: there from the first touch, then it dries unevenly, finger tips last
+    const LIFE = [8.5, 5, 6], print = (g, [x, y, k], q, row, span, m, v) => {   // a greasy print on the pane: there from the first touch, then it dries unevenly, finger tips last
       const L = LIFE[row], c = touch.width / 5, r = touch.height / 3, u = Math.max(0, (q - 1.4) / (L - 1.4)) * 4, n = Math.min(4, u | 0), z = span * k, a = row === 1 ? Math.min(1, Math.max(0, q - .1) * 7) : Math.min(1, .25 + q * .9); g.save(); g.translate(x, y); g.scale(m, 1);
       for (const [i, w] of [[n, 1 - (u - n)], [n + 1, u - n]]) if (i < 5 && w > .01) { g.globalAlpha = a * w * v; g.drawImage(touch, i * c, row * r, c, r, -z / 2, -z / 2, z, z); } g.restore(); };
     return { on, at, near, N,
