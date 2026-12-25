@@ -1,0 +1,20 @@
+{
+  "baby": {
+    "name": "Baby",
+    "clips": "idle sit clap peekaboo sneeze dance butterfly sweet cry hero sleep_in sleep sleep_out",
+    "acts": [["clap", "👏", "Clap"], ["cry", "😢", "Cry, then giggle"], ["sweet", "🍪", "Give a laddu"], ["sleep", "😴", "Sleep"], ["dance", "🏃", "Run"], ["peekaboo", "🙈", "Peekaboo"]],
+    "play": ["peekaboo", "sneeze", "butterfly", "hero", "clap", "dance"],
+    "hello": "clap",
+    "sit": ["sit", "clap", "peekaboo", "sneeze"],
+    "cues": {"clap": [0.5, 1, 1.35, 1.7, 2.15, 2.55, 3.1], "peekaboo": [2.25], "sneeze": [0.75], "sweet": [1.2, 1.9], "cry": [0.55, 1.9], "dance": [0.35, 2.5], "hero": [0.6, 2.1], "butterfly": [0.8, 3.9]}
+  },
+  "orange": {
+    "name": "Orange Diyan",
+    "clips": "idle run_in run run_out wave dance butterfly sweet cry hero sneeze sleep_in sleep sleep_out",
+    "acts": [["dance", "💃", "Dance"], ["cry", "😢", "Cry, then giggle"], ["sweet", "🍪", "Give a laddu"], ["sleep", "😴", "Sleep"], ["hero", "🦸", "Superhero"], ["sneeze", "🤧", "Sneeze"]],
+    "play": ["wave", "butterfly", "hero", "sneeze", "dance"],
+    "hello": "wave",
+    "sit": [],
+    "cues": {"dance": [0.6, 5], "sneeze": [1.7], "sweet": [2.1, 3.3], "cry": [1.1, 2.7], "hero": [0.5, 2.1], "butterfly": [0.6, 4.5]}
+  }
+}

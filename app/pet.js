@@ -1,23 +1,14 @@
 // DIYAN's pet: a small full-body character that runs and plays beside DIYAN's face and reacts when tapped.
 // Every move is a see-through WebM (VP9 with alpha) that starts and ends in the same standing pose, so moves join
 // without a jump. Two <video> layers swap, so nothing flashes while the next move loads.
-// Add a character: put its clips and a square picture.webp in pet/<id>/ and add one entry to PETS. A move it has no clip
+// Add a character: put its clips and a square picture.webp in pet/<id>/ and add one entry to pet/pets.json. A move it has no clip
 // for falls back to its idle, and the light, dust and sparkles below follow the move's name, so they come for free.
 (function () {
   "use strict";
-  const PETS = {
-    baby: { name: "Baby", clips: "idle sit clap peekaboo sneeze dance butterfly sweet cry hero sleep_in sleep sleep_out",
-      acts: [["clap", "👏", "Clap"], ["cry", "😢", "Cry, then giggle"], ["sweet", "🍪", "Give a laddu"], ["sleep", "😴", "Sleep"], ["dance", "🏃", "Run"], ["peekaboo", "🙈", "Peekaboo"]],
-      play: ["peekaboo", "sneeze", "butterfly", "hero", "clap", "dance"], hello: "clap", sit: ["sit", "clap", "peekaboo", "sneeze"],   // sit = moves he does sitting down
-      cues: { clap: [.5, 1, 1.35, 1.7, 2.15, 2.55, 3.1], peekaboo: [2.25], sneeze: [.75], sweet: [1.2, 1.9], cry: [.55, 1.9], dance: [.35, 2.5], hero: [.6, 2.1], butterfly: [.8, 3.9] } },
-    orange: { name: "Orange Diyan", clips: "idle run_in run run_out wave dance butterfly sweet cry hero sneeze sleep_in sleep sleep_out",
-      acts: [["dance", "💃", "Dance"], ["cry", "😢", "Cry, then giggle"], ["sweet", "🍪", "Give a laddu"], ["sleep", "😴", "Sleep"], ["hero", "🦸", "Superhero"], ["sneeze", "🤧", "Sneeze"]],
-      play: ["wave", "butterfly", "hero", "sneeze", "dance"], hello: "wave", sit: [],
-      cues: { dance: [.6, 5], sneeze: [1.7], sweet: [2.1, 3.3], cry: [1.1, 2.7], hero: [.5, 2.1], butterfly: [.6, 4.5] } }
-  };
+  let PETS = {};   // from pet/pets.json
   const RUN_SPEED = 1.4;                 // pet heights-of-frame per second, matched to his steps so the feet don't slide
   const NAP_AFTER = 90000;               // no touch for this long: he falls asleep (this also rests the phone)
-  const pick = () => { const p = localStorage.getItem("diyan_pet"); return p === "off" || PETS[p] ? p : "baby"; };
+  const pick = () => { const p = localStorage.getItem("diyan_pet"); return p === "off" || PETS[p] ? p : Object.keys(PETS)[0]; };
   const hero = document.getElementById("hero"), wide = matchMedia("(min-width:900px)");
   const home = () => wide.matches ? hero.parentElement : hero;   // phone: beside DIYAN's face; laptop: the left panel
   let on = null;
@@ -42,7 +33,7 @@
 .pet .flip{position:absolute;inset:0}
 .pet video{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none}
 .pet video.on{opacity:1}
-.pet.swap video{transition:opacity .2s}.pet.gone .flip,.pet.gone .shade{opacity:0;transform:scale(.86)}.pet .flip{transition:opacity .2s}
+.pet.swap video{transition:opacity .2s}.pet.gone .flip{opacity:0;transform:scale(.86)}.pet.gone .shade{opacity:0}.pet .flip{transition:opacity .2s}.pet.gone .hit{pointer-events:none}
 .pet .fx{position:absolute;left:-30%;top:-22%;width:160%;height:140%;pointer-events:none}
 .pet .glow{position:absolute;inset:-14% -22% -4%;border-radius:50%;opacity:0;transition:opacity .6s;pointer-events:none}
 .pet .glow.warm{opacity:1;background:radial-gradient(closest-side,rgba(255,190,90,.42),rgba(255,150,50,.14) 60%,transparent)}
@@ -52,6 +43,9 @@
 .pet.shake .flip{animation:petshake .28s linear}
 @keyframes petglow{to{transform:scale(1.07)}}
 @keyframes petshake{25%{transform:translate(3px,-1px)}50%{transform:translate(-3px,1px)}75%{transform:translate(2px,0)}}
+.petwin{position:fixed;inset:0;width:100%;height:100%;z-index:8;pointer-events:none;display:none}
+.petnight{position:fixed;inset:0;z-index:2;pointer-events:none;opacity:0;transition:opacity 1.6s;background:radial-gradient(1.5px 1.5px at 12% 18%,#fff,transparent),radial-gradient(1px 1px at 28% 9%,#cfe3ff,transparent),radial-gradient(1.6px 1.6px at 41% 27%,#fff,transparent),radial-gradient(1px 1px at 57% 13%,#fff,transparent),radial-gradient(1.8px 1.8px at 69% 31%,#dbe9ff,transparent),radial-gradient(1px 1px at 88% 44%,#fff,transparent),radial-gradient(1.4px 1.4px at 7% 52%,#fff,transparent),radial-gradient(1px 1px at 33% 61%,#cfe3ff,transparent),radial-gradient(1.5px 1.5px at 52% 74%,#fff,transparent),radial-gradient(1px 1px at 76% 66%,#fff,transparent),radial-gradient(1.6px 1.6px at 92% 83%,#dbe9ff,transparent),radial-gradient(1px 1px at 18% 86%,#fff,transparent),radial-gradient(26px 26px at 84% 15%,#fff6dc 60%,rgba(255,240,200,.35) 72%,transparent),radial-gradient(90px 90px at 84% 15%,rgba(190,215,255,.35),transparent),linear-gradient(rgba(4,8,34,.70),rgba(10,16,60,.46))}
+.petnight.on{opacity:1}
 .petpick{position:fixed;inset:0;z-index:40;background:#000b;display:grid;place-items:center;padding:16px}
 .petpick .pp{width:100%;max-width:400px;max-height:92vh;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:20px;color:var(--text)}
 .petpick h2{font-size:19px;margin-bottom:14px}
@@ -120,6 +114,71 @@
     return { go(k, ...a) { if (off || document.hidden) return; make[k](...a); if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); } }, stop() { cancelAnimationFrame(raf); raf = 0; P.length = 0; }, info: () => ({ n: P.length, off }) };
   }
 
+  // ── effects over the whole DIYAN window: only when he is tapped, a few seconds long, and never in the way of typing or taps ──
+  const canvas = (w, h, f) => { const c = document.createElement("canvas"); c.width = w; c.height = h; f(c.getContext("2d"), w, h); return c; };
+  const heartPath = (x, r) => { x.beginPath(); x.moveTo(0, r * .92); x.bezierCurveTo(-r * .55, r * .5, -r * 1.02, r * .12, -r * .98, -r * .36); x.bezierCurveTo(-r * .94, -r * .92, -r * .22, -r * 1.02, 0, -r * .46); x.bezierCurveTo(r * .22, -r * 1.02, r * .94, -r * .92, r * .98, -r * .36); x.bezierCurveTo(r * 1.02, r * .12, r * .55, r * .5, 0, r * .92); x.closePath(); };
+  const ART = {   // drawn once, then only moved around
+    balloon: ([a, b, c]) => canvas(150, 150, x => {   // glossy foil heart: soft window light top left, darker rim, a little light coming through below
+      x.translate(75, 74); heartPath(x, 62); let g = x.createRadialGradient(-22, -28, 4, 0, 0, 88); g.addColorStop(0, a); g.addColorStop(.45, b); g.addColorStop(1, c); x.fillStyle = g; x.fill(); x.save(); x.clip();
+      g = x.createRadialGradient(16, 34, 2, 10, 26, 46); g.addColorStop(0, "rgba(255,255,255,.28)"); g.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = g; x.fillRect(-75, -75, 150, 150);
+      x.filter = "blur(5px)"; x.strokeStyle = "rgba(60,0,20,.45)"; x.lineWidth = 9; heartPath(x, 64); x.stroke(); x.fillStyle = "rgba(255,255,255,.85)"; x.beginPath(); x.ellipse(-31, -31, 14, 7.5, -.75, 0, 7); x.fill(); x.filter = "blur(2px)"; x.beginPath(); x.ellipse(20, -40, 9, 3.6, .35, 0, 7); x.fill(); x.restore();
+      x.fillStyle = c; x.beginPath(); x.moveTo(-5, 66); x.lineTo(5, 66); x.lineTo(0, 57); x.fill(); }),
+    lips: ([r, g, b]) => canvas(170, 120, (x, w, h) => {   // a lipstick print: full lips, fine creases, uneven pressure
+      x.translate(w / 2, h / 2); const c = a => `rgba(${r},${g},${b},${a})`, up = () => { x.beginPath(); x.moveTo(-74, -2); x.bezierCurveTo(-54, -24, -30, -46, -15, -43); x.bezierCurveTo(-7, -41, -3, -36, 0, -34); x.bezierCurveTo(3, -36, 7, -41, 15, -43); x.bezierCurveTo(30, -46, 54, -24, 74, -2); x.bezierCurveTo(46, -9, 20, -13, 0, -8); x.bezierCurveTo(-20, -13, -46, -9, -74, -2); }, lo = () => { x.beginPath(); x.moveTo(-70, 3); x.bezierCurveTo(-46, 1, -20, -3, 0, 1); x.bezierCurveTo(20, -3, 46, 1, 70, 3); x.bezierCurveTo(52, 36, 24, 48, 0, 48); x.bezierCurveTo(-24, 48, -52, 36, -70, 3); };
+      for (const [f, cy, k] of [[up, -24, -1], [lo, 22, 1]]) {
+        f(); const q = x.createRadialGradient(0, cy, 6, 0, cy, 78); q.addColorStop(0, c(.72)); q.addColorStop(.55, c(.92)); q.addColorStop(1, c(.75)); x.fillStyle = q; x.fill(); x.save(); f(); x.clip(); x.globalCompositeOperation = "destination-out"; x.lineCap = "round";
+        for (let i = 0; i < 46; i++) { const u = (Math.random() * 2 - 1) * 70, l = 12 + Math.random() * 26; x.strokeStyle = `rgba(0,0,0,${.14 + Math.random() * .42})`; x.lineWidth = .5 + Math.random() * 1.7; x.beginPath(); x.moveTo(u, k * 1); x.quadraticCurveTo(u * 1.04, k * l * .5, u * 1.1 + (Math.random() * 4 - 2), k * l); x.stroke(); }
+        for (let i = 0; i < 60; i++) { x.fillStyle = `rgba(0,0,0,${Math.random() * .3})`; x.beginPath(); x.arc((Math.random() * 2 - 1) * 72, k * Math.random() * 48, Math.random() * 2.4, 0, 7); x.fill(); } x.restore(); } }),
+    wing: ([a, b]) => canvas(60, 80, x => { const s = (f) => { x.beginPath(); x.moveTo(2, 40); if (f) { x.bezierCurveTo(14, 4, 46, -4, 56, 10); x.bezierCurveTo(60, 26, 40, 42, 2, 42); } else { x.bezierCurveTo(24, 40, 46, 46, 44, 62); x.bezierCurveTo(38, 80, 14, 70, 2, 44); } };
+      for (const f of [0, 1]) { s(f); const g = x.createRadialGradient(4, 40, 3, 20, 36, 46); g.addColorStop(0, a); g.addColorStop(.7, b); g.addColorStop(1, "#1a0d06"); x.fillStyle = g; x.fill(); x.strokeStyle = "#1a0d06"; x.lineWidth = 3; x.stroke(); x.save(); s(f); x.clip(); x.lineWidth = 1.1; for (let i = 0; i < 6; i++) { x.beginPath(); x.moveTo(2, 41); x.lineTo(60, f ? i * 9 - 6 : 44 + i * 9); x.stroke(); } x.fillStyle = "rgba(255,255,255,.85)"; for (let i = 0; i < 6; i++) { x.beginPath(); x.arc(f ? 50 + (i % 2) * 4 : 40 - i * 4, f ? 8 + i * 4 : 68 + (i % 2) * 3, 1.2, 0, 7); x.fill(); } x.restore(); } }),
+    laddu: () => canvas(64, 64, x => { let g = x.createRadialGradient(24, 20, 3, 32, 32, 30); g.addColorStop(0, "#ffd98a"); g.addColorStop(.55, "#e79a2f"); g.addColorStop(1, "#8a4a0c"); x.fillStyle = g; x.beginPath(); x.arc(32, 32, 28, 0, 7); x.fill(); x.save(); x.clip(); for (let i = 0; i < 150; i++) { const q = Math.random() * 7, d = Math.sqrt(Math.random()) * 28, lx = 32 + Math.cos(q) * d, ly = 32 + Math.sin(q) * d; x.fillStyle = Math.random() < .5 ? "rgba(120,60,10,.35)" : "rgba(255,226,150,.5)"; x.beginPath(); x.arc(lx, ly, .8 + Math.random() * 1.9, 0, 7); x.fill(); } x.restore(); })
+  };
+  const TINT = { balloon: [["#ffb3c4", "#f0355f", "#8f0d33"], ["#ffd0dd", "#ff6f9b", "#b3295c"], ["#ffc0b0", "#e8322b", "#7d0d12"], ["#ffe3ef", "#f49ac1", "#a8457a"]], lips: [[214, 22, 62], [232, 60, 104], [176, 14, 44]], wing: [["#ffd08a", "#f0861d"], ["#a9e4ff", "#2b8fe0"], ["#ffc2e6", "#d9509f"]], laddu: [[]] };
+  function Win(cv, still) {
+    const g = cv.getContext("2d"), P = [], rnd = (a, b) => a + Math.random() * (b - a), A = {}, one = a => a[Math.random() * a.length | 0], glowC = puff(255, 214, 130), whiteC = puff(255, 250, 235);
+    const art = k => (A[k] || (A[k] = TINT[k].map(t => ART[k](t)))); let raf = 0, last = 0, slow = 0, off = false, W = 0, H = 0, D = 1, sky = null;
+    const size = () => { D = Math.min(devicePixelRatio || 1, 1.5); const w = Math.round(cv.clientWidth * D), h = Math.round(cv.clientHeight * D); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } W = w / D; H = h / D; };
+    const add = (n, f) => { for (let i = 0; i < n && P.length < 90; i++) P.push(Object.assign({ t: 0, d: 0, vx: 0, vy: 0, g: 0, rot: 0, vr: 0, a: 1 }, f(i, n))); };
+    const burst = (x, y, n, s) => add(n, () => { const q = rnd(0, 6.283), v = rnd(40, 190) * s; return { k: "star", x, y, vx: Math.cos(q) * v, vy: Math.sin(q) * v, g: 160, r: rnd(3, 9) * s, life: rnd(.5, 1), tw: rnd(8, 16), rot: rnd(0, 1.5) }; });
+    const show = {
+      hearts() { const n = Math.round(Math.min(26, 11 + W / 60)); add(n, i => ({ k: "balloon", img: one(art("balloon")), x: (i + rnd(.2, .8)) / n * W, y: H + rnd(50, 90), vy: -rnd(.17, .30) * H, r: rnd(20, 46) * (W < 600 ? .9 : 1.25), d: rnd(0, 2.2), sw: rnd(8, 22), f: rnd(.9, 1.7), ph: rnd(0, 6), life: 7 })); P.sort((a, b) => a.r - b.r); },
+      kisses() { const n = Math.round(Math.min(18, 9 + W / 110)), cols = W < 600 ? 3 : 6, rows = Math.ceil(n / cols); const at = [...Array(n).keys()].sort(() => Math.random() - .5);   // one per part of the screen, so they cover it without piling up
+        add(n, i => { const q = at[i], x = (q % cols + rnd(.24, .76)) / cols * W, y = ((q / cols | 0) + rnd(.22, .78)) / rows * H; return { k: "kiss", img: one(art("lips")), x, y, r: rnd(30, 54) * (W < 600 ? .82 : 1.2), rot: rnd(-.55, .55), d: i * .13 + rnd(0, .06), life: 3.6 }; }); },
+      flock() { add(W < 600 ? 9 : 15, i => { const s = Math.random() < .5 ? 1 : -1; return { k: "fly", img: one(art("wing")), x: s > 0 ? -40 : W + 40, y: rnd(.12, .85) * H, vx: s * rnd(.16, .30) * W, r: rnd(12, 26), d: i * .16, f: rnd(7, 11), ph: rnd(0, 6), sw: rnd(20, 55), life: 8 }; }); },
+      burst() { P.push({ k: "rays", t: 0, d: 0, life: 2.4, x: still.x(), y: still.y(), rot: rnd(0, 1), vr: .25, a: 1 }); add(34, () => { const q = rnd(0, 6.283), v = rnd(.15, .75) * Math.max(W, H); return { k: "star", x: still.x(), y: still.y(), vx: Math.cos(q) * v, vy: Math.sin(q) * v * .8, g: 30, drag: 1.6, r: rnd(4, 12), life: rnd(1, 2.2), tw: rnd(5, 11), rot: rnd(0, 1.5) }; }); },
+      rain() { add(60, () => ({ k: "rain", x: rnd(-.1, 1) * W, y: -30, vx: 26, vy: rnd(620, 900), r: rnd(9, 20), d: rnd(0, 1.5), life: 3, a: rnd(.18, .5) })); },
+      sun() { P.push({ k: "warm", t: 0, d: 0, life: 2.8, x: W * .5, y: -H * .1, a: 1 }); add(16, () => ({ k: "star", x: rnd(0, W), y: rnd(.1, .9) * H, vx: 0, vy: -14, r: rnd(3, 8), d: rnd(0, 1), life: rnd(1.2, 2), tw: rnd(3, 7), rot: 0 })); },
+      laddus() { add(W < 600 ? 14 : 24, () => ({ k: "laddu", img: art("laddu")[0], x: rnd(.04, .96) * W, y: -40, vx: rnd(-20, 20), vy: 0, g: 900, r: rnd(12, 22), d: rnd(0, 1.5), vr: rnd(-4, 4), life: 5, b: 0 })); },
+      confetti() { add(70, () => ({ k: "paper", x: rnd(0, W), y: rnd(-60, -10), vx: rnd(-30, 30), vy: rnd(90, 190), r: rnd(4, 8), d: rnd(0, 1.4), life: 6, f: rnd(4, 9), ph: rnd(0, 6), rot: rnd(0, 6), vr: rnd(-3, 3), c: `hsl(${one([190, 42, 335, 265, 145])},85%,${rnd(55, 70)}%)` })); },
+      mist() { add(16, () => { const q = rnd(-1.2, 1.2) + (still.x() > W / 2 ? Math.PI : 0), v = rnd(.3, 1.1) * W; return { k: "mist", x: still.x(), y: still.y() - 20, vx: Math.cos(q) * v, vy: Math.sin(q) * v * .7, drag: 2.6, r: rnd(20, 50), grow: 120, life: rnd(.8, 1.5), a: rnd(.10, .22) }; }); }
+    };
+    function star(x, y, r, rot, a) { g.globalCompositeOperation = "lighter"; g.globalAlpha = a; g.drawImage(glowC, x - r, y - r, r * 2, r * 2); g.save(); g.translate(x, y); g.rotate(rot); g.drawImage(whiteC, -r * 1.4, -r * .09, r * 2.8, r * .18); g.drawImage(whiteC, -r * .09, -r * 1.4, r * .18, r * 2.8); g.restore(); g.globalCompositeOperation = "source-over"; }
+    function tick(now) {
+      const dt = Math.min(.05, (now - last) / 1000 || .016); if (now - last > 48) { if (++slow > 25) { off = true; P.length = 0; } } else slow = Math.max(0, slow - 1); last = now;
+      size(); g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, W, H);
+      for (let i = 0; i < P.length; i++) {
+        const p = P[i]; if (p.d > 0) { p.d -= dt; continue; } p.t += dt; const u = p.t / p.life; if (u >= 1 || (p.k === "balloon" && p.y < -90) || (p.k === "fly" && (p.x < -60 || p.x > W + 60)) || ((p.k === "rain" || p.k === "paper") && p.y > H + 30)) { P.splice(i--, 1); continue; }
+        p.vy += p.g * dt; if (p.drag) { const d = Math.exp(-p.drag * dt); p.vx *= d; p.vy *= d; } p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt; if (p.grow) p.r += p.grow * dt; const fade = Math.min(1, (1 - u) * 4); g.globalAlpha = p.a * fade;
+        if (p.k === "balloon") { const s = Math.sin(p.t * p.f + p.ph), x = p.x + s * p.sw, tilt = Math.cos(p.t * p.f + p.ph) * .13, r = p.r * 1.21; p.px = x; g.strokeStyle = "rgba(255,235,240,.55)"; g.lineWidth = 1; g.beginPath(); g.moveTo(x - tilt * p.r, p.y + p.r * .95); g.bezierCurveTo(x - s * 7, p.y + p.r * 1.6, x + s * 9, p.y + p.r * 2.1, x - s * 4, p.y + p.r * 2.8); g.stroke(); g.save(); g.translate(x, p.y); g.rotate(tilt); g.drawImage(p.img, -r, -r, r * 2, r * 2); g.restore(); }
+        else if (p.k === "kiss") { const z = p.t < .16 ? 1.7 - .8 * (p.t / .16) : p.t < .3 ? .9 + .1 * ((p.t - .16) / .14) : 1; g.globalAlpha = Math.min(1, p.t / .1) * Math.min(1, (p.life - p.t) / 1.1) * .94; g.save(); g.translate(p.x, p.y); g.rotate(p.rot); g.scale(z, z); g.drawImage(p.img, -p.r, -p.r * .706, p.r * 2, p.r * 1.412); g.restore(); if (!p.hit && p.t > .14) { p.hit = 1; burst(p.x, p.y, 3, .5); } }
+        else if (p.k === "fly") { const y = p.y + Math.sin(p.t * 1.9 + p.ph) * p.sw, f = .18 + .82 * Math.abs(Math.sin(p.t * p.f + p.ph)), dir = Math.sign(p.vx); g.save(); g.translate(p.x, y); g.rotate(dir * (.45 + .15 * Math.cos(p.t * 1.9 + p.ph))); for (const s of [-1, 1]) { g.save(); g.scale(s * f, 1); g.drawImage(p.img, 0, -p.r, p.r * 1.5, p.r * 2); g.restore(); } g.fillStyle = "#1a0d06"; g.beginPath(); g.ellipse(0, 0, p.r * .09, p.r * .55, 0, 0, 7); g.fill(); g.restore(); if (Math.random() < dt * 5 && P.length < 80) P.push({ k: "star", x: p.x, y, t: 0, d: 0, vx: 0, vy: 12, g: 20, r: rnd(2, 5), life: .8, tw: 8, rot: 0, vr: 0, a: .8 }); }
+        else if (p.k === "star") star(p.x, p.y, p.r, p.rot, p.a * fade * (.55 + .45 * Math.sin(p.t * p.tw * 2)));
+        else if (p.k === "rays") { const e = Math.min(1, u * 5) * (1 - u) ** 1.4, R = Math.hypot(W, H); g.globalCompositeOperation = "lighter"; g.save(); g.translate(p.x, p.y); let q = g.createRadialGradient(0, 0, 0, 0, 0, R * Math.min(1, .25 + u * 2)); q.addColorStop(0, `rgba(255,236,170,${.75 * e})`); q.addColorStop(.35, `rgba(255,190,70,${.28 * e})`); q.addColorStop(1, "rgba(255,170,40,0)"); g.globalAlpha = 1; g.fillStyle = q; g.fillRect(-R, -R, 2 * R, 2 * R); g.rotate(p.rot); for (let k = 0; k < 14; k++) { g.rotate(6.283 / 14); const w = .035 + .03 * ((k * 7) % 5) / 5; g.fillStyle = q; g.globalAlpha = .35; g.beginPath(); g.moveTo(0, 0); g.lineTo(R, -R * w); g.lineTo(R, R * w); g.fill(); } g.restore(); g.globalCompositeOperation = "source-over"; }
+        else if (p.k === "warm") { const e = Math.sin(Math.PI * u), q = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, H * 1.15); q.addColorStop(0, `rgba(255,214,140,${.55 * e})`); q.addColorStop(1, "rgba(255,170,80,0)"); g.globalCompositeOperation = "lighter"; g.globalAlpha = 1; g.fillStyle = q; g.fillRect(0, 0, W, H); g.globalCompositeOperation = "source-over"; }
+        else if (p.k === "rain") { g.strokeStyle = "#cfe6ff"; g.lineWidth = 1.2; g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.x - p.r * .05, p.y - p.r * 1.5); g.stroke(); }
+        else if (p.k === "laddu") { if (p.y > H - p.r && p.vy > 0) { p.y = H - p.r; p.vy *= -.48; p.vx *= .8; p.vr *= .6; if (++p.b > 3) { p.vy = p.g = 0; p.life = Math.min(p.life, p.t + .7); } } g.save(); g.translate(p.x, p.y); g.rotate(p.rot); g.drawImage(p.img, -p.r, -p.r, p.r * 2, p.r * 2); g.restore(); }
+        else if (p.k === "paper") { g.save(); g.translate(p.x + Math.sin(p.t * 2 + p.ph) * 14, p.y); g.rotate(p.rot); g.scale(1, Math.cos(p.t * p.f + p.ph)); g.fillStyle = p.c; g.fillRect(-p.r, -p.r * .55, p.r * 2, p.r * 1.1); g.restore(); }
+        else if (p.k === "mist") g.drawImage(whiteC, p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
+      }
+      g.globalAlpha = 1; raf = P.length ? requestAnimationFrame(tick) : 0; if (!raf) { g.clearRect(0, 0, W, H); cv.style.display = "none"; }
+    }
+    const run = () => { if (!raf) { cv.style.display = "block"; last = performance.now(); raf = requestAnimationFrame(tick); } };
+    return { go(k) { if (off || document.hidden) return; cv.style.display = "block"; size(); show[k](); run(); },
+      pop(x, y) { for (let i = P.length; i--;) { const p = P[i]; if (p.k === "balloon" && !(p.d > 0) && Math.hypot((p.px || p.x) - x, p.y - y) < p.r * 1.15) { P.splice(i, 1); burst(p.px || p.x, p.y, 14, 1); return true; } } return false; },
+      clear() { P.length = 0; }, info: () => ({ n: P.length, off }) };
+  }
+  const BIG = { clap: "hearts", heart: "hearts", wave: "hearts", peekaboo: "kisses", kiss: "kisses", butterfly: "flock", hero: "burst", sweet: "laddus", dance: "confetti", sneeze: "mist", cry: "rain" };   // move -> what fills the window
+
   function Pet(id) {
     const el = document.createElement("div"); el.className = "pet";
     const me = PETS[id], HAS = me.clips.split(" "), ACTIONS = me.acts, sits = n => me.sit.includes(n);
@@ -128,7 +187,10 @@
     const settle = () => { home().append(el, tray); hero.parentElement.classList.toggle("haspet", wide.matches); }; settle();
     const flip = el.querySelector(".flip"), vids = [...el.querySelectorAll("video")], blobs = {}, t = { alive: true };
     vids.forEach(v => { v.muted = true; });
-    const fx = Fx(el.querySelector(".fx")), glow = el.querySelector(".glow"); let cues = [];
+    const fx = Fx(el.querySelector(".fx")), glow = el.querySelector(".glow"); let cues = [], big = false;
+    const sheet = document.createElement("canvas"); sheet.className = "petwin"; const night = document.createElement("div"); night.className = "petnight"; document.body.append(night, sheet);
+    const mid = k => { const r = el.getBoundingClientRect(); return k ? r.top + r.height * .55 : r.left + r.width / 2; }, win = Win(sheet, { x: () => mid(0), y: () => mid(1) });
+    const tap = e => win.pop(e.clientX, e.clientY);
     let pose = "", front = 0, side = -1, x = 0, state = "", lastTouch = performance.now(), queue = null, seq = 0, bag = [], trayTimer = 0, lastBaby = "", moving = false;
     const clip = n => HAS.includes(n) ? n : "idle", rest = () => pose === "sit" && HAS.includes("sit") ? "sit" : "idle";
     const load = n => blobs[n] || (blobs[n] = fetch(`pet/${id}/${n}.webm`).then(r => { if (!r.ok) throw new Error(n); return r.blob(); }).then(b => URL.createObjectURL(b)).catch(e => { delete blobs[n]; throw e; }));
@@ -138,8 +200,9 @@
 
     // light and particles for a move, timed to the clip (cues = seconds in this pet's own clip)
     function light(n) {
-      cues.forEach(clearTimeout); cues = []; glow.className = "glow" + (n === "sleep" ? " night" : ""); el.classList.toggle("night", n === "sleep");
-      const q = me.cues[n], at = (s, f) => cues.push(setTimeout(() => { if (t.alive) f(); }, s * 1000)), every = (a, b, step, f) => { for (let s = a; s < b; s += step) at(s, f); }, hue = (c, a, b) => { at(a, () => glow.className = "glow " + c); at(b, () => glow.className = "glow"); }; if (!q) return;
+      cues.forEach(clearTimeout); cues = []; glow.className = "glow" + (n === "sleep" ? " night" : ""); el.classList.toggle("night", n === "sleep"); night.classList.toggle("on", n === "sleep" && big);
+      const wide = big && BIG[n]; if (n !== "sleep_in" && n !== "sleep") big = false;
+      const q = me.cues[n], at = (s, f) => cues.push(setTimeout(() => { if (t.alive) f(); }, s * 1000)), every = (a, b, step, f) => { for (let s = a; s < b; s += step) at(s, f); }, hue = (c, a, b) => { at(a, () => glow.className = "glow " + c); at(b, () => glow.className = "glow"); }; if (wide) { at(q ? q[0] : .4, () => win.go(wide)); if (n === "cry") at(q[1] + .3, () => win.go("sun")); } if (!q) return;
       const low = sits(n) ? .13 : 0;   // sitting, his hands and face are lower
       if (n === "clap") q.forEach(s => at(s, () => fx.go("spark", .5, .47 + low, 7)));
       if (n === "peekaboo") { at(q[0], () => fx.go("spark", .5, .32 + low, 26)); hue("warm", q[0], q[0] + 1.4); }
@@ -159,7 +222,7 @@
       const v = vids[1 - front], old = vids[front]; v.loop = !!loop; v.src = url; v.playbackRate = 1;
       await new Promise(r => { v.onloadeddata = r; v.onerror = r; }); if (my !== seq || !t.alive) return false;
       await v.play().catch(() => {});
-      if (v.requestVideoFrameCallback) await new Promise(r => { v.requestVideoFrameCallback(r); setTimeout(r, 120); });
+      if (v.requestVideoFrameCallback) await new Promise(r => { v.requestVideoFrameCallback(r); setTimeout(r, 500); });
       if (my !== seq || !t.alive) return false;
       const now = sits(n) ? "sit" : "stand"; if (pose && pose !== now) { el.classList.add("swap"); fx.go("spark", .5, .62, 22); setTimeout(() => el.classList.remove("swap"), 260); } pose = now; light(n);
       v.classList.add("on"); old.classList.remove("on"); front = 1 - front; setTimeout(() => { if (vids[front] !== old) old.pause(); }, 60);
@@ -201,29 +264,29 @@
       state = "idle"; if (await show(rest())) next();
     }
     function tapped(n) {
-      lastTouch = performance.now();
+      lastTouch = performance.now(); big = true;
       if (!n) { if (!bag.length) bag = ACTIONS.map(a => a[0]).sort(() => Math.random() - 0.5); n = bag.pop(); if (n === state) n = bag.pop() || ACTIONS[0][0]; }
       tray.className = "pet-tray open " + (x < span() / 2 ? "r" : "l"); clearTimeout(trayTimer); trayTimer = setTimeout(() => tray.classList.remove("open"), 8000);
       if (moving) queue = n; else act(n);   // mid-run he finishes the run first, so a move never stops in front of DIYAN's face
     }
     for (const [n, icon, label] of ACTIONS) { const b = document.createElement("button"); b.textContent = icon; b.title = label; b.setAttribute("aria-label", label); b.onclick = e => { e.stopPropagation(); tapped(n); }; tray.appendChild(b); }
     { const b = document.createElement("button"); b.className = "pick"; b.textContent = "Change pet"; b.onclick = e => { e.stopPropagation(); window.diyanPetChoose(); }; tray.appendChild(b); }
-    el.querySelector(".hit").onclick = e => { e.stopPropagation(); if (state === "sleep") { lastTouch = performance.now(); act(ACTIONS[0][0]); } else tapped(); };
+    el.querySelector(".hit").onclick = e => { e.stopPropagation(); if (state === "sleep") { lastTouch = performance.now(); big = true; act(ACTIONS[0][0]); } else tapped(); };
     const vis = () => { const v = vids[front]; if (document.hidden) v.pause(); else if (!v.ended) v.play().catch(() => {}); };
     const fit = () => { if (el.parentElement !== home()) settle(); if (!moving) place(state === "sleep" && me.lies ? (side < 0 ? size() * 0.5 : span() - size() * 0.5) : spot(side), 0); };
-    document.addEventListener("visibilitychange", vis); addEventListener("resize", fit);
-    t.stop = () => { t.alive = false; seq++; cues.forEach(clearTimeout); fx.stop(); document.removeEventListener("visibilitychange", vis); removeEventListener("resize", fit); hero.parentElement.classList.remove("haspet"); el.remove(); tray.remove(); Object.values(blobs).forEach(p => p.then(u => URL.revokeObjectURL(u), () => {})); };
-    t.play = tapped; t.debug = () => ({ state, x, side, size: size(), clip: vids[front].currentTime, pose, fx: fx.info() });
+    document.addEventListener("visibilitychange", vis); addEventListener("resize", fit); addEventListener("pointerdown", tap, { capture: true, passive: true });
+    t.stop = () => { t.alive = false; seq++; cues.forEach(clearTimeout); fx.stop(); win.clear(); removeEventListener("pointerdown", tap, { capture: true }); sheet.remove(); night.remove(); document.removeEventListener("visibilitychange", vis); removeEventListener("resize", fit); hero.parentElement.classList.remove("haspet"); el.remove(); tray.remove(); Object.values(blobs).forEach(p => p.then(u => URL.revokeObjectURL(u), () => {})); };
+    t.play = tapped; t.debug = () => ({ state, x, side, size: size(), clip: vids[front].currentTime, pose, fx: fx.info(), win: win.info() });
     if (HAS.includes("run")) place(spot(-1) - size(), 0); else { place(spot(-1), 0); el.classList.add("gone"); }
     load("idle").then(async () => { if (HAS.includes("run")) await runTo(spot(-1)); face(); state = me.hello; const p = show(me.hello).catch(() => show("idle")); setTimeout(() => { el.classList.remove("gone"); fx.go("spark", .5, .5, 18); }, HAS.includes("run") ? 0 : 350); if (await p) next();
       for (const n of HAS) await load(n).catch(() => {}); }).catch(e => { console.warn("Pet off:", e.message); t.stop(); });
     return t;
   }
   function start() {
-    const id = pick(); if (id === "off" || !hero || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const id = pick(); if (!PETS[id] || !hero || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     if (!document.createElement("video").canPlayType('video/webm; codecs="vp9"')) return;
     if (/^((?!chrome|android|firefox).)*safari/i.test(navigator.userAgent)) return;   // Safari plays VP9 without the see-through part
     on = new Pet(id); window.diyanPet = on;
   }
-  const intro = document.getElementById("intro"); setTimeout(start, intro ? 4200 : 300);   // after the opening animation
+  const intro = document.getElementById("intro"), listed = fetch("pet/pets.json").then(r => r.json()).then(l => { PETS = l; }).catch(e => console.warn("Pets off:", e.message)); setTimeout(() => listed.then(start), intro ? 4200 : 300);   // after the opening animation
 })();
