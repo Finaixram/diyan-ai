@@ -511,6 +511,7 @@ function settingsHTML() {
     <div class="opt"><span>Countdown before DIYAN sends or calls</span><select id="wait-sel" onchange="localStorage.setItem('diyan_wait', this.value); setStatus('Countdown: ' + this.value + ' s')">
       ${[0, 1, 2, 3, 4, 5].map(n => `<option value="${n}"${n === waitSecs() ? " selected" : ""}>${n} s</option>`).join("")}</select></div>
     ${handsFree() ? `<button class="btn ghost" onclick="viaApp('setup', {})">Phone setup: calls, SMS, contacts, WhatsApp auto-send</button>` : ""}
+    ${window.diyanPetHTML ? diyanPetHTML() : ""}
     ${window.diyanLockHTML ? diyanLockHTML() : ""}
     <p class="small">DIYAN version ${VERSION} · ${inApp() ? "running in the DIYAN phone app" : "running in the browser (phone jobs need the DIYAN phone app)"}</p>`;
 }
@@ -2396,9 +2397,10 @@ try {
     if (linkTry) history.replaceState(null, "", location.pathname + (inApp() ? "?app=1" : "")); });
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.28";
+const VERSION = "4.29";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 <script src="lock.js"></script>
+<script src="pet.js"></script>
 </body>
 </html>
