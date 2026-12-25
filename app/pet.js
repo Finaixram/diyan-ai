@@ -61,10 +61,11 @@
 .petnight.on{opacity:1}
 .petnight .st{position:absolute;inset:0;width:100%;height:100%}
 .petnight.on .st{animation:pettw 3.4s ease-in-out infinite alternate}.petnight.on .b{animation-duration:2.1s;animation-delay:-1s}
-.petnight .moon{position:absolute;right:6px;top:46px;width:clamp(76px,8vw,130px);aspect-ratio:1;border-radius:50%;box-shadow:0 0 26px 6px rgba(190,210,255,.42),0 0 90px 36px rgba(120,150,235,.30);transform:translateY(90px);transition:transform 2.6s cubic-bezier(.2,.7,.3,1)}.petnight.on .moon{transform:none}.petnight.on .moon{background:url(pet/fx/moon.webp) center/100%;filter:brightness(1.12)}
-.petnight .cloud{position:absolute;left:-60%;top:70px;width:220%;height:150px;opacity:.6}.petnight.on .cloud{background:url(pet/fx/cloud.webp) 0 0/50% 100%;animation:petdrift 60s linear infinite}@keyframes petdrift{to{transform:translateX(25%)}}
-.petnight .shoot{position:absolute;left:44%;top:14%;width:130px;height:2px;border-radius:2px;background:linear-gradient(90deg,#fff,rgba(255,255,255,0));opacity:0;transform:rotate(-24deg)}
-.petnight.on .shoot{animation:petshoot 7s 1.8s ease-in infinite}
+.petsky{position:fixed;inset:0;z-index:6;pointer-events:none;overflow:clip;opacity:0;transition:opacity 1.6s}.petsky.on{opacity:1}
+.petsky .moon{position:absolute;right:6px;top:46px;width:clamp(76px,8vw,130px);aspect-ratio:1;border-radius:50%;box-shadow:0 0 26px 6px rgba(190,210,255,.42),0 0 90px 36px rgba(120,150,235,.30);transform:translateY(90px);transition:transform 2.6s cubic-bezier(.2,.7,.3,1)}.petsky.on .moon{transform:none}.petsky.on .moon{background:url(pet/fx/moon.webp) center/100%;filter:brightness(1.12)}
+.petsky .cloud{position:absolute;left:-60%;top:70px;width:220%;height:150px;opacity:.6}.petsky.on .cloud{background:url(pet/fx/cloud.webp) 0 0/50% 100%;animation:petdrift 60s linear infinite}@keyframes petdrift{to{transform:translateX(25%)}}
+.petsky .shoot{position:absolute;left:44%;top:14%;width:130px;height:2px;border-radius:2px;background:linear-gradient(90deg,#fff,rgba(255,255,255,0));opacity:0;transform:rotate(-24deg)}
+.petsky.on .shoot{animation:petshoot 7s 1.8s ease-in infinite}
 @keyframes pettw{from{opacity:.35}to{opacity:1}}
 @keyframes petshoot{0%{opacity:0;transform:rotate(-24deg) translateX(0)}2%{opacity:1}9%{opacity:0;transform:rotate(-24deg) translateX(-330px)}100%{opacity:0}}
 .hero .face,.hero #aura{transition:filter 1.4s}.hero.petdim .face{filter:brightness(.6)}.hero.petdim #aura{filter:brightness(.42)}
@@ -156,7 +157,7 @@
     const size = () => { D = Math.min(devicePixelRatio || 1, 1.5); const w = Math.round(cv.clientWidth * D), h = Math.round(cv.clientHeight * D); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } W = w / D; H = h / D; if (lv.width !== Math.ceil(W / 2) || lv.height !== Math.ceil(H / 2)) { lv.width = Math.ceil(W / 2); lv.height = Math.ceil(H / 2); L.setTransform(.5, 0, 0, .5, 0, 0); } };
     const add = (n, f) => { for (let i = 0; i < n && P.length < 720; i++) P.push(Object.assign({ t: 0, d: 0, vx: 0, vy: 0, g: 0, rot: 0, vr: 0, a: 1 }, f(i, n))); };
     const burst = (x, y, n, s) => add(n, () => { const q = rnd(0, 6.283), v = rnd(40, 190) * s; return { k: "star", x, y, vx: Math.cos(q) * v, vy: Math.sin(q) * v, g: 160, r: rnd(3, 9) * s, life: rnd(.5, 1), tw: rnd(8, 16), rot: rnd(0, 1.5) }; });
-    const clearOf = (x, y, r) => still.keep().every(b => x + r < b.left - 14 || x - r > b.right + 14 || y + r < b.top - 14 || y - r > b.bottom + 14);   // never over the pet or DIYAN's face
+    const clearOf = (x, y, r) => [still.keep()[0]].every(b => x + r < b.left - 14 || x - r > b.right + 14 || y + r < b.top - 14 || y - r > b.bottom + 14);   // never over the pet
     const balloon = (o, near) => Object.assign({ k: "balloon", c: Math.random() * 4 | 0, r: 40, vy: -120, sw: rnd(8, 20), f: rnd(.8, 1.3), ph: rnd(0, 6), y1: rnd(0, 6), m: Math.random() < .5, f2: rnd(.5, .9), life: 9, near }, o);
     const show = {
       hearts() { const n = W < 600 ? 22 : 34; add(n, i => { const near = i === 5 || (W > 600 && i === 19), far = i % 3 === 0; return balloon({ c: (i * 3 + (i >> 2)) % 4, x: near ? (still.x() < W / 2 ? rnd(.82, .96) : rnd(.04, .18)) * W : ((i * 7 % n) + rnd(.1, .9)) / n * W, y: H + rnd(60, 220) + (near ? 60 : 0), vy: -(near ? rnd(.34, .40) : far ? rnd(.15, .19) : rnd(.21, .28)) * H, r: near ? rnd(70, 82) : far ? rnd(17, 24) : rnd(32, 48), d: near ? 1.1 : rnd(0, 2.2), a: far ? .92 : 1 }, near); }); P.sort((a, b) => a.r - b.r); },
@@ -174,9 +175,9 @@
     };
     const lerp = (a, b, u) => a + (b - a) * Math.max(0, Math.min(1, u)), ease = u => 1 - (1 - Math.max(0, Math.min(1, u))) ** 3;
     function star(x, y, r, rot, a) { g.globalCompositeOperation = "lighter"; g.globalAlpha = a; g.drawImage(glowC, x - r, y - r, r * 2, r * 2); g.save(); g.translate(x, y); g.rotate(rot); g.drawImage(whiteC, -r * 1.4, -r * .09, r * 2.8, r * .18); g.drawImage(whiteC, -r * .09, -r * 1.4, r * .18, r * 2.8); g.restore(); g.globalCompositeOperation = "source-over"; }
-    let lit = false; const shade = (b, k, a) => { const w = (b.right - b.left) * k, h = (b.bottom - b.top) * k; L.globalCompositeOperation = "destination-out"; L.globalAlpha = a; for (let i = 0; i < 2; i++) L.drawImage(whiteC, (b.left + b.right) / 2 - w, (b.top + b.bottom) / 2 - h, w * 2, h * 2); L.globalCompositeOperation = "lighter"; };
-    function light(p, R, e, heart) {   // sun rays: two layers of the same picture turning against each other, behind him and dimmer over DIYAN's face
-      lit = true; L.globalCompositeOperation = "lighter"; for (const [s, a, z] of [[1, 1, 1], [-1.6, .8, .8]]) { L.save(); L.translate(p.x, p.y); L.rotate(p.rot * s); L.globalAlpha = Math.min(1, e * a); L.drawImage(S.rays.im, -R * z, -R * z, R * z * 2, R * z * 2); L.restore(); } L.globalAlpha = Math.min(1, e * heart); L.drawImage(glowC, p.x - R * .34, p.y - R * .34, R * .68, R * .68); const f = still.keep()[1]; if (f) shade(f, .72, .5); }
+    let lit = false;
+    function light(p, R, e, heart) {   // sun rays: two layers of the same picture turning against each other, behind him, in front of DIYAN's face
+      lit = true; L.globalCompositeOperation = "lighter"; for (const [s, a, z] of [[1, 1, 1], [-1.6, .8, .8]]) { L.save(); L.translate(p.x, p.y); L.rotate(p.rot * s); L.globalAlpha = Math.min(1, e * a); L.drawImage(S.rays.im, -R * z, -R * z, R * z * 2, R * z * 2); L.restore(); } L.globalAlpha = Math.min(1, e * heart); L.drawImage(glowC, p.x - R * .34, p.y - R * .34, R * .68, R * .68); }
     const draw = {
       balloon(p, u) {
         const s = Math.sin(p.t * p.f + p.ph), x = p.px = p.x + s * p.sw, w = p.r * 2.5, tilt = Math.cos(p.t * p.f + p.ph) * .09, yaw = 7.5 + 7.4 * Math.sin(p.t * p.f2 + p.y1), i = yaw | 0;
@@ -215,7 +216,7 @@
     function tick(now) {
       const dt = Math.max(.004, Math.min(.05, (now - last) / 1000 || .016)); if (now - last > 90) { if (++slow > 25) { off = true; P.length = 0; } } else slow = Math.max(0, slow - 1); last = now;
       size(); g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, W, H); L.setTransform(.5, 0, 0, .5, 0, 0); if (lit) { L.globalCompositeOperation = "source-over"; L.clearRect(0, 0, W, H); lit = false; }
-      const f = still.keep()[1]; g.save(); if (f) { g.beginPath(); g.rect(0, 0, W, H); g.ellipse((f.left + f.right) / 2, (f.top + f.bottom) / 2, (f.right - f.left) / 2, (f.bottom - f.top) / 2, 0, 0, 6.284, true); g.clip(); }   // the window effects pass behind DIYAN's face
+      g.save();   // everything passes in front of DIYAN's face
       for (let i = 0; i < P.length; i++) {
         const p = P[i]; if (p.d > 0) { p.d -= dt; continue; } p.t += dt; const u = p.t / p.life;
         if (u >= 1 || (p.k === "balloon" && p.y < -p.r * 4) || (p.k === "fly" && (p.x < -70 || p.x > W + 70)) || ((p.k === "paper" || p.k === "laddu") && p.y > H + 40)) { P.splice(i--, 1); continue; }
@@ -265,7 +266,7 @@
     const flip = el.querySelector(".flip"), hit = el.querySelector(".hit"), vids = [...el.querySelectorAll("video")], blobs = {}, t = { alive: true };
     vids.forEach(v => { v.muted = true; });
     const fx = Fx(el.querySelector(".fx")), glow = el.querySelector(".glow"); let cues = [], big = false;
-    const sheet = document.createElement("canvas"); sheet.className = "petwin"; const night = document.createElement("div"); night.className = "petnight"; night.innerHTML = "<i class=moon></i><i class=cloud></i><i class=shoot></i>"; let sky = false; const beam = document.createElement("canvas"); beam.className = "petlight"; document.body.append(night, beam, sheet);
+    const sheet = document.createElement("canvas"); sheet.className = "petwin"; const night = document.createElement("div"); night.className = "petnight"; const skyF = document.createElement("div"); skyF.className = "petsky"; skyF.innerHTML = "<i class=moon></i><i class=cloud></i><i class=shoot></i>"; let sky = false; const beam = document.createElement("canvas"); beam.className = "petlight"; document.body.append(night, skyF, beam, sheet);
     const dface = hero.querySelector(".face") || hero, bar = document.querySelector(".bar"), chat = document.getElementById("chat"), barTop = () => bar ? bar.getBoundingClientRect().top : innerHeight;
     const box = (px, py) => { const s = size() * deep(py); return { left: px - s * .19, right: px + s * .19, top: py - s * .82, bottom: py + 4 }; };
     const win = Win(sheet, { x: () => x, y: () => y - size() * deep(y) * .46, floor: barTop, keep: () => [box(x, y), dface.getBoundingClientRect()] }, n => Sounds.play(n, n === "pop" ? .5 : .34, .92 + Math.random() * .16), beam); win.ready();
@@ -294,7 +295,7 @@
 
     // light and particles for a move, timed to the clip (cues = seconds in this pet's own clip)
     function light(n) {
-      cues.forEach(clearTimeout); cues = []; glow.className = "glow" + (n === "sleep" ? " night" : ""); el.classList.toggle("night", n === "sleep"); if (n === "sleep_in" && !sky) { sky = true; [["st", starry(innerWidth, innerHeight, 260)], ["st b", starry(innerWidth, innerHeight, 260)]].forEach(([c, v]) => { v.className = c; night.prepend(v); }); } night.classList.toggle("on", n === "sleep" && big); hero.classList.toggle("petdim", n === "sleep" && big);
+      cues.forEach(clearTimeout); cues = []; glow.className = "glow" + (n === "sleep" ? " night" : ""); el.classList.toggle("night", n === "sleep"); if (n === "sleep_in" && !sky) { sky = true; [["st", starry(innerWidth, innerHeight, 260)], ["st b", starry(innerWidth, innerHeight, 260)]].forEach(([c, v]) => { v.className = c; night.prepend(v); }); } [night, skyF].forEach(e => e.classList.toggle("on", n === "sleep" && big)); hero.classList.toggle("petdim", n === "sleep" && big);
       const loud = big && window.diyanPetSounds, wide = big && BIG[n]; if (loud && n !== "sleep_out") loud.move(n, me.cues[n] || [], (s, f) => cues.push(setTimeout(() => { if (t.alive) f(); }, s * 1000))); if (big && n !== "sleep_out") win.calm(); if (n !== "sleep_in" && n !== "sleep" && n !== "sleep_out") big = false;
       const q = me.cues[n], at = (s, f) => cues.push(setTimeout(() => { if (t.alive) f(); }, s * 1000)), every = (a, b, step, f) => { for (let s = a; s < b; s += step) at(s, f); }, hue = (c, a, b) => { at(a, () => glow.className = "glow " + c); at(b, () => glow.className = "glow"); }; if (wide) { at(q ? q[0] : .4, () => win.go(wide)); if (n === "cry") at(q[1] + .3, () => win.go("sun")); } if (!q) return;
       const low = sits(n) ? .13 : 0;   // sitting, his hands and face are lower
@@ -394,7 +395,7 @@
     const fit = () => { hero.parentElement.classList.toggle("haspet", wide.matches); if (!moving && !held) place(...inside(...(state === "" ? saved() || home() : [x, y])), 0); };
     let wordTimer = 0; const words = new MutationObserver(() => { clearTimeout(wordTimer); wordTimer = setTimeout(() => { if (!t.alive || moving || held || performance.now() - putAt < STAY || state === "sleep" || free(x, y, blocks())) return; const to = wander(true) || [...home(), "puff"]; state = "walk"; (to[2] ? show(rest()).then(() => 1, () => 1) && puffTo(to[0], to[1]) : go(...to)).then(ok => { if (ok) { rested = false; next(); } }); }, 500); }); if (chat) words.observe(chat, { childList: true, subtree: true, characterData: true });   // new words where he stands: he makes room
     document.addEventListener("visibilitychange", vis); addEventListener("resize", fit); addEventListener("pointerdown", tap, { capture: true, passive: true });
-    t.stop = () => { t.alive = false; seq++; cues.forEach(clearTimeout); fx.stop(); win.clear(); Sounds.hush(); words.disconnect(); removeEventListener("pointerdown", tap, { capture: true }); sheet.remove(); beam.remove(); night.remove(); hero.classList.remove("petdim"); document.removeEventListener("visibilitychange", vis); removeEventListener("resize", fit); hero.parentElement.classList.remove("haspet"); room.remove(); Object.values(blobs).forEach(p => p.then(u => URL.revokeObjectURL(u), () => {})); };
+    t.stop = () => { t.alive = false; seq++; cues.forEach(clearTimeout); fx.stop(); win.clear(); Sounds.hush(); words.disconnect(); removeEventListener("pointerdown", tap, { capture: true }); sheet.remove(); beam.remove(); night.remove(); skyF.remove(); hero.classList.remove("petdim"); document.removeEventListener("visibilitychange", vis); removeEventListener("resize", fit); hero.parentElement.classList.remove("haspet"); room.remove(); Object.values(blobs).forEach(p => p.then(u => URL.revokeObjectURL(u), () => {})); };
     t.play = tapped; t.go = go; t.debug = () => ({ state, x, y, size: size(), clip: vids[front].currentTime, pose, moving, fx: fx.info(), win: win.info() });
     place(...(saved() || home()), 0); el.classList.add("gone");
     load("idle").then(async () => { state = me.hello; const p = show(me.hello).catch(() => show("idle")); setTimeout(() => { el.classList.remove("gone"); fx.go("spark", .5, .5, 18); }, 350); if (await p) next();

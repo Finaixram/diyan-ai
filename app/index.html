@@ -2397,7 +2397,7 @@ try {
     if (linkTry) history.replaceState(null, "", location.pathname + (inApp() ? "?app=1" : "")); });
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.31";
+const VERSION = "4.32";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 <script src="lock.js"></script>
