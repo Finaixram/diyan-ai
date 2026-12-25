@@ -246,7 +246,7 @@
     }
     const MOVE = {   // move -> [sound, seconds after the move starts (or "0+.2" = cue 0 plus .2), loudness]
       clap: q => [...q.map(s => ["clap", s, .5]), ["giggle", q[0] + .5, .42], ["chime", q[0], .16]], peekaboo: q => [["peek", q[0], .5]], sneeze: q => [["achoo", q[0] - .1, .55]], cry: q => [["cry", q[0] - .2, .38], ["rain", q[0], .30], ["giggle", q[1] + .5, .45]],
-      sweet: q => [["yum", q[0] + .2, .45], ["drop", q[0] + 1.0, .40]], hero: q => [["hero", q[0] - .1, .42]], dance: q => [["laugh", q[0], .48], ...[0, 1, 2, 3, 4, 5, 6].map(i => ["step", q[0] + .1 + i * .33, .35])], butterfly: q => [["flutter", q[0], .42]], sleep_in: () => [["night", .6, .40]], wave: () => [["giggle", .4, .4]] };
+      sweet: q => [["yum", q[0] + .2, .45], ["drop", q[0] + 1.0, .40]], hero: q => [["hero", q[0] - .1, .42]], dance: q => [["laugh", q[0], .48], ...Array.from({ length: Math.ceil((q[1] - q[0] - .1) / .33) }, (_, i) => ["step", q[0] + .1 + i * .33, .35])], butterfly: q => [["flutter", q[0], .42]], sleep_in: () => [["night", .6, .40]], wave: () => [["giggle", .4, .4]] };
     return { muted, busy, play,
       wake() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (!out) { out = ac.createGain(); out.gain.value = .55; out.connect(ac.destination); } if (ac.state === "suspended") ac.resume(); ["pop", "kiss", "lift", "land", "giggle", "clap"].forEach(load); } catch (e) { ac = null; } },
       move(n, q, at) { hush(); if (MOVE[n] && (q.length || n === "sleep_in" || n === "wave")) MOVE[n](q).forEach(([s, t, v]) => at(Math.max(0, t), () => play(s, v))); },
@@ -297,9 +297,9 @@
       const low = sits(n) ? .13 : 0;   // sitting, his hands and face are lower
       if (n === "clap") q.forEach(s => at(s, () => fx.go("spark", .5, .47 + low, 7)));
       if (n === "peekaboo") { at(q[0], () => fx.go("ring", .5, .40 + low, 26)); hue("warm", q[0], q[0] + 1.4); }
-      if (n === "sneeze") at(q[0], () => { fx.go("mist", .5, .36 + low, 18); el.classList.add("shake"); setTimeout(() => el.classList.remove("shake"), 320); });
+      if (n === "sneeze") at(q[0], () => { fx.go("mist", .5, (me.mouth || .34) + .02 + low, 18); el.classList.add("shake"); setTimeout(() => el.classList.remove("shake"), 320); });
       if (n === "dance") every(q[0], q[1], .3, () => fx.go("dust", .5, .935, 4));
-      if (n === "sweet") { hue("warm", q[0] - .4, q[1] + 1.2); every(q[0], q[1], .22, () => fx.go("crumb", .5, .33, 3)); }
+      if (n === "sweet") { hue("warm", q[0] - .4, q[1] + 1.2); every(q[0], q[1], .22, () => fx.go("crumb", .5, me.mouth || .33, 3)); }
       if (n === "cry") { every(q[0], q[1], .24, () => fx.go("tear", .5, (me.eyes || [.042, .262])[1], (me.eyes || [.042, .262])[0])); hue("warm", q[1] + .4, q[1] + 2.4); at(q[1] + .5, () => fx.go("mote", .5, .4, 12)); }
       if (n === "hero") { hue("gold", q[0], q[1]); every(q[0], q[1], .22, () => fx.go("mote", .5, .55, 5)); }
       if (n === "butterfly") every(q[0], q[1], .3, () => fx.go("mote", .56, .2, 2));
