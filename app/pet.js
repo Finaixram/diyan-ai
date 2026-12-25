@@ -166,7 +166,7 @@
     };
     function star(x, y, r, rot, a) { g.globalCompositeOperation = "lighter"; g.globalAlpha = a; g.drawImage(glowC, x - r, y - r, r * 2, r * 2); g.save(); g.translate(x, y); g.rotate(rot); g.drawImage(whiteC, -r * 1.4, -r * .09, r * 2.8, r * .18); g.drawImage(whiteC, -r * .09, -r * 1.4, r * .18, r * 2.8); g.restore(); g.globalCompositeOperation = "source-over"; }
     function tick(now) {
-      const dt = Math.min(.05, (now - last) / 1000 || .016); if (now - last > 48) { if (++slow > 25) { off = true; P.length = 0; } } else slow = Math.max(0, slow - 1); last = now;
+      const dt = Math.min(.05, (now - last) / 1000 || .016); if (now - last > 90) { if (++slow > 25) { off = true; P.length = 0; } } else slow = Math.max(0, slow - 1); last = now;
       size(); g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, W, H);
       for (let i = 0; i < P.length; i++) {
         const p = P[i]; if (p.d > 0) { p.d -= dt; continue; } p.t += dt; const u = p.t / p.life; if (u >= 1 || (p.k === "balloon" && p.y < -90) || (p.k === "fly" && (p.x < -60 || p.x > W + 60)) || (p.k === "paper" && p.y > H + 30)) { P.splice(i--, 1); continue; }
