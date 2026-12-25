@@ -11,7 +11,7 @@
   },
   "orange": {
     "name": "Orange Diyan",
-    "clips": "idle run_in run run_out carry wave dance sweet cry hero sneeze sleep_in sleep sleep_out",
+    "clips": "idle run_in run run_out reach carry let_go wave dance sweet cry hero sneeze sleep_in sleep sleep_out",
     "acts": [["dance", "💃", "Dance"], ["cry", "😢", "Cry, then giggle"], ["sweet", "🍪", "Give a laddu"], ["sleep", "😴", "Sleep"], ["hero", "🦸", "Superhero"], ["sneeze", "🤧", "Sneeze"], ["knock", "✊", "Knock on the screen"], ["bump", "🏃", "Run up to you"]],
     "play": ["wave", "hero", "sneeze", "dance"],
     "glass": ["knock", "bump"],

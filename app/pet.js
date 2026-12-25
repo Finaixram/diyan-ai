@@ -135,38 +135,40 @@
   function Thread(len, x, y, n = 11) {
     const X = [], Y = [], A = [], B = []; for (let i = 0; i <= n; i++) { X[i] = A[i] = x + Math.sin(i * 1.7) * len * .02; Y[i] = B[i] = y + len / n * i * .96; }
     let hx = x, hy = y, ex = null, ey = 0, T = Math.random() * 9;
-    return { X, Y, len,
+    const me = { X, Y, len,
       pull(nx, ny, dt, tx, ty) {   // head at nx, ny; tail at tx, ty when somebody holds it
-        const k = Math.min(6, Math.ceil(dt * 120)), h = dt / k, l = len / n, held = tx !== undefined, across = 1 - Math.exp(-7 * h), along = 1 - Math.exp(-1.4 * h); if (ex === null && held) { ex = tx; ey = ty; } const px = hx, py = hy, qx = ex, qy = ey;
+        const k = Math.min(6, Math.ceil(dt * 120)), h = dt / k, l = me.len / n, held = tx !== undefined, across = 1 - Math.exp(-7 * h), along = 1 - Math.exp(-1.4 * h); if (ex === null && held) { ex = tx; ey = ty; } const px = hx, py = hy, qx = ex, qy = ey;
         for (let s = 1; s <= k; s++) {
           T += h; hx = px + (nx - px) * s / k; hy = py + (ny - py) * s / k; const m = held ? n - 1 : n; if (held) { ex = qx + (tx - qx) * s / k; ey = qy + (ty - qy) * s / k; }
           for (let i = 1; i <= m; i++) {
             const j = Math.min(n, i + 1); let ax = X[j] - X[i - 1], ay = Y[j] - Y[i - 1]; const q = Math.hypot(ax, ay) || 1; ax /= q; ay /= q;
             let vx = (X[i] - A[i]) / h - breeze(X[i], Y[i], T), vy = (Y[i] - B[i]) / h; const a = vx * ax + vy * ay, cx = vx - a * ax, cy = vy - a * ay;   // air slows a thread much more sideways than along itself
-            vx += breeze(X[i], Y[i], T) - cx * across - a * ax * along; vy += -cy * across - a * ay * along + 270 * h; A[i] = X[i]; B[i] = Y[i]; X[i] += Math.max(-900, Math.min(900, vx)) * h; Y[i] += Math.max(-900, Math.min(900, vy)) * h;
+            vx += breeze(X[i], Y[i], T) - cx * across - a * ax * along; vy += -cy * across - a * ay * along + (held ? 270 : 480) * h; A[i] = X[i]; B[i] = Y[i]; X[i] += Math.max(-900, Math.min(900, vx)) * h; Y[i] += Math.max(-900, Math.min(900, vy)) * h;
           }
-          for (let r = held ? 14 : 7; r--;) { X[0] = hx; Y[0] = hy; if (held) { X[n] = ex; Y[n] = ey; } for (let i = 0; i < n; i++) { const dx = X[i + 1] - X[i], dy = Y[i + 1] - Y[i], q = Math.hypot(dx, dy) || 1, e = (q - l) / q; const wa = i === 0 ? 0 : 1, wb = held && i === n - 1 ? 0 : 1, w = wa + wb || 1; X[i] += dx * e * wa / w; Y[i] += dy * e * wa / w; X[i + 1] -= dx * e * wb / w; Y[i + 1] -= dy * e * wb / w; } }
+          for (let r = held ? 14 : 7; r--;) { X[0] = hx; Y[0] = hy; if (held) { X[n] = ex; Y[n] = ey; } for (let i = 0; i < n; i++) { const dx = X[i + 1] - X[i], dy = Y[i + 1] - Y[i], q = Math.hypot(dx, dy) || 1, e = (q - l) / q; const wa = i === 0 ? 0 : 1, wb = held && i === n - 1 ? 0 : 1, w = wa + wb || 1; X[i] += dx * e * wa / w; Y[i] += dy * e * wa / w; X[i + 1] -= dx * e * wb / w; Y[i + 1] -= dy * e * wb / w; }
+            for (let i = 0; i < n - 1; i++) { const dx = X[i + 2] - X[i], dy = Y[i + 2] - Y[i], q = Math.hypot(dx, dy) || 1, e = q < l * 1.8 ? (q - l * 1.8) / q * .22 : 0; if (e) { if (i) { X[i] += dx * e; Y[i] += dy * e; } if (!held || i < n - 2) { X[i + 2] -= dx * e; Y[i + 2] -= dy * e; } } } }   // a thread bends softly, it never folds
         }
         if (!held) ex = null;
       },
       draw(g, wide, col) { g.strokeStyle = col; g.lineWidth = wide; g.lineCap = g.lineJoin = "round"; g.beginPath(); g.moveTo(X[0], Y[0]); for (let i = 1; i < n; i++) g.quadraticCurveTo(X[i], Y[i], (X[i] + X[i + 1]) / 2, (Y[i] + Y[i + 1]) / 2); g.lineTo(X[n], Y[n]); g.stroke(); } };
+    return me;
   }
   // three balloons carry him from here to there. They pull ahead, the threads run tight to his closed fist, and his body hangs and swings below it.
   function Flight(x, y, near, grip, tx, ty) {   // near(y) = his size at that height on the screen
-    const S = near(y), f = { x, y, a: 0, t: 0, done: false, left: false, air: 0 }, u = S / 170, R = S * .184, at = f.fist = () => [f.x + grip[0] * near(f.y), f.y - near(f.y) * (.482 - grip[1])], [fx, fy] = at(), far = Math.hypot(tx - x, ty - y), T1 = 1.25, T2 = T1 + Math.max(1.7, far / (S * .60)), T3 = T2 + .55, up = Math.max(26 * u, Math.min(46 * u, far * .14));
+    const S = near(y), f = { x, y, a: 0, t: 0, done: false, left: false, air: 0, dip: 0 }, u = S / 170, R = S * .184, at = f.fist = () => [f.x + grip[0] * near(f.y), f.y - near(f.y) * (.482 - grip[1] - f.dip)], [fx, fy] = at(), far = Math.hypot(tx - x, ty - y), T1 = 1.25, T2 = T1 + Math.max(1.7, far / (S * .60)), T3 = T2 + .55, up = Math.max(26 * u, Math.min(46 * u, far * .14));
     const ez = q => (q = Math.max(0, Math.min(1, q)), q * q * q * (q * (6 * q - 15) + 10)); let va = 0, ox = fx, ovx = 0;
-    f.b = [[1, .46, -.22], [2, .42, .24], [0, .68, .02]].map(([c, l, o], i) => ({ c, o: o + grip[0] * .7, L: l * S, x: fx + o * 20, y: fy - 6, vx: 0, vy: 0, d: i * .11, s: .12, r: R, tilt: 0, yaw: i * 2.1, thread: Thread(l * S, fx, fy) }));
+    f.b = [[1, .46, -.22], [2, .42, .24], [0, .68, .02]].map(([c, l, o], i) => ({ c, o: o + grip[0] * .7, L: l * S, x: fx + o * 20, y: fy - R * .5, vx: 0, vy: 0, d: .18 + i * .15, s: .16, full: l * S, r: R, tilt: 0, yaw: i * 2.1, thread: Thread(l * S * .2, fx, fy - R * .4, 11) }));
     f.step = dt => {
       f.t += dt; const t = f.t, px = f.x, w = ez((t - T1) / (T2 - T1)), rise = ez((t - T1) / .8) * (t < T2 ? 1 : 1 - Math.min(1, (t - T2) / (T3 - T2)) ** 1.25);
       const tug = q => (q > 0 && q < 1 ? Math.sin(q * Math.PI) : 0) * 5 * u; f.x = x + (tx - x) * w; f.y = y + (ty - y) * w - up * rise - (t < T1 ? tug((t - .74) / .2) + 1.4 * tug((t - .99) / .22) : 0) + (t > T1 ? 2.4 * u * Math.sin((t - T1) * 5.2) * Math.min(1, t - T1) * rise : 0);
-      f.left = t > T1; f.air = Math.min(1, rise); const [hx, hy] = at(), vx = (hx - ox) / Math.max(dt, .004), ax = (vx - ovx) / Math.max(dt, .004); ox = hx; ovx = vx;
-      if (t > T1 && t < T3) { const L = S * .62; va += (-900 * u / L * Math.sin(f.a) - .85 * va - Math.max(-500, Math.min(500, ax)) / L * Math.cos(f.a)) * dt; f.a = Math.max(-.33, Math.min(.33, f.a + va * dt)); } else { f.a *= Math.exp(-dt * 12); va = 0; }
+      f.left = t > T1; f.dip = t > T3 ? .04 * Math.exp(-(((t - T3 - .15) / .085) ** 2)) : 0; f.air = Math.min(1, rise); const [hx, hy] = at(), vx = (hx - ox) / Math.max(dt, .004), ax = (vx - ovx) / Math.max(dt, .004); ox = hx; ovx = vx;
+      if (t > T1 && t < T3) { const L = S * .62; va += (-900 * u / L * Math.sin(f.a) - .85 * va - Math.max(-500, Math.min(500, ax)) / L * Math.cos(f.a)) * dt; f.a = Math.max(-.33, Math.min(.33, f.a + va * dt)); if (t > T2) f.a *= Math.exp(-dt * 16 * (t - T2) / (T3 - T2)); } else { f.a *= Math.exp(-dt * 12); va = 0; }
       const k = Math.min(6, Math.ceil(dt * 120)), h = dt / k;
-      for (const b of f.b) { b.s += (1 - b.s) * (t > b.d ? 1 - Math.exp(-dt * 7) : 0); b.r = R * b.s; b.yaw += dt * .7; }
+      for (const b of f.b) { b.s += (1 - b.s) * (t > b.d ? 1 - Math.exp(-dt * 7) : 0); b.r = R * b.s; b.yaw += dt * .7; b.L = b.full * (.14 + .86 * ez((t - b.d) / .75)); b.thread.len = b.L; }   // they fill one after the other and draw the threads out of his fist
       for (let s = 0; s < k; s++) for (const b of f.b) {
-        const wind = vx * 1.25 + breeze(b.x, b.y, t) * .8, drag = Math.exp(-3 * h); b.vx = wind + (b.vx - wind) * drag + b.o * 130 * u * h; b.vy = (b.vy - 430 * u * b.s * h) * drag;
+        const wind = vx * 1.25 + breeze(b.x, b.y, t) * .8, drag = Math.exp(-3 * h); b.vx = wind + (b.vx - wind) * drag + b.o * 130 * u * h * Math.min(1, Math.max(0, t - b.d - .5)); b.vy = (b.vy - 430 * u * b.s * h) * drag;
         for (const c of f.b) if (c !== b) { const dx = b.x - c.x, dy = b.y - c.y, q = Math.hypot(dx, dy) || 1, m = (b.r + c.r) * .93; if (q < m) { const e = (m - q) * 26 * h / q; b.vx += dx * e * 9; b.vy += dy * e * 9; } }
-        b.x += b.vx * h; b.y += b.vy * h; const dx = b.x - hx, dy = b.y - hy, q = Math.hypot(dx, dy) || 1, m = b.L * .995 + b.r * .92; if (q > m) { const nx = dx / q, ny = dy / q, vn = b.vx * nx + b.vy * ny; b.x = hx + nx * m; b.y = hy + ny * m; if (vn > 0) { b.vx -= vn * nx * 1.15; b.vy -= vn * ny * 1.15; } }
+        b.vx += (Math.max(0, b.r + 6 - b.x) - Math.max(0, b.x + b.r + 6 - innerWidth)) * 260 * h; b.x += b.vx * h; b.y += b.vy * h; const dx = b.x - hx, dy = b.y - hy, q = Math.hypot(dx, dy) || 1, m = b.L * .995 + b.r * .92; if (q > m) { const nx = dx / q, ny = dy / q, vn = b.vx * nx + b.vy * ny; b.x = hx + nx * m; b.y = hy + ny * m; if (vn > 0) { b.vx -= vn * nx * 1.15; b.vy -= vn * ny * 1.15; } }
       }
       for (const b of f.b) { const q = Math.atan2(b.x - hx, hy - b.y) * .8 * Math.min(1, t); b.tilt += (q - b.tilt) * (1 - Math.exp(-dt * 7)); b.thread.pull(b.x - Math.sin(b.tilt) * b.r * .92, b.y + Math.cos(b.tilt) * b.r * .92, dt, hx, hy); }
       if (t >= T3) f.done = true; return f;
@@ -178,7 +180,7 @@
     const U0 = .342857, D0 = tr.d[0], N = tr.d.length, dm = Math.min(...tr.d), k0 = s / U0, kn = Math.max(1, Math.min(tr.fit[0] * W / tr.fit[1], tr.fit[2] * H / tr.fit[3]) / k0), X0 = x, Y0 = y - s * .442, Cx = W / 2, Cy = tr.look[1] * H + tr.look[0] * k0 * kn, rnd = (a, b) => a + Math.random() * (b - a);
     const near = i => (1 / tr.d[i] - 1 / D0) / (1 / dm - 1 / D0), at = i => { i = Math.max(0, Math.min(N - 1, i)); const q = (D0 - tr.d[i]) / (D0 - dm), k = k0 * kn ** q, g = D0 / tr.d[i] * (1 - q); return { k, x: Cx + (X0 - Cx) * g, y: Cy + (Y0 - Cy) * g }; }, on = (i, u) => { const a = at(i); return [a.x + u[0] * a.k, a.y - u[1] * a.k, a.k]; };
     let fogC = null, blob = null, wiped = 0; const soft = (g, x, y, a, b, r, c) => { g.save(); g.translate(x, y); g.rotate(r); g.scale(a, b); const q = g.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, `rgba(${c},1)`); q.addColorStop(.62, `rgba(${c},.75)`); q.addColorStop(1, `rgba(${c},0)`); g.fillStyle = q; g.fillRect(-1, -1, 2, 2); g.restore(); };
-    const breath = () => canvas(256, 256, g => { for (let i = 0; i < 190; i++) { const q = rnd(0, 6.283), r = Math.sqrt(Math.random()) * 84, z = rnd(18, 46) * (1 - r / 190); g.globalAlpha = .10; soft(g, 128 + Math.cos(q) * r, 128 + Math.sin(q) * r * .92, z, z, 0, "226,240,250"); } g.globalAlpha = .55; for (let i = 0; i < 420; i++) { const q = rnd(0, 6.283), r = Math.sqrt(Math.random()) * 92; soft(g, 128 + Math.cos(q) * r, 128 + Math.sin(q) * r, .9, .9, 0, "255,255,255"); } });
+    const breath = () => canvas(256, 256, g => { for (let i = 0; i < 190; i++) { const q = rnd(0, 6.283), r = Math.sqrt(Math.random()) * 84, z = rnd(18, 46) * (1 - r / 190); g.globalAlpha = .10; soft(g, 128 + Math.cos(q) * r, 128 + Math.sin(q) * r * .92, z, z, 0, "226,240,250"); } g.globalAlpha = .22; for (let i = 0; i < 260; i++) { const q = rnd(0, 6.283), r = Math.sqrt(Math.random()) * 92; soft(g, 128 + Math.cos(q) * r, 128 + Math.sin(q) * r, .9, .9, 0, "255,255,255"); } });
     const hand = (g, [x, y, k], m, a) => { g.globalAlpha = a; const z = k * .030, c = "232,242,250"; soft(g, x, y + z * .5, z * 1.05, z * .95, 0, c); [[-.95, -.75, -.42], [-.42, -1.35, -.12], [.18, -1.42, .06], [.75, -1.12, .30]].forEach(([a, b, r]) => soft(g, x + a * z * m, y + b * z, z * .24, z * .50, r * m, c)); soft(g, x + 1.12 * z * m, y + z * .35, z * .26, z * .46, .8 * m, c); };
     return { on, at, near, N,
       draw(g, im, i, t) {   // t = seconds since the clip began; after the last picture only what is left on the glass
@@ -188,12 +190,12 @@
           const [fx, fy] = on(i, [0, tr.g[i]]), z = k * .21 / tr.d[i]; if (fy < H + z) { g.globalAlpha = .62 * (1 - .4 * n); soft(g, fx, fy, z, z * .20, 0, "0,0,0"); }
           g.globalAlpha = 1; g.imageSmoothingQuality = "high"; g.drawImage(im, x - w / 2, y - tr.v[i] * k - h / 2, w, h);
         }
-        for (const h of tr.hit) { const q = T(h); if (q < 0 || q > .42) continue; const [x, y, k] = on(h, tr.at[tr.hit.indexOf(h)]), e = 1 - (1 - q / .42) ** 2, r = k * (tr.big ? .30 : .055) * (.35 + e); for (const [d, c, a] of [[0, "255,255,255", .55], [2.5, "20,40,80", .35], [-r * .28, "255,255,255", .25]]) { g.globalAlpha = a * (1 - q / .42) ** 1.4; g.strokeStyle = `rgb(${c})`; g.lineWidth = 2.2; g.beginPath(); g.arc(x, y, Math.max(1, r + d), 0, 6.283); g.stroke(); } if (!tr.big) { g.globalAlpha = .5 * (1 - q / .42); soft(g, x, y, k * .02, k * .02, 0, "255,255,255"); } }
+        for (const h of tr.hit) { const q = T(h); if (q < 0 || q > .42) continue; const [x, y, k] = on(h, tr.at[tr.hit.indexOf(h)]), e = 1 - (1 - q / .42) ** 2, r = k * (tr.big ? .42 : .055) * (.35 + e), m = tr.big ? .45 : 1; for (const [d, c, a] of [[0, "255,255,255", .55 * m], [2.5, "20,40,80", .35 * m], [-r * .28, "255,255,255", .25 * m]]) { g.globalAlpha = a * (1 - q / .42) ** 1.4; g.strokeStyle = `rgb(${c})`; g.lineWidth = 2.2; g.beginPath(); g.arc(x, y, Math.max(1, r + d), 0, 6.283); g.stroke(); } if (!tr.big) { g.globalAlpha = .5 * (1 - q / .42); soft(g, x, y, k * .02, k * .02, 0, "255,255,255"); } }
         for (const [from, i, u, m] of tr.prints || []) { const q = T(from); if (q > 0 && q < 3.6) hand(g, on(i, u), m, .34 * Math.min(1, q * 8) * (1 - q / 3.6)); }
         if (tr.nose) { const [from, i, u] = tr.nose, q = T(from); if (q > 0 && q < 3.4) { const [x, y, k] = on(i, u); g.globalAlpha = .36 * (1 - q / 3.4); soft(g, x, y, k * .062, k * .036, 0, "240,236,236"); g.globalAlpha *= .6; for (const m of [-1, 1]) soft(g, x + m * k * .15, y + k * .055, k * .075, k * .060, 0, "240,236,236"); g.globalAlpha *= .9; soft(g, x, y + k * .115, k * .075, k * .026, 0, "240,236,236"); } }
         if (tr.fog && T(tr.fog[0]) > 0) {   // his warm breath: spreads fast, shrinks slowly from the edge, and his palm wipes through it
           const [a, b, wa, wb] = tr.fog, q = T(a), life = 6.2, D = .5; if (q < life) {
-            if (!fogC) { fogC = canvas(Math.ceil(W * D), Math.ceil(H * D), () => {}); blob = breath(); } const f = fogC.getContext("2d"), [x, y, k] = on(b, tr.mouth), r = k * .30 * (1 - (1 - Math.min(1, q / .55)) ** 3) * (1 - .35 * Math.max(0, (q - 1.4) / (life - 1.4))); f.setTransform(D, 0, 0, D, 0, 0); f.globalCompositeOperation = "source-over"; f.clearRect(0, 0, W, H); f.drawImage(blob, x - r * 1.35, y - r * 1.38, r * 2.7, r * 2.5);
+            if (!fogC) { fogC = canvas(Math.ceil(W * D), Math.ceil(H * D), () => {}); blob = breath(); } const f = fogC.getContext("2d"), [x, y, k] = on(b, tr.mouth), r = k * .235 * (1 - (1 - Math.min(1, q / .55)) ** 3) * (1 - .35 * Math.max(0, (q - 1.4) / (life - 1.4))); f.setTransform(D, 0, 0, D, 0, 0); f.globalCompositeOperation = "source-over"; f.clearRect(0, 0, W, H); f.drawImage(blob, x - r * 1.35, y - r * 1.38, r * 2.7, r * 2.5);
             const m = Math.min(wb, Math.floor(t * 30)); if (m > wa) { f.globalCompositeOperation = "destination-out"; f.lineCap = f.lineJoin = "round"; for (const [z, a, o] of [[.155, .50, 0], [.115, .55, 0], [.016, .7, .050], [.012, .7, -.058]]) { f.strokeStyle = `rgba(0,0,0,${a})`; f.lineWidth = k * z; f.beginPath(); for (let j = wa; j <= m; j++) { const [x, y] = on(j, tr.palm[j - wa]); f[j > wa ? "lineTo" : "moveTo"](x, y + k * o); } f.stroke(); } }
             g.globalAlpha = .82 * Math.min(1, (life - q) / 2.4); g.drawImage(fogC, 0, 0, W, H); } }
         g.globalAlpha = 1; return live || t < N / 30 + (tr.after || 0);
@@ -227,7 +229,7 @@
     const balloon = (o, near) => Object.assign({ k: "balloon", c: Math.random() * 4 | 0, r: 40, vy: -120, sw: rnd(8, 20), f: rnd(.8, 1.3), ph: rnd(0, 6), y1: rnd(0, 6), m: Math.random() < .5, f2: rnd(.5, .9), life: 9, near, len: rnd(2.3, 3.3) }, o);
     const show = {
       hearts() { const n = W < 600 ? 22 : 34; add(n, i => { const near = i === 5 || (W > 600 && i === 19), far = i % 3 === 0; return balloon({ c: (i * 3 + (i >> 2)) % 4, x: near ? (still.x() < W / 2 ? rnd(.82, .96) : rnd(.04, .18)) * W : ((i * 7 % n) + rnd(.1, .9)) / n * W, y: H + rnd(60, 220) + (near ? 60 : 0), vy: -(near ? rnd(.34, .40) : far ? rnd(.15, .19) : rnd(.21, .28)) * H, r: near ? rnd(70, 82) : far ? rnd(17, 24) : rnd(32, 48), d: near ? 1.1 : rnd(0, 2.2), a: far ? .92 : 1 }, near); }); P.sort((a, b) => a.r - b.r); },
-      free(f) { for (const b of f.b) P.push(Object.assign({ t: 0, d: 0, g: -70, rot: 0, vr: 0, a: 1 }, balloon({ c: b.c, x: b.x, y: b.y, vx: b.vx * .4, vy: Math.min(-40, b.vy), r: b.r, life: 7, ph: 0, m: false, soft: true, lean: b.tilt, thread: b.thread, front: true, y1: b.yaw }))); },   // he lets go: they drift up with their threads
+      free(f) { for (let i = P.length; i--;) if (P[i].f === f) P.splice(i, 1); for (const b of f.b) P.push(Object.assign({ t: 0, d: 0, g: -250, drag: .55, rot: 0, vr: 0, a: 1 }, balloon({ c: b.c, x: b.x, y: b.y, vx: b.vx * .4, vy: Math.min(-40, b.vy), r: b.r, life: 7, ph: 0, m: false, soft: true, lean: b.tilt, thread: b.thread, front: true, y1: b.yaw }))); },   // he lets go: they drift up with their threads
       carry(f, move) { P.push({ k: "bunch", f, move, front: true, t: 0, d: 0, x: 0, y: 0, vx: 0, vy: 0, g: 0, rot: 0, vr: 0, a: 1, life: 60 }); },
       kisses() { const n = Math.round(Math.min(26, 10 + W / 80)), cols = W < 600 ? 3 : 6, rows = Math.ceil(n / cols), at = [...Array(n).keys()].sort(() => Math.random() - .5);   // one per part of the screen, so they cover it without piling up
         add(n, i => { const q = at[i], r = [38, 50, 64][i % 3] * rnd(.92, 1.06) * (W < 600 ? .9 : 1.25); let x, y, k = 0; do { x = Math.max(r, Math.min(W - r, (q % cols + rnd(.1, .9)) / cols * W)); y = 60 + ((q / cols | 0) + rnd(.2, .8)) / rows * ((still.floor() || H) - 90); } while ((!clearOf(x, y, r * .8) || P.some(o => o.k === "kiss" && Math.hypot(o.x - x, (o.y - y) * 1.3) < (o.r + r) * .95)) && k++ < 40); if (k > 40) { return { life: 0 }; } return { k: "kiss", c: i % 5, l: i % 2, x, y, r, rot: rnd(-.75, .75), d: i * .12 + rnd(0, .05), life: 4.2 }; }); },
@@ -248,13 +250,13 @@
     const b8 = f => 8 * Math.min(1, f.t * 3);
     const draw = {
       balloon(p, u, dt) {
-        const own = p.soft ? Math.min(1, p.t / 1.6) : 1, s = Math.sin(p.t * p.f + p.ph) * own, x = p.px = p.x + s * p.sw, w = p.r * 2.5, tilt = Math.cos(p.t * p.f + p.ph) * .09 * own + (p.lean || 0) * (1 - own), yaw = 7.5 + 7.4 * Math.sin(p.t * p.f2 + p.y1), i = yaw | 0;
+        const own = p.soft ? Math.min(1, p.t / 1.6) : 1, s = Math.sin(p.t * p.f + p.ph) * own, x = p.px = p.x + s * p.sw, w = p.r * 2.5, tilt = Math.cos(p.t * p.f + p.ph) * .09 * own + (p.lean || 0) * (1 - own), yaw = p.soft ? 7.5 + 6 * Math.sin(p.y1 + p.t * .7) : 7.5 + 7.4 * Math.sin(p.t * p.f2 + p.y1), i = yaw | 0;
         const kx = x - Math.sin(tilt) * p.r * .94, ky = p.y + p.r * .92;
-        if (!p.near) { g.globalAlpha *= .30; pic("balloon", 7, p.c, x + p.r * .22, p.y + p.r * .30, w * 1.04, "dark"); g.globalAlpha = p.a * Math.min(1, (1 - u) * 4); }
-        if (!p.thread) p.thread = Thread(p.r * p.len, kx, ky, p.near || p.r < 27 ? 8 : 11); p.thread.pull(kx, ky, dt); p.thread.draw(g, p.near ? 3 : Math.max(.7, p.r * .022), p.near ? "rgba(255,240,245,.28)" : "rgba(255,240,245,.66)");
+        if (!p.near) { g.globalAlpha *= .30 * own; pic("balloon", 7, p.c, x + p.r * .22, p.y + p.r * .30, w * 1.04, "dark"); g.globalAlpha = p.a * Math.min(1, (1 - u) * 4); }
+        if (!p.thread) p.thread = Thread(p.r * p.len, kx, ky, p.near || p.r < 27 ? 8 : 11); p.thread.pull(kx, ky, dt); p.thread.draw(g, p.near ? 3 : p.soft ? 1.25 : Math.max(.7, p.r * .022), p.near ? "rgba(255,240,245,.28)" : p.soft ? "rgba(255,240,245,.80)" : "rgba(255,240,245,.66)");
         g.save(); g.translate(x, p.y); g.rotate(tilt); if (p.m) g.scale(-1, 1); if (p.near) { g.globalAlpha *= .9; pic("balloon", i, p.c, 0, 0, w, "near"); } else { pic("balloon", i, p.c, 0, 0, w); g.globalAlpha *= yaw - i; pic("balloon", i + 1, p.c, 0, 0, w); } g.restore(); },
       bunch(p, u, dt) {   // the three that carry him; the one behind first
-        const f = p.f; if (!f.done) { f.step(dt); p.move(f); } if (f.done) { p.life = 0; return; }
+        const f = p.f; if (!f.done || f.tied) { f.step(dt); if (!f.done) p.move(f); } else if (p.over = (p.over || 0) + dt, p.over > .4) p.life = 0;   // he lets go: `free` takes the very same balloons over
         for (const b of f.b) b.thread.draw(g, 1.25, "rgba(255,240,245,.80)"); const [hx, hy] = f.fist(); g.strokeStyle = "rgba(255,240,245,.80)"; g.beginPath(); g.moveTo(hx, hy); g.quadraticCurveTo(hx + 2 - f.a * 20, hy + b8(f), hx + 3 - f.a * 34, hy + b8(f) * 1.9); g.stroke();   // the ends hang out below his fist
         for (const b of f.b) { const i = 7.5 + 6 * Math.sin(b.yaw) | 0; g.save(); g.translate(b.x, b.y); g.rotate(b.tilt); pic("balloon", i, b.c, 0, 0, b.r * 2.5); g.restore(); } },
       tear(p) { g.save(); g.translate(p.x, p.y); g.rotate(p.rot); g.scale(1, Math.cos(p.t * p.f)); pic("tear", p.i, p.c, 0, 0, p.r * 2); g.restore(); },
@@ -414,11 +416,11 @@
       const ms = (py - y) / (size() * .27) * 1000; if (!await show("walk_in")) return false; if (!await show("walk", true)) return false; const my = seq; place(px, py, ms); await wait(ms); return my === seq && await show("walk_out");
     }
     async function flyTo(px, py) {   // balloons fill at his fist and rise, their threads run tight, he is lifted, swings along and lands with his weight
-      if (!await show("carry", true)) return false; const my = seq, f = Flight(x, y, q => size() * deep(q), grip, px, py); let over; const landed = new Promise(r => { over = r; });
+      if (HAS.includes("reach") && !await show("reach")) return false; if (!await show("carry", true)) return false; const my = seq, f = Flight(x, y, q => size() * deep(q), grip, px, py); let over; const landed = new Promise(r => { over = r; });
       flip.style.transition = "none"; flip.style.transformOrigin = `${50 + grip[0] * 100}% ${46 + grip[1] * 100}%`; el.classList.add("fly");
       const ok = win.go("carry", f, () => { if (my !== seq || !t.alive || held) { f.done = true; return over(false); } place(f.x, f.y, 0); el.style.setProperty("--air", f.air.toFixed(2)); flip.style.transform = `rotate(${(-f.a * 57.3).toFixed(2)}deg)`; if (f.done) over(true); });
       if (!ok) { el.classList.remove("fly"); tidy(); return puffTo(px, py); }
-      const good = await Promise.race([landed, wait(14000).then(() => my === seq && !held)]); f.done = true; tidy(); el.classList.remove("fly"); win.go("free", f); if (good) { place(px, py, 0); land(.8); Sounds.play("land", .22); } return good;
+      const good = await Promise.race([landed, wait(14000).then(() => my === seq && !held)]); f.done = true; tidy(); el.classList.remove("fly"); if (!good || !HAS.includes("let_go")) win.go("free", f); if (good) { place(px, py, 0); if (HAS.includes("let_go")) fx.go("dust", .5, .935, 7); else land(.8); Sounds.play("land", .22); if (HAS.includes("let_go")) { f.tied = true; const r = show("let_go"); setTimeout(() => { f.tied = false; win.go("free", f); }, 190); return r; } } return good;
     }
     const tidy = () => { flip.style.transition = flip.style.transform = flip.style.transformOrigin = ""; };
     // up to the glass: the clip is drawn picture by picture on a canvas over the window; its own clock also times the sound and the shaking of the window
@@ -439,7 +441,7 @@
           const at = m ? m.mediaTime : v.currentTime, i = Math.min(G.N - 1, Math.round(at * 30)), due = m && m.expectedDisplayTime || performance.now(); if (!begun) { begun = 1; el.classList.add("gone", "still"); }
           if (i !== last) { last = i; G.draw(g, v, i, at); }
           tr.snd.forEach(([s, f, vol, rate], j) => { const ahead = f / 30 - at; if (!told.has(j) && ahead < .16 && ahead > -.2) { told.add(j); Sounds.at(s, (due - performance.now()) / 1000 + ahead, vol, rate); } });
-          tr.hit.forEach((f, j) => { const ahead = f / 30 - at; if (!told.has("h" + j) && ahead < .10 && ahead > -.2) { told.add("h" + j); shake(due + ahead * 1000, tr.px[j] * (W > 700 ? 1.4 : 1), tr.big ? .12 : .075, tr.big ? 8 : 12); } });
+          tr.hit.forEach((f, j) => { const ahead = f / 30 - at; if (!told.has("h" + j) && ahead < .16 && ahead > -.2) { told.add("h" + j); shake(due + ahead * 1000, tr.px[j] * (W > 700 ? 1.4 : 1), tr.big ? .12 : .10, tr.big ? 8 : 9); } });
           if (v.ended || at > G.N / 30 - .02) return end(true); v.requestVideoFrameCallback ? v.requestVideoFrameCallback(picture) : requestAnimationFrame(t => picture(t));
         };
         v.onended = () => end(true); setTimeout(() => end(false), tr.d.length / 30 * 1000 + 4000);
@@ -452,7 +454,7 @@
     // coming to the glass on his own: only while nobody types, talks, listens or taps, with long gaps, a few times a visit
     const box1 = document.getElementById("text"), typed = () => !!(box1 && box1.value.trim()); let lastInput = performance.now(), knockAt = -1e9, knocks = 0, bumpAt = performance.now() - 90000, bumps = 0;
     const input = e => { lastInput = performance.now(); if (leave && e.type !== "pointermove") leave(); if (e.type === "pointerdown") Sounds.wake(); }, INPUTS = ["pointerdown", "keydown", "wheel", "input"];
-    const quiet = ms => performance.now() - lastInput > ms && !document.hidden && !Sounds.busy() && !typed() && !document.querySelector(".sheet.open,.petpick,.typing,body.langs-open");
+    const quiet = ms => performance.now() - lastInput > ms && !document.hidden && !Sounds.busy() && !typed() && !document.querySelector(".sheet.open,.petpick,.typing,#dlock,body.langs-open");
     const visit = () => { const now = performance.now(); if (isGlass("knock") && knocks < 3 && now - knockAt > 240000 && quiet(45000)) { knocks++; knockAt = now; return "knock"; } if (isGlass("bump") && bumps < 3 && now - bumpAt > 150000 && now - knockAt > 25000 && quiet(20000)) { bumps++; bumpAt = now; return "bump"; } return null; };
     function land(soft) { fx.go("dust", .5, .935, 7); flip.animate([{ transform: "none" }, { transform: `scale(${1 + .07 * soft},${1 - .08 * soft})`, offset: .3 }, { transform: `scale(${1 - .02 * soft},${1 + .03 * soft})`, offset: .62 }, { transform: "none" }], { duration: 380, easing: "ease-out" }); flip.style.transformOrigin = "50% 94%"; setTimeout(() => { flip.style.transformOrigin = ""; }, 390); }
 
