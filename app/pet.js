@@ -151,14 +151,15 @@
         }
         if (!held) ex = null;
       },
+      slip() { let q = 0; for (let i = 0; i < n; i++) q += Math.hypot(X[i + 1] - X[i], Y[i + 1] - Y[i]); me.len = q; for (let i = 0; i <= n; i++) { A[i] = X[i]; B[i] = Y[i]; } ex = null; },   // let go: it starts from exactly where it is, as long as it is
       draw(g, wide, col) { g.strokeStyle = col; g.lineWidth = wide; g.lineCap = g.lineJoin = "round"; g.beginPath(); g.moveTo(X[0], Y[0]); for (let i = 1; i < n; i++) g.quadraticCurveTo(X[i], Y[i], (X[i] + X[i + 1]) / 2, (Y[i] + Y[i + 1]) / 2); g.lineTo(X[n], Y[n]); g.stroke(); } };
     return me;
   }
   // three balloons carry him from here to there. They pull ahead, the threads run tight to his closed fist, and his body hangs and swings below it.
-  function Flight(x, y, near, grip, tx, ty) {   // near(y) = his size at that height on the screen
-    const S = near(y), f = { x, y, a: 0, t: 0, done: false, left: false, air: 0, dip: 0 }, u = S / 170, R = S * .184, at = f.fist = () => [f.x + grip[0] * near(f.y), f.y - near(f.y) * (.482 - grip[1] - f.dip)], [fx, fy] = at(), far = Math.hypot(tx - x, ty - y), T1 = 1.25, T2 = T1 + Math.max(1.7, far / (S * .60)), T3 = T2 + .55, up = Math.max(26 * u, Math.min(46 * u, far * .14));
+  function Flight(x, y, near, grip, tx, ty, pre = 0) {   // near(y) = his size at that height on the screen, pre = how long his fist still needs to get up
+    const S = near(y), f = { x, y, a: 0, t: 0, done: false, left: false, air: 0, dip: 0 }, u = S / 170, R = S * .184, at = f.fist = () => [f.x + grip[0] * near(f.y), f.y - near(f.y) * (.482 - grip[1] - f.dip)], [fx, fy] = at(), far = Math.hypot(tx - x, ty - y), T1 = 1.15 + pre * .3, T2 = T1 + Math.max(1.7, far / (S * .60)), T3 = T2 + .55, up = Math.max(26 * u, Math.min(92 * u, far * .36, Math.min(y, ty) - S * 1.74));   // as high as the balloons still fit under the top of the screen
     const ez = q => (q = Math.max(0, Math.min(1, q)), q * q * q * (q * (6 * q - 15) + 10)); let va = 0, ox = fx, ovx = 0;
-    f.b = [[1, .46, -.22], [2, .42, .24], [0, .68, .02]].map(([c, l, o], i) => ({ c, o: o + grip[0] * .7, L: l * S, x: fx + o * 20, y: fy - R * .5, vx: 0, vy: 0, d: .18 + i * .15, s: .16, full: l * S, r: R, tilt: 0, yaw: i * 2.1, thread: Thread(l * S * .2, fx, fy - R * .4, 11) }));
+    f.b = [[1, .46, -.22], [2, .42, .24], [0, .68, .02]].map(([c, l, o], i) => ({ c, o: o + grip[0] * .7, L: l * S, x: fx + o * 20, y: fy - R * .5, vx: 0, vy: 0, d: .10 + pre + i * .11, s: .16, full: l * S, r: R, tilt: 0, yaw: i * 2.1, thread: Thread(l * S * .2, fx, fy - R * .4, 11) }));
     f.step = dt => {
       f.t += dt; const t = f.t, px = f.x, w = ez((t - T1) / (T2 - T1)), rise = ez((t - T1) / .8) * (t < T2 ? 1 : 1 - Math.min(1, (t - T2) / (T3 - T2)) ** 1.25);
       const tug = q => (q > 0 && q < 1 ? Math.sin(q * Math.PI) : 0) * 5 * u; f.x = x + (tx - x) * w; f.y = y + (ty - y) * w - up * rise - (t < T1 ? tug((t - .74) / .2) + 1.4 * tug((t - .99) / .22) : 0) + (t > T1 ? 2.4 * u * Math.sin((t - T1) * 5.2) * Math.min(1, t - T1) * rise : 0);
@@ -168,8 +169,9 @@
       for (const b of f.b) { b.s += (1 - b.s) * (t > b.d ? 1 - Math.exp(-dt * 7) : 0); b.r = R * b.s; b.yaw += dt * .7; b.L = b.full * (.14 + .86 * ez((t - b.d) / .75)); b.thread.len = b.L; }   // they fill one after the other and draw the threads out of his fist
       for (let s = 0; s < k; s++) for (const b of f.b) {
         const wind = vx * 1.25 + breeze(b.x, b.y, t) * .8, drag = Math.exp(-3 * h); b.vx = wind + (b.vx - wind) * drag + b.o * 130 * u * h * Math.min(1, Math.max(0, t - b.d - .5)); b.vy = (b.vy - 430 * u * b.s * h) * drag;
-        for (const c of f.b) if (c !== b) { const dx = b.x - c.x, dy = b.y - c.y, q = Math.hypot(dx, dy) || 1, m = (b.r + c.r) * .93; if (q < m) { const e = (m - q) * 26 * h / q; b.vx += dx * e * 9; b.vy += dy * e * 9; } }
-        b.vx += (Math.max(0, b.r + 6 - b.x) - Math.max(0, b.x + b.r + 6 - innerWidth)) * 260 * h; b.x += b.vx * h; b.y += b.vy * h; const dx = b.x - hx, dy = b.y - hy, q = Math.hypot(dx, dy) || 1, m = b.L * .995 + b.r * .92; if (q > m) { const nx = dx / q, ny = dy / q, vn = b.vx * nx + b.vy * ny; b.x = hx + nx * m; b.y = hy + ny * m; if (vn > 0) { b.vx -= vn * nx * 1.15; b.vy -= vn * ny * 1.15; } }
+        for (const c of f.b) if (c !== b) { const dx = b.x - c.x, dy = b.y - c.y, q = Math.hypot(dx, dy) || 1, m = (b.r + c.r) * .93; if (q < m) { const e = (m - q) * 26 * h / q; b.vx += dx * e * 9; if (dy < 0) b.vy += dy * e * 9; } }
+        b.vx += (Math.max(0, b.r + 6 - b.x) - Math.max(0, b.x + b.r + 6 - innerWidth)) * 260 * h; b.x += b.vx * h; b.y += b.vy * h; const low = hy - b.r * 1.15; if (b.y > low) { b.y += (low - b.y) * Math.min(1, 14 * h); if (b.vy > 0) b.vy = 0; }   // a full balloon stands over the fist, never beside it
+        const dx = b.x - hx, dy = b.y - hy, q = Math.hypot(dx, dy) || 1, m = b.L * .995 + b.r * .92; if (q > m) { const nx = dx / q, ny = dy / q, vn = b.vx * nx + b.vy * ny; b.x = hx + nx * m; b.y = hy + ny * m; if (vn > 0) { b.vx -= vn * nx * 1.15; b.vy -= vn * ny * 1.15; } }
       }
       for (const b of f.b) { const q = Math.atan2(b.x - hx, hy - b.y) * .8 * Math.min(1, t); b.tilt += (q - b.tilt) * (1 - Math.exp(-dt * 7)); b.thread.pull(b.x - Math.sin(b.tilt) * b.r * .92, b.y + Math.cos(b.tilt) * b.r * .92, dt, hx, hy); }
       if (t >= T3) f.done = true; return f;
@@ -191,13 +193,13 @@
           const [fx, fy] = on(i, [0, tr.g[i]]), z = k * .21 / tr.d[i]; if (fy < H + z) { g.globalAlpha = .62 * (1 - .4 * n); soft(g, fx, fy, z, z * .20, 0, "0,0,0"); }
           g.globalAlpha = 1; g.imageSmoothingQuality = "high"; g.drawImage(im, x - w / 2, y - tr.v[i] * k - h / 2, w, h);
         }
-        for (const h of tr.hit) { const q = T(h); if (q < 0 || q > .42) continue; const [x, y, k] = on(h, tr.at[tr.hit.indexOf(h)]), e = 1 - (1 - q / .42) ** 2, r = k * (tr.big ? .42 : .055) * (.35 + e), m = tr.big ? .45 : 1; for (const [d, c, a] of [[0, "255,255,255", .55 * m], [2.5, "20,40,80", .35 * m], [-r * .28, "255,255,255", .25 * m]]) { g.globalAlpha = a * (1 - q / .42) ** 1.4; g.strokeStyle = `rgb(${c})`; g.lineWidth = 2.2; g.beginPath(); g.arc(x, y, Math.max(1, r + d), 0, 6.283); g.stroke(); } if (!tr.big) { g.globalAlpha = .5 * (1 - q / .42); soft(g, x, y, k * .02, k * .02, 0, "255,255,255"); } }
+        for (const h of tr.hit) { const q = T(h); if (q < 0 || q > .42) continue; const [x, y, k] = on(h, tr.at[tr.hit.indexOf(h)]), e = 1 - (1 - q / .42) ** 2, r = tr.big ? k * .42 * (.35 + e) : k * (.050 + .062 * e), m = tr.big ? .45 : .55; for (const [d, c, a] of [[0, "255,255,255", .55 * m], [2.5, "20,40,80", .35 * m], [-r * .28, "255,255,255", .25 * m]]) { g.globalAlpha = a * (1 - q / .42) ** 1.4; g.strokeStyle = `rgb(${c})`; g.lineWidth = 2.2; g.beginPath(); g.arc(x, y, Math.max(1, r + d), 0, 6.283); g.stroke(); } }
         for (const [from, i, u, m] of tr.prints || []) { const q = T(from); if (q > 0 && q < 3.6) hand(g, on(i, u), m, .34 * Math.min(1, q * 8) * (1 - q / 3.6)); }
         if (tr.nose) { const [from, i, u] = tr.nose, q = T(from); if (q > 0 && q < 3.4) { const [x, y, k] = on(i, u); g.globalAlpha = .36 * (1 - q / 3.4); soft(g, x, y, k * .062, k * .036, 0, "240,236,236"); g.globalAlpha *= .6; for (const m of [-1, 1]) soft(g, x + m * k * .15, y + k * .055, k * .075, k * .060, 0, "240,236,236"); g.globalAlpha *= .9; soft(g, x, y + k * .115, k * .075, k * .026, 0, "240,236,236"); } }
         if (tr.fog && T(tr.fog[0]) > 0) {   // his warm breath: spreads fast, shrinks slowly from the edge, and his palm wipes through it
           const [a, b, wa, wb] = tr.fog, q = T(a), life = 6.2, D = .5; if (q < life) {
             if (!fogC) { fogC = canvas(Math.ceil(W * D), Math.ceil(H * D), () => {}); blob = breath(); } const f = fogC.getContext("2d"), [x, y, k] = on(b, tr.mouth), r = k * .235 * (1 - (1 - Math.min(1, q / .55)) ** 3) * (1 - .35 * Math.max(0, (q - 1.4) / (life - 1.4))); f.setTransform(D, 0, 0, D, 0, 0); f.globalCompositeOperation = "source-over"; f.clearRect(0, 0, W, H); f.drawImage(blob, x - r * 1.35, y - r * 1.38, r * 2.7, r * 2.5);
-            const m = Math.min(wb, Math.floor(t * 30)); if (m > wa) { f.globalCompositeOperation = "destination-out"; f.lineCap = f.lineJoin = "round"; for (const [z, a, o] of [[.155, .50, 0], [.115, .55, 0], [.016, .7, .050], [.012, .7, -.058]]) { f.strokeStyle = `rgba(0,0,0,${a})`; f.lineWidth = k * z; f.beginPath(); for (let j = wa; j <= m; j++) { const [x, y] = on(j, tr.palm[j - wa]); f[j > wa ? "lineTo" : "moveTo"](x, y + k * o); } f.stroke(); } }
+            const m = Math.min(wb, Math.floor(t * 30)); if (m > wa) { f.globalCompositeOperation = "destination-out"; f.lineCap = f.lineJoin = "round"; for (const [z, a, o] of [[.29, .12, -.02], [.25, .16, -.02], [.21, .22, -.01], [.17, .30, 0], [.12, .42, 0], [.07, .5, 0]]) { f.strokeStyle = `rgba(0,0,0,${a})`; f.lineWidth = k * z; f.beginPath(); for (let j = wa; j <= m; j++) { const [x, y] = on(j, tr.palm[j - wa]); f[j > wa ? "lineTo" : "moveTo"](x, y + k * o); } f.stroke(); } }
             g.globalAlpha = .82 * Math.min(1, (life - q) / 2.4); g.drawImage(fogC, 0, 0, W, H); } }
         g.globalAlpha = 1; return live || t < N / 30 + (tr.after || 0);
       } };
@@ -230,7 +232,7 @@
     const balloon = (o, near) => Object.assign({ k: "balloon", c: Math.random() * 4 | 0, r: 40, vy: -120, sw: rnd(8, 20), f: rnd(.8, 1.3), ph: rnd(0, 6), y1: rnd(0, 6), m: Math.random() < .5, f2: rnd(.5, .9), life: 9, near, len: rnd(2.3, 3.3) }, o);
     const show = {
       hearts() { const n = W < 600 ? 22 : 34; add(n, i => { const near = i === 5 || (W > 600 && i === 19), far = i % 3 === 0; return balloon({ c: (i * 3 + (i >> 2)) % 4, x: near ? (still.x() < W / 2 ? rnd(.82, .96) : rnd(.04, .18)) * W : ((i * 7 % n) + rnd(.1, .9)) / n * W, y: H + rnd(60, 220) + (near ? 60 : 0), vy: -(near ? rnd(.34, .40) : far ? rnd(.15, .19) : rnd(.21, .28)) * H, r: near ? rnd(70, 82) : far ? rnd(17, 24) : rnd(32, 48), d: near ? 1.1 : rnd(0, 2.2), a: far ? .92 : 1 }, near); }); P.sort((a, b) => a.r - b.r); },
-      free(f) { for (let i = P.length; i--;) if (P[i].f === f) P.splice(i, 1); for (const b of f.b) P.push(Object.assign({ t: 0, d: 0, g: -250, drag: .55, rot: 0, vr: 0, a: 1 }, balloon({ c: b.c, x: b.x, y: b.y, vx: b.vx * .4, vy: Math.min(-40, b.vy), r: b.r, life: 7, ph: 0, m: false, soft: true, lean: b.tilt, thread: b.thread, front: true, y1: b.yaw }))); },   // he lets go: they drift up with their threads
+      free(f) { for (let i = P.length; i--;) if (P[i].f === f) P.splice(i, 1); for (const b of f.b) b.thread.slip(), P.push(Object.assign({ t: 0, d: 0, g: -250, drag: .55, rot: 0, vr: 0, a: 1 }, balloon({ c: b.c, x: b.x, y: b.y, vx: b.vx * .4, vy: Math.min(-40, b.vy), r: b.r, life: 7, ph: 0, m: false, soft: true, lean: b.tilt, thread: b.thread, front: true, y1: b.yaw }))); },   // he lets go: they drift up with their threads
       carry(f, move) { P.push({ k: "bunch", f, move, front: true, t: 0, d: 0, x: 0, y: 0, vx: 0, vy: 0, g: 0, rot: 0, vr: 0, a: 1, life: 60 }); },
       kisses() { const n = Math.round(Math.min(26, 10 + W / 80)), cols = W < 600 ? 3 : 6, rows = Math.ceil(n / cols), at = [...Array(n).keys()].sort(() => Math.random() - .5);   // one per part of the screen, so they cover it without piling up
         add(n, i => { const q = at[i], r = [38, 50, 64][i % 3] * rnd(.92, 1.06) * (W < 600 ? .9 : 1.25); let x, y, k = 0; do { x = Math.max(r, Math.min(W - r, (q % cols + rnd(.1, .9)) / cols * W)); y = 60 + ((q / cols | 0) + rnd(.2, .8)) / rows * ((still.floor() || H) - 90); } while ((!clearOf(x, y, r * .8) || P.some(o => o.k === "kiss" && Math.hypot(o.x - x, (o.y - y) * 1.3) < (o.r + r) * .95)) && k++ < 40); if (k > 40) { return { life: 0 }; } return { k: "kiss", c: i % 5, l: i % 2, x, y, r, rot: rnd(-.75, .75), d: i * .12 + rnd(0, .05), life: 4.2 }; }); },
@@ -417,10 +419,14 @@
       const ms = (py - y) / (size() * .27) * 1000; if (!await show("walk_in")) return false; if (!await show("walk", true)) return false; const my = seq; place(px, py, ms); await wait(ms); return my === seq && await show("walk_out");
     }
     async function flyTo(px, py) {   // balloons fill at his fist and rise, their threads run tight, he is lifted, swings along and lands with his weight
-      if (HAS.includes("reach") && !await show("reach")) return false; if (!await show("carry", true)) return false; const my = seq, f = Flight(x, y, q => size() * deep(q), grip, px, py); let over; const landed = new Promise(r => { over = r; });
+      const s0 = seq; await Promise.all(["reach", "carry"].map(n => HAS.includes(n) && load(n).catch(() => null))); if (s0 !== seq || !t.alive) return false;   // both clips are here before the balloons start to fill
+      const pre = HAS.includes("reach") ? .24 : 0, up = pre ? show("reach") : show("carry", true); let my = seq; const f = Flight(x, y, q => size() * deep(q), grip, px, py, pre); let over; const landed = new Promise(r => { over = r; });
       flip.style.transition = "none"; flip.style.transformOrigin = `${50 + grip[0] * 100}% ${46 + grip[1] * 100}%`; el.classList.add("fly");
       const ok = win.go("carry", f, () => { if (my !== seq || !t.alive || held) { f.done = true; return over(false); } place(f.x, f.y, 0); el.style.setProperty("--air", f.air.toFixed(2)); flip.style.transform = `rotate(${(-f.a * 57.3).toFixed(2)}deg)`; if (f.done) over(true); });
       if (!ok) { el.classList.remove("fly"); tidy(); return puffTo(px, py); }
+      const lost = () => { f.done = true; el.classList.remove("fly"); tidy(); win.go("free", f); return false; };   // somebody else took over before he hung on the threads
+      if (!await up) return lost(); if (pre) { const hang = show("carry", true); my = seq; if (!await hang) return lost(); }
+      [["squeak", .55, .13, 1.45], ["squeak", .67, .13, 1.6], ["squeak", .79, .13, 1.8], ["lift", 1.15, .34, 1], ["giggle", 1.8, .32, 1]].forEach(([s, d, v, r]) => Sounds.at(s, Math.max(0, d - f.t), v, r));
       const good = await Promise.race([landed, wait(14000).then(() => my === seq && !held)]); f.done = true; tidy(); el.classList.remove("fly"); if (!good || !HAS.includes("let_go")) win.go("free", f); if (good) { place(px, py, 0); if (HAS.includes("let_go")) fx.go("dust", .5, .935, 7); else land(.8); Sounds.play("land", .22); if (HAS.includes("let_go")) { f.tied = true; const r = show("let_go"); setTimeout(() => { f.tied = false; win.go("free", f); }, 190); return r; } } return good;
     }
     const tidy = () => { flip.style.transition = flip.style.transform = flip.style.transformOrigin = ""; };
@@ -428,7 +434,7 @@
     const isGlass = n => (me.glass || []).includes(n), tracks = me.glass ? fetch(`pet/${id}/glass.json`).then(r => r.json()).catch(() => ({})) : null; let leave = null, quakes = [], shaking = 0;
     function shake(at, px, tau, hz) {
       quakes.push([at, px]); if (shaking) return;
-      const go = now => { const q = quake(quakes, now, tau, hz); if (q.still || !t.alive) { quakes = []; shaking = 0; document.body.style.transform = ""; return; } document.body.style.transform = `translate(${q.x.toFixed(2)}px,${q.y.toFixed(2)}px) scale(${(1 + Math.abs(q.z) * .0012 + (Math.abs(q.x) * 2.2) / innerWidth).toFixed(4)})`; shaking = requestAnimationFrame(go); }; shaking = requestAnimationFrame(go);
+      const go = now => { const q = quake(quakes, now, tau, hz); if (q.still || !t.alive) { quakes = []; shaking = 0; document.body.style.transform = ""; const c = document.querySelector(".petglass"); if (c) c.style.transform = ""; return; } document.body.style.transform = `translate(${q.x.toFixed(2)}px,${q.y.toFixed(2)}px) scale(${(1 + Math.abs(q.z) * .0012 + (Math.abs(q.x) * 2.2) / innerWidth).toFixed(4)})`; const c = document.querySelector(".petglass"); if (c) c.style.transform = `translate(${(q.x * .4).toFixed(2)}px,${(q.y * .4).toFixed(2)}px)`; shaking = requestAnimationFrame(go); }; shaking = requestAnimationFrame(go);
     }
     async function toGlass(n) {
       const tr = (await tracks)[n], url = await load(n).catch(() => null); if (!tr || !url || !t.alive || held) return true;
@@ -442,7 +448,7 @@
           const at = m ? m.mediaTime : v.currentTime, i = Math.min(G.N - 1, Math.round(at * 30)), due = m && m.expectedDisplayTime || performance.now(); if (!begun) { begun = 1; el.classList.add("gone", "still"); }
           if (i !== last) { last = i; G.draw(g, v, i, at); }
           tr.snd.forEach(([s, f, vol, rate], j) => { const ahead = f / 30 - at; if (!told.has(j) && ahead < .16 && ahead > -.2) { told.add(j); Sounds.at(s, (due - performance.now()) / 1000 + ahead, vol, rate); } });
-          tr.hit.forEach((f, j) => { const ahead = f / 30 - at; if (!told.has("h" + j) && ahead < .16 && ahead > -.2) { told.add("h" + j); shake(due + ahead * 1000, tr.px[j] * (W > 700 ? 1.4 : 1), tr.big ? .12 : .10, tr.big ? 8 : 9); } });
+          tr.hit.forEach((f, j) => { const ahead = f / 30 - at; if (!told.has("h" + j) && ahead < .16 && ahead > -.2) { told.add("h" + j); shake(due + ahead * 1000, tr.px[j] * (W > 700 ? 1.4 : 1), tr.big ? .15 : .14, tr.big ? 7.5 : 8); } });
           if (v.ended || at > G.N / 30 - .02) return end(true); v.requestVideoFrameCallback ? v.requestVideoFrameCallback(picture) : requestAnimationFrame(t => picture(t));
         };
         v.onended = () => end(true); setTimeout(() => end(false), tr.d.length / 30 * 1000 + 4000);
