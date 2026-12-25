@@ -115,7 +115,7 @@
       mote(x, y, n) { for (let i = 0; i < n; i++) add({ k: "spark", x: x + rnd(-.3, .3), y: y + rnd(-.3, .3), vx: rnd(-.03, .03), vy: rnd(-.16, -.05), r: rnd(.010, .024), life: rnd(.9, 1.7), tw: rnd(4, 9), rot: 0, c: "gold" }); }
     };
     function tick(now) {
-      const dt = Math.min(.05, (now - last) / 1000 || .016); if (now - last > 45) { if (++slow > 25) off = true; } else slow = Math.max(0, slow - 1); last = now;   // a struggling phone gets the pet without the extras
+      const dt = Math.max(.004, Math.min(.05, (now - last) / 1000 || .016)); if (now - last > 45) { if (++slow > 25) off = true; } else slow = Math.max(0, slow - 1); last = now;   // a struggling phone gets the pet without the extras
       size(); g.clearRect(0, 0, W, H); const u = U();
       for (let i = P.length; i--;) {
         const p = P[i]; p.t += dt; if (p.t >= p.life) { P.splice(i, 1); continue; }
@@ -213,7 +213,7 @@
       mist(p) { g.drawImage(whiteC, p.x - p.r, p.y - p.r, p.r * 2, p.r * 2); }
     };
     function tick(now) {
-      const dt = Math.min(.05, (now - last) / 1000 || .016); if (now - last > 90) { if (++slow > 25) { off = true; P.length = 0; } } else slow = Math.max(0, slow - 1); last = now;
+      const dt = Math.max(.004, Math.min(.05, (now - last) / 1000 || .016)); if (now - last > 90) { if (++slow > 25) { off = true; P.length = 0; } } else slow = Math.max(0, slow - 1); last = now;
       size(); g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, W, H); L.setTransform(.5, 0, 0, .5, 0, 0); if (lit) { L.globalCompositeOperation = "source-over"; L.clearRect(0, 0, W, H); lit = false; }
       const f = still.keep()[1]; g.save(); if (f) { g.beginPath(); g.rect(0, 0, W, H); g.ellipse((f.left + f.right) / 2, (f.top + f.bottom) / 2, (f.right - f.left) / 2, (f.bottom - f.top) / 2, 0, 0, 6.284, true); g.clip(); }   // the window effects pass behind DIYAN's face
       for (let i = 0; i < P.length; i++) {
