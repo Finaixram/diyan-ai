@@ -1,7 +1,7 @@
 {
   "baby": {
     "name": "Baby",
-    "clips": "idle sit clap peekaboo sneeze dance butterfly sweet cry hero sleep_in sleep sleep_out",
+    "clips": "idle walk_in walk walk_out carry sit clap peekaboo sneeze dance butterfly sweet cry hero sleep_in sleep sleep_out",
     "acts": [["clap", "👏", "Clap"], ["cry", "😢", "Cry, then giggle"], ["sweet", "🍪", "Give a laddu"], ["sleep", "😴", "Sleep"], ["dance", "🏃", "Run"], ["peekaboo", "🙈", "Peekaboo"]],
     "play": ["peekaboo", "sneeze", "butterfly", "hero", "clap", "dance"],
     "hello": "clap",
