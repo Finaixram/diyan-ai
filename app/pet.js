@@ -8,9 +8,9 @@
   let PETS = {};   // from pet/pets.json
   const RUN_SPEED = 1.4;                 // pet heights-of-frame per second, matched to his steps so the feet don't slide
   const NAP_AFTER = 90000;               // no touch for this long: he falls asleep (this also rests the phone)
+  const STAY = 180000;                   // put down by hand: he stays there this long before he walks off on his own
   const pick = () => { const p = localStorage.getItem("diyan_pet"); return p === "off" || PETS[p] ? p : Object.keys(PETS)[0]; };
   const hero = document.getElementById("hero"), wide = matchMedia("(min-width:900px)");
-  const home = () => wide.matches ? hero.parentElement : hero;   // phone: beside DIYAN's face; laptop: the left panel
   let on = null;
 
   // the pet chooser: one card per pet, one tap to switch, remembered on this device
@@ -30,7 +30,18 @@
   const css = document.createElement("style");
   css.textContent = `
 .app{overflow:clip}   /* the pet's light reaches past the edge: a tap on him must never slide the page sideways */
-.pet{position:absolute;left:0;bottom:2px;width:var(--ps);height:var(--ps);z-index:3;pointer-events:none;will-change:transform;--ps:168px}
+.petroom{position:fixed;inset:0;z-index:7;pointer-events:none;overflow:clip;--ps:168px}
+.pet{position:absolute;left:0;top:0;width:var(--ps);height:var(--ps);transform-origin:50% 94.2%;will-change:transform}
+.pet.calm .flip{animation:petbreath 3.6s ease-in-out infinite;transform-origin:50% 94%}
+@keyframes petbreath{50%{transform:scale(1.004,1.012)}}
+.pet .lift{position:absolute;left:0;top:-62%;width:100%;height:110%;opacity:0;transform:translateY(34px) scale(.5);transform-origin:50% 100%;transition:opacity .25s,transform .5s cubic-bezier(.2,1.4,.4,1);pointer-events:none}
+.pet.fly .lift{opacity:1;transform:none}.pet .lift svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.pet .lift i{position:absolute;width:46%;aspect-ratio:1;background:url(pet/fx/balloon.webp) 0 0/1600% 400%;transform-origin:50% 160%;animation:petsway 2.6s ease-in-out infinite alternate}
+@keyframes petsway{from{transform:rotate(-5deg)}to{transform:rotate(5deg)}}
+.pet.fly .flip{animation:petswing 2.6s ease-in-out infinite alternate;transform-origin:50% 8%}
+@keyframes petswing{from{transform:rotate(3.5deg)}to{transform:rotate(-3.5deg)}}
+.pet.held .flip{transform-origin:50% 14%;transition:none}.pet.held .hit{cursor:grabbing}
+.pet.fly .shade,.pet.held .shade{opacity:.35;transform:translate(-50%,130%) scale(.8)}
 .pet .flip{position:absolute;inset:0}
 .pet video{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none}
 .pet video.on{opacity:1}
@@ -49,7 +60,7 @@
 .petnight.on{opacity:1}
 .petnight .st{position:absolute;inset:0;width:100%;height:100%}
 .petnight.on .st{animation:pettw 3.4s ease-in-out infinite alternate}.petnight.on .b{animation-duration:2.1s;animation-delay:-1s}
-.petnight .moon{position:absolute;right:calc(7% - 75px);top:calc(9% - 75px);width:225px;height:225px}
+.petnight .moon{position:absolute;right:calc(5% - 58px);top:calc(8% - 58px);width:174px;height:174px}
 .petnight .shoot{position:absolute;left:70%;top:14%;width:130px;height:2px;border-radius:2px;background:linear-gradient(90deg,#fff,rgba(255,255,255,0));opacity:0;transform:rotate(-24deg)}
 .petnight.on .shoot{animation:petshoot 7s 1.8s ease-in infinite}
 @keyframes pettw{from{opacity:.35}to{opacity:1}}
@@ -64,27 +75,24 @@
 .petpick img,.petpick i{width:100%;aspect-ratio:1;object-fit:contain;border-radius:12px;background:radial-gradient(circle at 50% 70%,#1c3a5e,#0a1526)}
 .petpick i{position:relative;opacity:.6}.petpick i::after{content:"";position:absolute;left:50%;top:22%;height:56%;border-left:3px solid currentColor;transform:rotate(45deg)}
 .petpick .ppx{width:100%;margin-top:14px;padding:12px;border-radius:12px;border:1px solid var(--line);background:none;color:inherit}
-.pet .shade{position:absolute;left:50%;bottom:1.5%;width:44%;height:8%;transform:translateX(-50%);border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.72),rgba(0,0,0,.34) 45%,transparent);transition:width .5s}
+.pet .shade{transition:opacity .3s,transform .3s;position:absolute;left:50%;bottom:1.5%;width:44%;height:8%;transform:translateX(-50%);border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.72),rgba(0,0,0,.34) 45%,transparent)}
 .pet.sit .shade{bottom:3.5%;width:50%}
-.pet.lying .shade{width:92%}
-.pet .hit{position:absolute;left:28%;top:12%;width:44%;height:84%;pointer-events:auto;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;background:none;border:0;padding:0}
-.pet.lying .hit{left:4%;top:58%;width:92%;height:40%}
+.pet .hit{position:absolute;left:28%;top:12%;width:44%;height:84%;pointer-events:auto;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;background:none;border:0;padding:0}
 .pet.running .hit{pointer-events:none}   /* he passes in front of DIYAN's face: taps go through him to what is behind */
 .pet .hit:focus-visible{outline:2px solid #22d3ee;border-radius:14px}
 .pet .zz{position:absolute;left:78%;top:52%;font-weight:800;color:#a5f3fc;text-shadow:0 0 8px #22d3ee;opacity:0;pointer-events:none}
 .pet.asleep .zz{animation:petz 3.6s ease-in-out infinite}
 .pet.asleep .zz:nth-of-type(2){animation-delay:1.2s}.pet.asleep .zz:nth-of-type(3){animation-delay:2.4s}
 @keyframes petz{0%{opacity:0;transform:translate(0,0) scale(.5)}25%{opacity:1}100%{opacity:0;transform:translate(16px,-46px) scale(1.25)}}
-.pet-tray{position:absolute;bottom:10px;display:grid;grid-template-columns:repeat(2,38px);gap:6px;z-index:5;opacity:0;transform:scale(.7);pointer-events:none;transition:opacity .18s,transform .18s}
+.pet-tray{position:absolute;left:0;top:0;width:82px;display:grid;grid-template-columns:repeat(2,38px);gap:6px;z-index:5;opacity:0;transform:scale(.7);pointer-events:none;transition:opacity .18s,transform .18s}
 .pet-tray.open{opacity:1;transform:none;pointer-events:auto}
 .pet-tray button.pick{grid-column:1/-1;width:100%;border-radius:19px;font-size:12px;font-weight:700;color:#cffafe}
-.pet-tray.r{right:6px;transform-origin:right bottom}.pet-tray.l{left:6px;transform-origin:left bottom}
 .pet-tray button{width:38px;height:38px;border-radius:50%;font-size:20px;line-height:1;display:grid;place-items:center;background:rgba(6,14,30,.72);border:1px solid rgba(34,211,238,.5);box-shadow:0 0 12px rgba(34,211,238,.3)}
 /* laptop: he plays on the floor of the left panel, under the buttons; on a short window the panel closes up to make room */
-@media (min-width:900px){.side.haspet{position:relative}.side.haspet > :not(.hero):not(.pet){z-index:4}.side > .pet{bottom:8px;--ps:clamp(150px,calc(100vh - 600px),260px)}.side > .pet-tray{bottom:14px}}
-@media (min-width:900px) and (max-height:749px){.side.haspet{padding-top:12px;gap:8px}.side.haspet .hero{height:296px}.side.haspet .note{display:none}.side > .pet{--ps:clamp(110px,calc(100vh - 480px),180px)}.pet-tray{grid-template-columns:repeat(3,34px)}.pet-tray button{width:34px;height:34px;font-size:18px}}
-@media (max-width:999px) and (orientation:landscape) and (max-height:560px){.pet{--ps:128px}}
-@media (max-width:899px) and (max-height:620px) and (orientation:portrait){.pet{--ps:132px}}`;
+@media (min-width:900px){.petroom{--ps:clamp(150px,calc(100vh - 600px),260px)}}
+@media (min-width:900px) and (max-height:749px){.side.haspet{padding-top:12px;gap:8px}.side.haspet .hero{height:296px}.side.haspet .note{display:none}.petroom{--ps:clamp(120px,calc(100vh - 480px),180px)}}
+@media (max-width:999px) and (orientation:landscape) and (max-height:560px){.petroom{--ps:128px}}
+@media (max-width:899px) and (max-height:620px) and (orientation:portrait){.petroom{--ps:132px}}`;
   document.head.appendChild(css);
 
   // ── light, dust and sparkles: soft film-like particles on one small canvas, drawn only while something is in the air ──
@@ -127,22 +135,7 @@
 
   // ── effects over the whole DIYAN window: only when he is tapped, a few seconds long, and never in the way of typing or taps ──
   const canvas = (w, h, f) => { const c = document.createElement("canvas"); c.width = w; c.height = h; f(c.getContext("2d"), w, h); return c; };
-  const heartPath = (x, r) => { x.beginPath(); x.moveTo(0, r * .92); x.bezierCurveTo(-r * .55, r * .5, -r * 1.02, r * .12, -r * .98, -r * .36); x.bezierCurveTo(-r * .94, -r * .92, -r * .22, -r * 1.02, 0, -r * .46); x.bezierCurveTo(r * .22, -r * 1.02, r * .94, -r * .92, r * .98, -r * .36); x.bezierCurveTo(r * 1.02, r * .12, r * .55, r * .5, 0, r * .92); x.closePath(); };
-  const ART = {   // drawn once, then only moved around
-    balloon: ([a, b, c]) => canvas(150, 150, x => {   // glossy foil heart: soft window light top left, darker rim, a little light coming through below
-      x.translate(75, 74); heartPath(x, 62); let g = x.createRadialGradient(-22, -28, 4, 0, 0, 88); g.addColorStop(0, a); g.addColorStop(.45, b); g.addColorStop(1, c); x.fillStyle = g; x.fill(); x.save(); x.clip();
-      g = x.createRadialGradient(16, 34, 2, 10, 26, 46); g.addColorStop(0, "rgba(255,255,255,.28)"); g.addColorStop(1, "rgba(255,255,255,0)"); x.fillStyle = g; x.fillRect(-75, -75, 150, 150);
-      x.filter = "blur(5px)"; x.strokeStyle = "rgba(60,0,20,.45)"; x.lineWidth = 9; heartPath(x, 64); x.stroke(); x.fillStyle = "rgba(255,255,255,.85)"; x.beginPath(); x.ellipse(-31, -31, 14, 7.5, -.75, 0, 7); x.fill(); x.filter = "blur(2px)"; x.beginPath(); x.ellipse(20, -40, 9, 3.6, .35, 0, 7); x.fill(); x.restore();
-      x.fillStyle = c; x.beginPath(); x.moveTo(-5, 66); x.lineTo(5, 66); x.lineTo(0, 57); x.fill(); }),
-    lips: ([r, g, b]) => canvas(170, 120, (x, w, h) => {   // a lipstick print: full lips, fine creases, uneven pressure
-      x.translate(w / 2, h / 2); const c = a => `rgba(${r},${g},${b},${a})`, one = Math.random, open = 1 + one() * .22, skew = (one() - .5) * .16; x.transform(.92 + one() * .12, skew, 0, open * .92, 0, 0); const up = () => { x.beginPath(); x.moveTo(-74, -2); x.bezierCurveTo(-54, -24, -30, -46, -15, -43); x.bezierCurveTo(-7, -41, -3, -36, 0, -34); x.bezierCurveTo(3, -36, 7, -41, 15, -43); x.bezierCurveTo(30, -46, 54, -24, 74, -2); x.bezierCurveTo(46, -9, 20, -13, 0, -8); x.bezierCurveTo(-20, -13, -46, -9, -74, -2); }, lo = () => { x.beginPath(); x.moveTo(-70, 3); x.bezierCurveTo(-46, 1, -20, -3, 0, 1); x.bezierCurveTo(20, -3, 46, 1, 70, 3); x.bezierCurveTo(52, 36, 24, 48, 0, 48); x.bezierCurveTo(-24, 48, -52, 36, -70, 3); };
-      for (const [f, cy, k] of [[up, -24, -1], [lo, 22, 1]]) {
-        f(); const q = x.createRadialGradient(0, cy, 6, 0, cy, 78); q.addColorStop(0, c(.72)); q.addColorStop(.55, c(.92)); q.addColorStop(1, c(.75)); x.fillStyle = q; x.fill(); x.save(); f(); x.clip(); x.globalCompositeOperation = "destination-out"; x.lineCap = "round";
-        for (let i = 0; i < 46; i++) { const u = (Math.random() * 2 - 1) * 70, l = 12 + Math.random() * 26; x.strokeStyle = `rgba(0,0,0,${.14 + Math.random() * .42})`; x.lineWidth = .5 + Math.random() * 1.7; x.beginPath(); x.moveTo(u, k * 1); x.quadraticCurveTo(u * 1.04, k * l * .5, u * 1.1 + (Math.random() * 4 - 2), k * l); x.stroke(); }
-        for (let i = 0; i < 60; i++) { x.fillStyle = `rgba(0,0,0,${Math.random() * .3})`; x.beginPath(); x.arc((Math.random() * 2 - 1) * 72, k * Math.random() * 48, Math.random() * 2.4, 0, 7); x.fill(); } for (let i = 0; i < 5; i++) { const a = (Math.random() * 2 - 1) * 66, h = k * Math.random() * 40, z = 9 + Math.random() * 17, m = x.createRadialGradient(a, h, 0, a, h, z); m.addColorStop(0, `rgba(0,0,0,${.25 + Math.random() * .45})`); m.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = m; x.fillRect(a - z, h - z, z * 2, z * 2); } x.restore(); } const m = x.createLinearGradient(20, 0, 84, 8); m.addColorStop(0, c(0)); m.addColorStop(.6, c(.20)); m.addColorStop(1, c(0)); x.globalCompositeOperation = "destination-over"; x.fillStyle = m; x.beginPath(); x.ellipse(48, 4, 34, 20, .12, 0, 7); x.fill(); }),
-    wing: ([a, b, soft]) => canvas(64, 80, x => { if (soft) x.filter = "blur(2.5px)"; const s = f => { x.beginPath(); x.moveTo(2, 42); if (f) { x.bezierCurveTo(8, 16, 34, 2, 58, 6); x.bezierCurveTo(64, 20, 46, 42, 2, 44); } else { x.bezierCurveTo(16, 42, 36, 46, 34, 57); x.bezierCurveTo(31, 71, 14, 66, 2, 45); } };
-      for (const f of [0, 1]) { s(f); const g = x.createRadialGradient(4, 42, 3, 20, 36, 50); g.addColorStop(0, a); g.addColorStop(.7, b); g.addColorStop(1, "#3a1c0c"); x.fillStyle = g; x.fill(); if (soft) continue; x.save(); s(f); x.clip(); x.filter = "blur(2px)"; x.strokeStyle = "rgba(26,12,6,.75)"; x.lineWidth = 7; s(f); x.stroke(); x.filter = "none"; x.strokeStyle = "rgba(40,18,8,.42)"; x.lineWidth = .8; for (let i = 0; i < 6; i++) { x.beginPath(); x.moveTo(2, 43); x.lineTo(62, f ? i * 9 - 8 : 46 + i * 6); x.stroke(); } x.fillStyle = "rgba(255,255,255,.85)"; if (f) for (let i = 0; i < 6; i++) { x.beginPath(); x.arc(54 - i * 2.2 + (i % 2) * 3, 9 + i * 4.6, 1.1, 0, 7); x.fill(); } x.restore(); } }),
-    laddu: () => canvas(64, 64, x => { let g = x.createRadialGradient(24, 20, 3, 32, 32, 30); g.addColorStop(0, "#ffd98a"); g.addColorStop(.55, "#e79a2f"); g.addColorStop(1, "#8a4a0c"); x.fillStyle = g; x.beginPath(); x.arc(32, 32, 28, 0, 7); x.fill(); x.save(); x.clip(); for (let i = 0; i < 150; i++) { const q = Math.random() * 7, d = Math.sqrt(Math.random()) * 28, lx = 32 + Math.cos(q) * d, ly = 32 + Math.sin(q) * d; x.fillStyle = Math.random() < .5 ? "rgba(120,60,10,.35)" : "rgba(255,226,150,.5)"; x.beginPath(); x.arc(lx, ly, .8 + Math.random() * 1.9, 0, 7); x.fill(); } g = x.createRadialGradient(27, 20, 14, 32, 30, 31); g.addColorStop(0, "rgba(60,22,0,0)"); g.addColorStop(1, "rgba(60,22,0,.62)"); x.fillStyle = g; x.fillRect(0, 0, 64, 64); x.restore(); }),
+  const ART = {   // small things drawn once
     streak: () => canvas(6, 96, x => { const g = x.createLinearGradient(0, 0, 0, 96); g.addColorStop(0, "rgba(200,224,255,0)"); g.addColorStop(1, "rgba(232,243,255,1)"); x.fillStyle = g; x.beginPath(); x.moveTo(3, 0); x.lineTo(5, 92); x.arc(3, 92, 2, 0, 3.15); x.fill(); }),
     bead: () => canvas(24, 32, x => { x.beginPath(); x.ellipse(12, 17, 8, 11, 0, 0, 7); let g = x.createLinearGradient(0, 6, 0, 28); g.addColorStop(0, "rgba(8,20,48,.55)"); g.addColorStop(1, "rgba(205,228,255,.62)"); x.fillStyle = g; x.fill(); x.fillStyle = "rgba(255,255,255,.95)"; x.beginPath(); x.ellipse(9, 11, 2, 3, .4, 0, 7); x.fill(); }),
     blot: ([h]) => canvas(48, 48, x => { x.filter = "blur(4px)"; x.translate(24, 24); x.rotate(.5); x.fillStyle = `hsl(${h},85%,62%)`; x.fillRect(-12, -7, 24, 14); })
@@ -156,81 +149,151 @@
     for (let i = 0; i < 44; i++) { const q = Math.random() * 7, d = Math.sqrt(Math.random()) * .96, a = Math.cos(q) * d, b = Math.sin(q) * d, z = .015 + Math.random() ** 3 * .06; blob(a + z * .35, b + z * .35, z * 1.15, "rgba(255,253,245,.40)"); blob(a, b, z, "rgba(96,94,98,.34)"); }
     for (const [a, b] of [[-.08, .78], [-.30, -.02], [.05, -.70]]) { x.strokeStyle = "rgba(255,255,250,.13)"; x.lineWidth = r * .02; for (let i = 0; i < 14; i++) { const q = i / 14 * 6.28 + .2, l = r * (.2 + Math.random() * .4); x.beginPath(); x.moveTo(c + a * r, c + b * r); x.lineTo(c + a * r + Math.cos(q) * l, c + b * r + Math.sin(q) * l); x.stroke(); } blob(a, b, .06, "rgba(255,255,250,.85)"); }
     g = x.createRadialGradient(c - r * .3, c - r * .3, r * .2, c, c, r); g.addColorStop(0, "rgba(255,250,235,.16)"); g.addColorStop(.75, "rgba(30,34,60,.10)"); g.addColorStop(1, "rgba(16,20,46,.34)"); x.fillStyle = g; x.fillRect(0, 0, s * 3, s * 3); x.restore(); });
-  const TINT = { balloon: [["#ffb3c4", "#f0355f", "#8f0d33"], ["#ffd0dd", "#ff6f9b", "#b3295c"], ["#ffc0b0", "#e8322b", "#7d0d12"], ["#ffe3ef", "#f49ac1", "#a8457a"]], lips: [[214, 22, 62], [232, 60, 104], [176, 14, 44], [206, 30, 74], [190, 18, 40], [224, 44, 88]], wing: [["#ffd08a", "#f0861d"], ["#a9e4ff", "#2b8fe0"], ["#ffc2e6", "#d9509f"]], laddu: [[]], streak: [[]], bead: [[]], blot: [[190], [42], [335], [265], [145]] };
-  function Win(cv, still) {
-    const g = cv.getContext("2d"), P = [], rnd = (a, b) => a + Math.random() * (b - a), A = {}, one = a => a[Math.random() * a.length | 0], glowC = puff(255, 214, 130), whiteC = puff(255, 250, 235);
-    const art = k => (A[k] || (A[k] = TINT[k].map(t => ART[k](t)))); let raf = 0, last = 0, slow = 0, off = false, W = 0, H = 0, D = 1, box = null;
+  // pictures rendered in 3D: name -> [columns, rows]. Made by creative/diyan-pet/src_fx in the shared folder.
+  const SHEET = { balloon: [16, 4], tear: [4, 4], print: [5, 1], lips: [2, 2], laddu: [12, 1], butterfly: [10, 3], rays: [1, 1] };
+  function Win(cv, still, hear) {
+    const g = cv.getContext("2d"), P = [], rnd = (a, b) => a + Math.random() * (b - a), A = {}, glowC = puff(255, 214, 130), whiteC = puff(255, 250, 235), S = {};
+    const art = k => (A[k] || (A[k] = (k === "blot" ? [[190], [42], [335], [265], [145]] : [[]]).map(t => ART[k](t)))); let raf = 0, last = 0, slow = 0, off = false, W = 0, H = 0, D = 1, box = null;
+    // a sheet is ready with two extra copies: out of focus (for things close to you) and black (for soft shadows)
+    const ready = k => S[k] || (S[k] = new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = `pet/fx/${k}.webp`; }).then(im => { const [c, r] = SHEET[k], w = im.width / c, h = im.height / r, copy = (z, b, dark) => canvas(Math.round(im.width * z), Math.round(im.height * z), (x, a, d) => { x.filter = `blur(${b}px)`; x.drawImage(im, 0, 0, a, d); if (dark) { x.filter = "none"; x.globalCompositeOperation = "source-in"; x.fillStyle = "#03071a"; x.fillRect(0, 0, a, d); } });
+      return S[k] = { im, w, h, near: k === "balloon" || k === "butterfly" ? copy(.5, 1.6) : null, dark: k === "rays" || k === "print" || k === "tear" ? null : copy(.25, 1.6, 1) }; }));
+    const pic = (k, c, r, x, y, w, v) => { const s = S[k], im = v ? s[v] : s.im, z = im.width / s.im.width, h = w * s.h / s.w; g.drawImage(im, (c * s.w + .5) * z, (r * s.h + .5) * z, (s.w - 1) * z, (s.h - 1) * z, x - w / 2, y - h / 2, w, h); };
+    const NEED = { hearts: ["balloon", "tear"], kisses: ["lips", "print"], flock: ["butterfly"], laddus: ["laddu"], burst: ["rays"], sun: ["rays"] };
     const size = () => { D = Math.min(devicePixelRatio || 1, 1.5); const w = Math.round(cv.clientWidth * D), h = Math.round(cv.clientHeight * D); if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; } W = w / D; H = h / D; };
     const add = (n, f) => { for (let i = 0; i < n && P.length < 480; i++) P.push(Object.assign({ t: 0, d: 0, vx: 0, vy: 0, g: 0, rot: 0, vr: 0, a: 1 }, f(i, n))); };
     const burst = (x, y, n, s) => add(n, () => { const q = rnd(0, 6.283), v = rnd(40, 190) * s; return { k: "star", x, y, vx: Math.cos(q) * v, vy: Math.sin(q) * v, g: 160, r: rnd(3, 9) * s, life: rnd(.5, 1), tw: rnd(8, 16), rot: rnd(0, 1.5) }; });
     const clearOf = (x, y, r) => still.keep().every(b => x + r < b.left - 14 || x - r > b.right + 14 || y + r < b.top - 14 || y - r > b.bottom + 14);   // never over the pet or DIYAN's face
+    const balloon = (o, near) => Object.assign({ k: "balloon", c: Math.random() * 4 | 0, r: 40, vy: -120, sw: rnd(8, 20), f: rnd(.8, 1.3), ph: rnd(0, 6), y1: rnd(0, 6), f2: rnd(.5, .9), life: 9, near }, o);
     const show = {
-      hearts() { const n = Math.round(Math.min(26, 11 + W / 60)); add(n, i => ({ k: "balloon", img: one(art("balloon")), x: (i + rnd(.2, .8)) / n * W, y: H + rnd(50, 240), vy: -rnd(.18, .30) * H, r: rnd(20, 46) * (W < 600 ? .9 : 1.25), d: rnd(0, 2.2), sw: rnd(8, 22), f: rnd(.9, 1.7), ph: rnd(0, 6), life: 7 })); P.sort((a, b) => a.r - b.r); },
-      kisses() { const n = Math.round(Math.min(18, 9 + W / 110)), cols = W < 600 ? 3 : 6, rows = Math.ceil(n / cols); const at = [...Array(n).keys()].sort(() => Math.random() - .5);   // one per part of the screen, so they cover it without piling up
-        add(n, i => { const q = at[i], r = rnd(30, 54) * (W < 600 ? .82 : 1.2); let x, y, k = 0; do { x = (q % cols + rnd(.22, .78)) / cols * W; y = 60 + ((q / cols | 0) + rnd(.2, .8)) / rows * ((still.floor() || H) - 90); } while (!clearOf(x, y, r * .8) && k++ < 14); if (k > 14) { x = rnd(.1, .9) * W; y = rnd(.5, .82) * H; } return { k: "kiss", img: one(art("lips")), x, y, r, rot: rnd(-.55, .55), d: i * .13 + rnd(0, .06), life: 3.6 }; }); },
-      flock() { const f = still.keep()[1], soft = A.soft || (A.soft = TINT.wing.map(t => ART.wing([...t, 1]))); box = f && { x: (f.left + f.right) / 2, y: (f.top + f.bottom) / 2, r: (f.right - f.left) * .62 }; add(W < 600 ? 24 : 34, i => { const s = Math.random() < .5 ? 1 : -1, near = i % 4 === 3; return { k: "fly", img: one(near ? soft : art("wing")), x: s > 0 ? -40 : W + 40, y: rnd(.12, .85) * H, vx: s * rnd(.16, .30) * W, r: near ? rnd(21, 25) : rnd(8, 16), wide: near ? 60 : 0, d: i * .11, f: rnd(13, 16.5), ph: rnd(0, 6), sw: rnd(20, 55), life: 8 }; }); },
-      burst() { add(1, () => ({ k: "halo", life: 1.1, x: still.x(), y: still.y(), a: 1 })); add(1, () => ({ k: "rays", life: 2.4, x: still.x(), y: still.y(), rot: rnd(0, 1), vr: .25, a: 1 })); add(W < 600 ? 110 : 150, () => { const q = rnd(0, 6.283), v = rnd(.25, 2.6) * Math.max(W, H) * .8; return { k: "star", x: still.x(), y: still.y(), vx: Math.cos(q) * v, vy: Math.sin(q) * v * .8, g: 30, drag: 2.3, r: rnd(3, 11), life: rnd(1, 2.4), tw: rnd(5, 11), rot: rnd(0, 1.5) }; }); },
-      rain() { const bar = still.floor() || H; add(1, () => ({ k: "cool", life: 3.4, x: 0, y: 0 })); add(12, () => ({ k: "bead", x: rnd(.04, .96) * W, y: rnd(.05, .7) * H, vy: rnd(8, 60), r: rnd(3, 6), d: rnd(.2, 1.6), life: 2.6 })); add(W < 600 ? 330 : 460, i => { const z = i % 3; return { k: "rain", z, x: rnd(-.05, 1.12) * W, y: rnd(-140, -30), vx: -(70 + z * 45), vy: 620 + z * 300 + rnd(0, 90), r: [24, 52, 104][z], d: rnd(0, 1.9), life: 4, a: [.26, .42, .62][z] * rnd(.8, 1), end: bar - [26, 14, 3][z] - rnd(0, 9) }; }); },
-      sun() { add(1, () => ({ k: "warm", life: 2.8, x: W * .08, y: -H * .04, a: 1 })); add(16, () => ({ k: "star", x: rnd(0, W), y: rnd(.1, .9) * H, vx: 0, vy: -14, r: rnd(3, 8), d: rnd(0, 1), life: rnd(1.2, 2), tw: rnd(3, 7), rot: 0 })); },
-      laddus() { const bar = still.floor() || H, rest = []; add(W < 600 ? 26 : 44, (i, n) => { const r = rnd(11, 25); let x = 0, y = -1; for (let k = 0; k < 60; k++) { const a = rnd(.05, .95) * W; let b = bar - r * .875; for (const q of rest) { const dx = Math.abs(q.x - a), t = (r + q.r) * .875; if (dx < t) b = Math.min(b, q.y - Math.sqrt(t * t - dx * dx)); } if (b > y) { y = b; x = a; } } rest.push({ x, y, r }); return { k: "laddu", img: art("laddu")[0], x, y: -40, vy: 0, g: 1050, r, d: i / n * 1.7, vr: rnd(-4, 4), life: 4.9 - i / n * 1.7, b: 0, end: y + r, low: y + r * .875 > bar - 3 }; }); },
+      hearts() { const n = W < 600 ? 22 : 34; add(n, i => { const near = i % 11 === 5, far = i % 3 === 0; return balloon({ x: near ? (i % 2 ? rnd(.0, .16) : rnd(.84, 1)) * W : ((i * 7 % n) + rnd(.1, .9)) / n * W, y: H + rnd(60, 220) + (near ? 60 : 0), vy: -(near ? rnd(.34, .40) : far ? rnd(.15, .19) : rnd(.21, .28)) * H, r: near ? rnd(74, 92) : far ? rnd(17, 24) : rnd(32, 48), d: near ? rnd(.9, 2.2) : rnd(0, 2.2), a: far ? .92 : 1 }, near); }); P.sort((a, b) => a.r - b.r); },
+      free(x, y, w) { [[-.19, -.52, 1], [.2, -.47, 2], [.01, -.72, 0]].forEach(([a, b, c]) => P.push(Object.assign({ t: 0, d: 0, vx: rnd(-14, 14), g: -60, rot: 0, vr: 0, a: 1 }, balloon({ c, x: x + a * w, y: y + b * w, vy: -60, r: w * .184, life: 7 })))); },
+      kisses() { const n = Math.round(Math.min(18, 8 + W / 120)), cols = W < 600 ? 3 : 6, rows = Math.ceil(n / cols), at = [...Array(n).keys()].sort(() => Math.random() - .5);   // one per part of the screen, so they cover it without piling up
+        add(n, i => { const q = at[i], r = rnd(44, 66) * (W < 600 ? .9 : 1.25); let x, y, k = 0; do { x = Math.max(r, Math.min(W - r, (q % cols + rnd(.1, .9)) / cols * W)); y = 60 + ((q / cols | 0) + rnd(.2, .8)) / rows * ((still.floor() || H) - 90); } while ((!clearOf(x, y, r * .8) || P.some(o => o.k === "kiss" && Math.hypot(o.x - x, (o.y - y) * 1.3) < (o.r + r) * .95)) && k++ < 40); if (k > 40) { return { life: 0 }; } return { k: "kiss", c: i % 5, l: i % 2, x, y, r, rot: rnd(-.42, .42), d: i * .26 + rnd(0, .08), life: 4.4 }; }); },
+      flock() { const f = still.keep()[1]; box = f && { x: (f.left + f.right) / 2, y: (f.top + f.bottom) / 2, r: (f.right - f.left) * .62 }; add(W < 600 ? 20 : 30, i => { const s = Math.random() < .5 ? 1 : -1, near = i % 10 === 4; return { k: "fly", c: i % 3, x: s > 0 ? -50 : W + 50, y: rnd(.12, .85) * H, vx: s * rnd(.13, .24) * W * (near ? 1.4 : 1), r: near ? rnd(52, 64) : rnd(15, 32), near, d: i * .13, f: near ? 3 : rnd(3.6, 5), w: rnd(0, 1), ph: rnd(0, 6), sw: rnd(20, 55), life: 11 }; }); P.sort((a, b) => a.r - b.r); },
+      burst() { const x = still.x(), y = still.y(); add(1, () => ({ k: "halo", life: .9, x, y })); add(1, () => ({ k: "rays", life: 2.6, x, y, rot: rnd(0, 6), vr: .16 }));
+        add(W < 600 ? 90 : 130, i => { const q = rnd(0, 6.283), v = rnd(.2, 2.4) * Math.max(W, H) * .8, big = i % 12 === 0; return { k: "ember", x, y, vx: Math.cos(q) * v, vy: Math.sin(q) * v * .85, g: 210, drag: 2.1, r: big ? rnd(9, 15) : rnd(1.1, 2.6), big, life: rnd(1, 2.3), a: big ? .35 : 1 }; }); add(26, () => { const q = rnd(0, 6.283), v = rnd(.3, 1.6) * Math.max(W, H) * .7; return { k: "star", x, y, vx: Math.cos(q) * v, vy: Math.sin(q) * v * .8, g: 60, drag: 2.3, r: rnd(4, 11), life: rnd(1.2, 2.5), tw: rnd(5, 11), rot: rnd(0, 1.5) }; }); },
+      rain() { const bar = still.floor() || H; add(1, () => ({ k: "cool", life: 3.4, x: 0, y: bar })); add(12, () => ({ k: "bead", x: rnd(.04, .96) * W, y: rnd(.05, .7) * H, vy: rnd(8, 60), r: rnd(3, 6), d: rnd(.2, 1.6), life: 2.6 })); add(W < 600 ? 330 : 460, i => { const z = i % 3; return { k: "rain", z, x: rnd(-.05, 1.12) * W, y: rnd(-140, -30), vx: -(70 + z * 45), vy: 620 + z * 300 + rnd(0, 90), r: [24, 52, 104][z], d: rnd(0, 1.9), life: 4, a: [.26, .42, .62][z] * rnd(.8, 1), end: bar - [26, 14, 3][z] - rnd(0, 9) }; }); },
+      sun() { add(1, () => ({ k: "warm", life: 3, x: W * .08, y: -H * .04, rot: 1, vr: .06 })); add(16, () => ({ k: "star", x: rnd(0, W), y: rnd(.1, .9) * H, vx: 0, vy: -14, r: rnd(3, 8), d: rnd(0, 1), life: rnd(1.2, 2), tw: rnd(3, 7), rot: 0 })); },
+      laddus() { const bar = still.floor() || H, rest = []; add(W < 600 ? 26 : 44, (i, n) => { const r = rnd(15, 28); let x = 0, y = -1; for (let k = 0; k < 60; k++) { const a = rnd(.05, .95) * W; let b = bar - r; for (const q of rest) { const dx = Math.abs(q.x - a), t = r + q.r; if (dx < t) b = Math.min(b, q.y - Math.sqrt(t * t - dx * dx)); } if (b > y) { y = b; x = a; } } rest.push({ x, y, r }); return { k: "laddu", x, y: -40, g: 1050, r, d: i / n * 1.7, ang: rnd(0, 12), roll: rnd(-13, 13), life: 5.2 - i / n * 1.7, b: 0, end: y }; }); },
       confetti() { const far = art("blot"); add(150, i => { const near = i % 13 === 5, h = i % 5; return { k: "paper", img: near && far[h], x: rnd(0, W), y: rnd(-90, -10), vx: rnd(-34, 34), vy: near ? rnd(260, 380) : rnd(150, 290), r: near ? rnd(16, 24) : 5.5 * rnd(.5, 1.6), curl: i % 5 === 2, d: rnd(0, 1.6), life: 9, f: rnd(4, 9), ph: rnd(0, 6), rot: rnd(0, 6), vr: rnd(-3, 3), h: [190, 42, 335, 265, 145][h] }; }); },
       mist() { add(12, () => { const q = rnd(-1.2, 1.2) + (still.x() > W / 2 ? Math.PI : 0), v = rnd(.3, 1.1) * W; return { k: "mist", x: still.x(), y: still.y() - 20, vx: Math.cos(q) * v, vy: Math.sin(q) * v * .7, drag: 2.6, r: rnd(20, 50), grow: 120, life: rnd(.8, 1.5), a: rnd(.05, .11) }; }); }
     };
+    const lerp = (a, b, u) => a + (b - a) * Math.max(0, Math.min(1, u)), ease = u => 1 - (1 - Math.max(0, Math.min(1, u))) ** 3;
     function star(x, y, r, rot, a) { g.globalCompositeOperation = "lighter"; g.globalAlpha = a; g.drawImage(glowC, x - r, y - r, r * 2, r * 2); g.save(); g.translate(x, y); g.rotate(rot); g.drawImage(whiteC, -r * 1.4, -r * .09, r * 2.8, r * .18); g.drawImage(whiteC, -r * .09, -r * 1.4, r * .18, r * 2.8); g.restore(); g.globalCompositeOperation = "source-over"; }
+    function light(p, R, e, warm) {   // sun rays: two layers of the same picture turning against each other
+      g.save(); g.globalCompositeOperation = "lighter"; g.translate(p.x, p.y); for (const [s, a, z] of [[1, .85, 1], [-1.6, .6, .8]]) { g.save(); g.rotate(p.rot * s); g.globalAlpha = Math.min(1, e * a * warm); g.drawImage(S.rays.im, -R * z, -R * z, R * z * 2, R * z * 2); g.restore(); } g.globalAlpha = Math.min(1, e * warm * .8); g.drawImage(glowC, -R * .3, -R * .3, R * .6, R * .6); g.restore(); }
+    const draw = {
+      balloon(p, u) {
+        const s = Math.sin(p.t * p.f + p.ph), x = p.px = p.x + s * p.sw, w = p.r * 2.5, tilt = Math.cos(p.t * p.f + p.ph) * .09, yaw = 7.5 + 7.4 * Math.sin(p.t * p.f2 + p.y1), i = yaw | 0;
+        const kx = x - Math.sin(tilt) * p.r * .94, ky = p.y + p.r * .92, wave = q => Math.sin(p.t * p.f * 2.1 + p.ph - q * 2.2) * p.r * .16 * q;
+        if (!p.near) { g.globalAlpha *= .30; pic("balloon", 7, p.c, x + p.r * .22, p.y + p.r * .30, w * 1.04, "dark"); g.globalAlpha = p.a * Math.min(1, (1 - u) * 4); }
+        g.strokeStyle = p.near ? "rgba(255,240,245,.28)" : "rgba(255,240,245,.62)"; g.lineWidth = p.near ? 3 : Math.max(.7, p.r * .022); g.beginPath(); g.moveTo(kx, ky); g.bezierCurveTo(kx + wave(1), ky + p.r * .7, kx + wave(2), ky + p.r * 1.5, kx + wave(3), ky + p.r * 2.3); g.quadraticCurveTo(kx + wave(3.4) + p.r * .1, ky + p.r * 2.7, kx + wave(3.2) - p.r * .06, ky + p.r * 2.85); g.stroke();
+        g.save(); g.translate(x, p.y); g.rotate(tilt); if (p.near) { g.globalAlpha *= .9; pic("balloon", i, p.c, 0, 0, w, "near"); } else { pic("balloon", i, p.c, 0, 0, w); g.globalAlpha *= yaw - i; pic("balloon", i + 1, p.c, 0, 0, w); } g.restore(); },
+      tear(p) { g.save(); g.translate(p.x, p.y); g.rotate(p.rot); g.scale(1, Math.cos(p.t * p.f)); pic("tear", p.i, p.c, 0, 0, p.r * 2); g.restore(); },
+      flash(p, u) { g.globalCompositeOperation = "lighter"; g.globalAlpha = (1 - u) ** 2 * .8; const r = p.r * (.6 + u); g.drawImage(whiteC, p.x - r, p.y - r, r * 2, r * 2); g.globalCompositeOperation = "source-over"; },
+      kiss(p) {   // glossy lips come up to the glass, press, and leave their print
+        const t = p.t, w = p.r * 2.5; g.save(); g.translate(p.x, p.y); g.rotate(p.rot);
+        if (t > .24) { g.globalAlpha = Math.min(1, (t - .24) / .06) * Math.min(1, (p.life - t) / 1.2) * .96; pic("print", p.c, 0, 0, 0, w); if (t < .9) { g.globalCompositeOperation = "lighter"; g.globalAlpha = .5 * (1 - (t - .24) / .66); pic("print", p.c, 0, 0, 0, w); g.globalCompositeOperation = "source-over"; } }
+        if (t < .62) { const z = t < .24 ? lerp(2.1, 1, ease(t / .24)) : t < .34 ? 1 : lerp(1, 1.55, (t - .34) / .28), a = t < .34 ? Math.min(1, t / .10) : 1 - (t - .34) / .28; g.globalAlpha = a * .35; pic("lips", 0, p.l, p.r * .16 * z, p.r * .24 * z, w * .94 * z, "dark"); g.globalAlpha = a; pic("lips", t > .17 && t < .38 ? 1 : 0, p.l, 0, 0, w * .94 * z); }
+        g.restore(); if (!p.hit && t > .22) { p.hit = 1; if (hear) hear("kiss"); burst(p.x, p.y, 3, .5); } },
+      fly(p, u, dt) {
+        if (box) { const dx = p.x - box.x, dy = p.y - box.y; if (Math.hypot(dx, dy) < box.r + p.r * .7) p.y += (dy < 0 ? -1 : 1) * dt * 190; }
+        p.w += dt * p.f * (Math.sin(p.t * 1.7 + p.ph) > -.55 ? 1 : .12);   // a few beats, then a short glide
+        const b = p.w % 1, i = b * 10 | 0, y = p.y + Math.sin(p.t * 1.9 + p.ph) * p.sw - Math.cos(b * 6.283) * p.r * .10, dir = Math.sign(p.vx), q = dir * (.95 + .22 * Math.cos(p.t * 1.9 + p.ph));
+        if (!p.near) { g.globalAlpha *= .28; g.save(); g.translate(p.x + p.r * .5, y + p.r * .9); g.rotate(q); pic("butterfly", i, p.c, 0, 0, p.r * 2, "dark"); g.restore(); g.globalAlpha = p.a * Math.min(1, (1 - u) * 4); }
+        g.save(); g.translate(p.x, y); g.rotate(q); pic("butterfly", i, p.c, 0, 0, p.r * 2, p.near && "near"); g.restore(); },
+      star(p, u) { star(p.x, p.y, p.r, p.rot, p.a * Math.min(1, (1 - u) * 4) * (.55 + .45 * Math.sin(p.t * p.tw * 2))); },
+      ember(p, u) { g.globalCompositeOperation = "lighter"; if (p.big) { g.globalAlpha = p.a * (1 - u); g.drawImage(glowC, p.x - p.r, p.y - p.r, p.r * 2, p.r * 2); } else { const v = Math.hypot(p.vx, p.vy), l = Math.max(p.r * 2, Math.min(70, v * .05)); g.globalAlpha = Math.min(1, (1 - u) * 2.5); g.save(); g.translate(p.x, p.y); g.rotate(Math.atan2(p.vy, p.vx)); g.drawImage(glowC, -l, -p.r * 1.6, l * 1.25, p.r * 3.2); g.drawImage(whiteC, -p.r * 1.4, -p.r * .9, p.r * 2.8, p.r * 1.8); g.restore(); } g.globalCompositeOperation = "source-over"; },
+      rays(p, u) { light(p, Math.hypot(W, H) * .95, Math.min(1, u * 6) * (1 - u) ** 1.2, 1); const b = still.keep()[0], r = (b.bottom - b.top) * .62; g.save(); g.globalCompositeOperation = "destination-out"; g.globalAlpha = .82; g.translate((b.left + b.right) / 2, (b.top + b.bottom) / 2); g.scale(.62, 1); g.drawImage(whiteC, -r * 1.5, -r * 1.5, r * 3, r * 3); g.restore(); },   // the light comes from behind him
+      warm(p, u) { light(p, Math.hypot(W, H) * .9, Math.sin(Math.PI * u) ** 1.3, .9); },
+      halo(p, u) { const R = (.06 + ease(u) * .8) * Math.hypot(W, H), q = g.createRadialGradient(p.x, p.y, Math.max(0, R - 90), p.x, p.y, R + 40), e = (1 - u) ** 2 * .42; q.addColorStop(0, "rgba(255,190,90,0)"); q.addColorStop(.62, `rgba(255,214,140,${e})`); q.addColorStop(1, "rgba(255,190,90,0)"); g.globalCompositeOperation = "lighter"; g.globalAlpha = 1; g.fillStyle = q; g.fillRect(0, 0, W, H); g.globalCompositeOperation = "source-over"; },
+      rain(p) { g.save(); g.translate(p.x, p.y); g.rotate(Math.atan2(-p.vx, p.vy)); g.drawImage(art("streak")[0], -[.9, 1.3, 1.9][p.z], -p.r, [1.8, 2.6, 3.8][p.z], p.r); g.restore(); },
+      bead(p) { g.drawImage(art("bead")[0], p.x - p.r, p.y - p.r * 1.33, p.r * 2, p.r * 2.66); },
+      drop(p) { g.fillStyle = "#dcecff"; g.beginPath(); g.arc(p.x, p.y, p.r, 0, 7); g.fill(); },
+      ripple(p, u) { g.strokeStyle = "#dcecff"; g.lineWidth = 1.1; g.beginPath(); g.ellipse(p.x, p.y, p.r * (.3 + .7 * u), p.r * (.3 + .7 * u) * .26, 0, 0, 7); g.stroke(); },
+      cool(p, u) { const e = Math.sin(Math.PI * Math.min(1, u * 1.05)); g.globalAlpha = .30 * e; g.fillStyle = "#0a1c3c"; g.fillRect(0, 0, W, H); const q = g.createLinearGradient(0, p.y - 150, 0, p.y); q.addColorStop(0, "rgba(190,214,245,0)"); q.addColorStop(.86, "rgba(190,214,245,.24)"); q.addColorStop(1, "rgba(190,214,245,.05)"); g.globalAlpha = e; g.fillStyle = q; g.fillRect(0, p.y - 150, W, 150); },
+      laddu(p, u, dt) {
+        if (p.y > p.end && p.vy > 0 && !p.out) { p.y = p.end; p.vy = p.b > 1 ? 0 : -p.vy * [.22, .3][p.b]; p.roll *= .35; if (++p.b > 2) p.vy = p.g = p.roll = 0; }
+        if (!p.out && p.life - p.t < .75) { p.out = 1; p.g = 900; p.vy = -90; } p.ang += p.roll * dt;
+        g.globalAlpha *= .5; pic("laddu", 0, 0, p.x + p.r * .16, p.y + p.r * .28, p.r * 2.45, "dark"); g.globalAlpha = Math.min(1, (1 - u) * 8); pic("laddu", (Math.floor(p.ang) % 12 + 12) % 12, 0, p.x, p.y, p.r * 2.3); },
+      paper(p) { const c = Math.cos(p.t * p.f + p.ph), l = 46 + 34 * Math.max(0, c) ** 3 + 12 * Math.abs(c); g.save(); g.translate(p.x + Math.sin(p.t * 2 + p.ph) * 14, p.y); g.rotate(p.rot); if (p.img) { g.globalAlpha *= .6; g.drawImage(p.img, -p.r, -p.r, p.r * 2, p.r * 2); } else if (p.curl) { g.strokeStyle = `hsl(${p.h},85%,${l}%)`; g.lineWidth = p.r * .7; g.beginPath(); g.moveTo(-p.r * 1.8, 0); g.bezierCurveTo(-p.r, -p.r * 1.6 * c, p.r, p.r * 1.6 * c, p.r * 1.8, 0); g.stroke(); } else { g.scale(1, c); const q = g.createLinearGradient(-p.r, 0, p.r, 0); q.addColorStop(0, `hsl(${p.h},85%,${Math.min(94, l + 10)}%)`); q.addColorStop(1, `hsl(${p.h},85%,${l - 14}%)`); g.fillStyle = q; g.fillRect(-p.r, -p.r * .55, p.r * 2, p.r * 1.1); } g.restore(); },
+      mist(p) { g.drawImage(whiteC, p.x - p.r, p.y - p.r, p.r * 2, p.r * 2); }
+    };
     function tick(now) {
       const dt = Math.min(.05, (now - last) / 1000 || .016); if (now - last > 90) { if (++slow > 25) { off = true; P.length = 0; } } else slow = Math.max(0, slow - 1); last = now;
       size(); g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, W, H);
       for (let i = 0; i < P.length; i++) {
-        const p = P[i]; if (p.d > 0) { p.d -= dt; continue; } p.t += dt; const u = p.t / p.life; if (u >= 1 || (p.k === "balloon" && p.y < -90) || (p.k === "fly" && (p.x < -60 || p.x > W + 60)) || (p.k === "paper" && p.y > H + 30)) { P.splice(i--, 1); continue; }
-        p.vy += p.g * dt; if (p.drag) { const d = Math.exp(-p.drag * dt); p.vx *= d; p.vy *= d; } p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt; if (p.grow) p.r += p.grow * dt; const fade = Math.min(1, (1 - u) * 4); g.globalAlpha = p.a * fade;
-        if (p.k === "balloon") { const s = Math.sin(p.t * p.f + p.ph), x = p.x + s * p.sw, tilt = Math.cos(p.t * p.f + p.ph) * .13, r = p.r * 1.21; p.px = x; g.strokeStyle = "rgba(255,235,240,.55)"; g.lineWidth = 1; g.beginPath(); g.moveTo(x - tilt * p.r, p.y + p.r * .95); g.bezierCurveTo(x - s * 7, p.y + p.r * 1.6, x + s * 9, p.y + p.r * 2.1, x - s * 4, p.y + p.r * 2.8); g.stroke(); g.save(); g.translate(x, p.y); g.rotate(tilt); g.drawImage(p.img, -r, -r, r * 2, r * 2); g.restore(); }
-        else if (p.k === "kiss") { const z = p.t < .16 ? 1.7 - .8 * (p.t / .16) : p.t < .3 ? .9 + .1 * ((p.t - .16) / .14) : 1; g.globalAlpha = Math.min(1, p.t / .1) * Math.min(1, (p.life - p.t) / 1.1) * .94; g.save(); g.translate(p.x, p.y); g.rotate(p.rot); g.scale(z, z); g.drawImage(p.img, -p.r, -p.r * .706, p.r * 2, p.r * 1.412); g.restore(); if (!p.hit && p.t > .14) { p.hit = 1; burst(p.x, p.y, 3, .5); } }
-        else if (p.k === "fly") { if (box) { const dx = p.x - box.x, dy = p.y - box.y; if (Math.hypot(dx, dy) < box.r + 34 + (p.wide || 0) * .5) p.y += (dy < 0 ? -1 : 1) * dt * 190; } const y = p.y + Math.sin(p.t * 1.9 + p.ph) * p.sw + Math.sin(p.t * p.f) * 1.6, f = .35 + .65 * (.5 - .5 * Math.cos(p.t * p.f * 2 + p.ph)) ** .8, dir = Math.sign(p.vx); g.save(); g.translate(p.x, y); g.rotate(dir * (.45 + .15 * Math.cos(p.t * 1.9 + p.ph))); for (const s of [-1, 1]) { g.save(); g.scale(s * f, 1); g.drawImage(p.img, 0, -p.r, p.r * 1.6, p.r * 2); g.restore(); } g.fillStyle = "#1a0d06"; g.beginPath(); g.ellipse(0, 0, p.r * .09, p.r * .55, 0, 0, 7); g.fill(); g.restore(); if (Math.random() < dt * 1.6 && P.length < 200) P.push({ k: "star", x: p.x, y, t: 0, d: 0, vx: 0, vy: 12, g: 20, r: rnd(2, 5), life: .8, tw: 8, rot: 0, vr: 0, a: .8 }); }
-        else if (p.k === "star") star(p.x, p.y, p.r, p.rot, p.a * fade * (.55 + .45 * Math.sin(p.t * p.tw * 2)));
-        else if (p.k === "rays") { const e = Math.min(1, u * 5) * (1 - u) ** 1.1, R = Math.hypot(W, H); g.globalCompositeOperation = "lighter"; g.save(); g.translate(p.x, p.y); let q = g.createRadialGradient(0, 0, 0, 0, 0, R * Math.min(1, .25 + u * 2)); q.addColorStop(0, `rgba(255,226,150,${.50 * e})`); q.addColorStop(.22, `rgba(255,180,66,${.36 * e})`); q.addColorStop(.7, "rgba(255,140,30,0)"); g.globalAlpha = 1; g.fillStyle = q; g.fillRect(-R, -R, 2 * R, 2 * R); g.rotate(p.rot); for (let k = 0; k < 14; k++) { g.rotate(6.283 / 14); const w = .035 + .03 * ((k * 7) % 5) / 5; g.fillStyle = q; g.globalAlpha = .35; g.beginPath(); g.moveTo(0, 0); g.lineTo(R, -R * w); g.lineTo(R, R * w); g.fill(); } g.restore(); g.globalCompositeOperation = "source-over"; }
-        else if (p.k === "warm") { const e = Math.sin(Math.PI * u), q = g.createRadialGradient(p.x, p.y, 0, p.x, p.y, Math.hypot(W, H) * .95); q.addColorStop(0, `rgba(255,222,150,${.80 * e})`); q.addColorStop(.22, `rgba(255,176,70,${.42 * e})`); q.addColorStop(.62, "rgba(255,140,40,0)"); g.globalCompositeOperation = "screen"; g.globalAlpha = 1; g.fillStyle = q; g.fillRect(0, 0, W, H); g.globalCompositeOperation = "source-over"; }
-        else if (p.k === "rain") { if (p.y > p.end) { P.splice(i--, 1); if (p.z && P.length < 560) { P.push({ k: "ripple", x: p.x, y: p.end, t: 0, d: 0, vx: 0, vy: 0, g: 0, rot: 0, vr: 0, a: .22, r: 4 + 4 * p.z, life: .4 }); for (let q = 0; q < 2 * p.z; q++) P.push({ k: "drop", x: p.x, y: p.end, t: 0, d: 0, vx: rnd(-60, 60), vy: -rnd(50, 130) * p.z * .7, g: 620, rot: 0, vr: 0, a: .75, r: rnd(.6, 1.3), life: .3 }); } continue; } g.save(); g.translate(p.x, p.y); g.rotate(Math.atan2(-p.vx, p.vy)); g.drawImage(art("streak")[0], -[.9, 1.3, 1.9][p.z], -p.r, [1.8, 2.6, 3.8][p.z], p.r); g.restore(); }
-        else if (p.k === "bead") g.drawImage(art("bead")[0], p.x - p.r, p.y - p.r * 1.33, p.r * 2, p.r * 2.66);
-        else if (p.k === "drop") { g.fillStyle = "#dcecff"; g.beginPath(); g.arc(p.x, p.y, p.r, 0, 7); g.fill(); }
-        else if (p.k === "ripple") { g.strokeStyle = "#dcecff"; g.lineWidth = 1.1; g.beginPath(); g.ellipse(p.x, p.y, p.r * (.3 + .7 * u), p.r * (.3 + .7 * u) * .26, 0, 0, 7); g.stroke(); }
-        else if (p.k === "cool") { g.globalAlpha = .30 * Math.sin(Math.PI * Math.min(1, u * 1.05)); g.fillStyle = "#0a1c3c"; g.fillRect(0, 0, W, H); }
-        else if (p.k === "halo") { const e = (1 - u) ** 2, R = u ** .6 * Math.hypot(W, H) * .8; g.globalCompositeOperation = "lighter"; g.globalAlpha = 1; for (const [w, a] of [[26, .10], [10, .22], [3, .6]]) { g.strokeStyle = `rgba(255,220,140,${a * e})`; g.lineWidth = w; g.beginPath(); g.arc(p.x, p.y, R, 0, 7); g.stroke(); } g.globalCompositeOperation = "source-over"; }
-        else if (p.k === "laddu") { const near = p.low ? Math.max(0, 1 - (p.end - p.y) / 160) : 0; g.save(); g.globalAlpha *= .4 * near; g.fillStyle = "#02060f"; g.beginPath(); g.ellipse(p.x, p.end - p.r * .1, p.r * (.7 + .3 * near), p.r * .2, 0, 0, 7); g.fill(); g.restore(); if (p.y > p.end - p.r && p.vy > 0) { p.y = p.end - p.r; p.vy = p.b > 1 ? 0 : -p.vy * [.22, .3][p.b]; p.vx *= .8; p.vr *= .5; if (++p.b > 2) { p.vy = p.g = p.vx = p.vr = 0; } } g.save(); g.translate(p.x, p.y); g.rotate(p.rot); g.drawImage(p.img, -p.r, -p.r, p.r * 2, p.r * 2); g.restore(); }
-        else if (p.k === "paper") { const c = Math.cos(p.t * p.f + p.ph), l = 46 + 34 * Math.max(0, c) ** 3 + 12 * Math.abs(c); g.save(); g.translate(p.x + Math.sin(p.t * 2 + p.ph) * 14, p.y); g.rotate(p.rot); if (p.img) { g.globalAlpha *= .6; g.drawImage(p.img, -p.r, -p.r, p.r * 2, p.r * 2); } else if (p.curl) { g.strokeStyle = `hsl(${p.h},85%,${l}%)`; g.lineWidth = p.r * .7; g.beginPath(); g.moveTo(-p.r * 1.8, 0); g.bezierCurveTo(-p.r, -p.r * 1.6 * c, p.r, p.r * 1.6 * c, p.r * 1.8, 0); g.stroke(); } else { g.scale(1, c); const q = g.createLinearGradient(-p.r, 0, p.r, 0); q.addColorStop(0, `hsl(${p.h},85%,${Math.min(94, l + 10)}%)`); q.addColorStop(1, `hsl(${p.h},85%,${l - 14}%)`); g.fillStyle = q; g.fillRect(-p.r, -p.r * .55, p.r * 2, p.r * 1.1); } g.restore(); }
-        else if (p.k === "mist") g.drawImage(whiteC, p.x - p.r, p.y - p.r, p.r * 2, p.r * 2);
+        const p = P[i]; if (p.d > 0) { p.d -= dt; continue; } p.t += dt; const u = p.t / p.life;
+        if (u >= 1 || (p.k === "balloon" && p.y < -p.r * 4) || (p.k === "fly" && (p.x < -70 || p.x > W + 70)) || ((p.k === "paper" || p.k === "laddu") && p.y > H + 40)) { P.splice(i--, 1); continue; }
+        p.vy += p.g * dt; if (p.drag) { const d = Math.exp(-p.drag * dt); p.vx *= d; p.vy *= d; } p.x += p.vx * dt; p.y += p.vy * dt; p.rot += p.vr * dt; if (p.grow) p.r += p.grow * dt;
+        if (p.k === "rain" && p.y > p.end) { P.splice(i--, 1); if (p.z && P.length < 560) { P.push({ k: "ripple", x: p.x, y: p.end, t: 0, d: 0, vx: 0, vy: 0, g: 0, rot: 0, vr: 0, a: .22, r: 4 + 4 * p.z, life: .4 }); for (let q = 0; q < 2 * p.z; q++) P.push({ k: "drop", x: p.x, y: p.end, t: 0, d: 0, vx: rnd(-60, 60), vy: -rnd(50, 130) * p.z * .7, g: 620, rot: 0, vr: 0, a: .75, r: rnd(.6, 1.3), life: .3 }); } continue; }
+        g.globalAlpha = p.a * Math.min(1, (1 - u) * 4); draw[p.k](p, u, dt);
       }
       g.globalAlpha = 1; raf = P.length ? requestAnimationFrame(tick) : 0; if (!raf) { g.clearRect(0, 0, W, H); cv.style.display = "none"; }
     }
     const run = () => { if (!raf) { cv.style.display = "block"; last = performance.now(); raf = requestAnimationFrame(tick); } };
-    return { calm() { for (const p of P) if (!p.bye) { p.bye = 1; if (p.d > 0) p.life = 0; else if (p.k === "balloon" || p.k === "fly") { p.vx *= 2.2; p.vy *= 2.2; } else if (p.k === "paper") p.vy *= 1.7; else p.life = Math.min(p.life, p.t + .35); } }, go(k) { if (off || document.hidden) return; cv.style.display = "block"; size(); show[k](); run(); },
-      pop(x, y) { for (let i = P.length; i--;) { const p = P[i]; if (p.k === "balloon" && !(p.d > 0) && Math.hypot((p.px || p.x) - x, p.y - y) < p.r * 1.15) { P.splice(i, 1); burst(p.px || p.x, p.y, 14, 1); return true; } } return false; },
+    return { ready: () => Promise.all(Object.keys(SHEET).map(ready)).catch(e => console.warn("Pet effects:", e)),
+      calm() { for (const p of P) if (!p.bye) { p.bye = 1; if (p.d > 0) p.life = 0; else if (p.k === "balloon" || p.k === "fly") { p.vx *= 2.2; p.vy *= 2.2; } else if (p.k === "paper") p.vy *= 1.7; else p.life = Math.min(p.life, p.t + .35); } },
+      go(k, ...a) { if (off || document.hidden || (NEED[k] || []).concat(k === "free" ? ["balloon"] : []).some(s => !S[s] || !S[s].im)) return; cv.style.display = "block"; size(); show[k](...a); run(); },
+      pop(x, y) { for (let i = P.length; i--;) { const p = P[i]; if (p.k === "balloon" && !(p.d > 0) && Math.hypot((p.px || p.x) - x, p.y - y) < p.r * 1.15) { P.splice(i, 1); const X = p.px || p.x; add(1, () => ({ k: "flash", x: X, y: p.y, r: p.r * 1.3, life: .16 })); add(9, i => { const q = rnd(0, 6.283), v = rnd(150, 480); return { k: "tear", i: i % 4, c: p.c, x: X + Math.cos(q) * p.r * .5, y: p.y + Math.sin(q) * p.r * .5, vx: Math.cos(q) * v, vy: Math.sin(q) * v - 90, g: 900, drag: 1.6, r: p.r * rnd(.22, .5), rot: rnd(0, 6), vr: rnd(-12, 12), f: rnd(5, 14), life: rnd(.7, 1.2) }; }); burst(X, p.y, 8, .8); if (hear) hear("pop"); return true; } } return false; },
       clear() { P.length = 0; }, info: () => ({ n: P.length, off }) };
   }
+  // ── sounds: quiet, only after a tap or a drag, off with one button, and never over DIYAN's voice or the open mic ──
+  const Sounds = (() => {
+    const mic = document.getElementById("mic"), face = document.getElementById("face"), buf = {}, on = new Set(), lastAt = {}; let ac = null, out = null;
+    const muted = () => localStorage.getItem("diyan_pet_sound") === "off";
+    const busy = () => (mic && mic.classList.contains("live")) || (face && face.classList.contains("talking")) || !!(window.speechSynthesis && speechSynthesis.speaking);
+    const load = n => buf[n] || (buf[n] = fetch(`pet/snd/${n}.mp3`).then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).catch(() => { delete buf[n]; }));
+    const hush = () => { on.forEach(s => { try { s.stop(ac.currentTime + .06); } catch (e) {} }); on.clear(); };
+    const watch = new MutationObserver(() => { if (busy()) hush(); }); [mic, face].forEach(e => e && watch.observe(e, { attributes: true, attributeFilter: ["class"] }));
+    async function play(n, vol = .5, rate = 1) {
+      if (!ac || muted() || busy() || document.hidden) return; if (performance.now() - (lastAt[n] || -999) < 60) return; lastAt[n] = performance.now();
+      const b = await load(n); if (!b || muted() || busy()) return; const s = ac.createBufferSource(), v = ac.createGain(); s.buffer = b; s.playbackRate.value = rate; v.gain.value = vol; s.connect(v).connect(out); on.add(s); s.onended = () => on.delete(s); s.start();
+    }
+    const MOVE = {   // move -> [sound, seconds after the move starts (or "0+.2" = cue 0 plus .2), loudness]
+      clap: q => [...q.map(s => ["clap", s, .5]), ["giggle", q[0] + .5, .42], ["chime", q[0], .16]], peekaboo: q => [["peek", q[0], .5]], sneeze: q => [["achoo", q[0] - .1, .55]], cry: q => [["cry", q[0] - .2, .38], ["rain", q[0], .30], ["giggle", q[1] + .5, .45]],
+      sweet: q => [["yum", q[0] + .2, .45], ["drop", q[0] + 1.0, .40]], hero: q => [["hero", q[0] - .1, .42]], dance: q => [["laugh", q[0], .48], ...[0, 1, 2, 3, 4, 5, 6].map(i => ["step", q[0] + .1 + i * .33, .35])], butterfly: q => [["flutter", q[0], .42]], sleep_in: () => [["night", .6, .40]], wave: () => [["giggle", .4, .4]] };
+    return { muted, busy, play,
+      wake() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (!out) { out = ac.createGain(); out.gain.value = .55; out.connect(ac.destination); } if (ac.state === "suspended") ac.resume(); ["pop", "kiss", "lift", "land", "giggle", "clap"].forEach(load); } catch (e) { ac = null; } },
+      move(n, q, at) { hush(); if (MOVE[n] && (q.length || n === "sleep_in" || n === "wave")) MOVE[n](q).forEach(([s, t, v]) => at(Math.max(0, t), () => play(s, v))); },
+      toggle() { localStorage.setItem("diyan_pet_sound", muted() ? "on" : "off"); if (muted()) hush(); return muted(); }, hush };
+  })();
+  window.diyanPetSounds = Sounds;
   const BIG = { clap: "hearts", heart: "hearts", wave: "hearts", peekaboo: "kisses", kiss: "kisses", butterfly: "flock", hero: "burst", sweet: "laddus", dance: "confetti", sneeze: "mist", cry: "rain" };   // move -> what fills the window
 
   function Pet(id) {
-    const el = document.createElement("div"); el.className = "pet";
+    const room = document.createElement("div"); room.className = "petroom"; const el = document.createElement("div"); el.className = "pet";
     const me = PETS[id], HAS = me.clips.split(" "), ACTIONS = me.acts, sits = n => me.sit.includes(n);
-    el.innerHTML = `<div class="glow"></div><div class="shade"></div><div class="flip"><video muted playsinline></video><video muted playsinline></video></div><canvas class="fx"></canvas><i class="zz">z</i><i class="zz">z</i><i class="zz">Z</i><button class="hit" aria-label="${me.name}: tap to play"></button>`;
-    const tray = document.createElement("div"); tray.className = "pet-tray r";
-    const settle = () => { home().append(el, tray); hero.parentElement.classList.toggle("haspet", wide.matches); }; settle();
-    const flip = el.querySelector(".flip"), vids = [...el.querySelectorAll("video")], blobs = {}, t = { alive: true };
+    el.innerHTML = `<div class="glow"></div><div class="shade"></div><div class="lift"><svg viewBox="0 0 100 110"><g fill="none" stroke="rgba(255,240,245,.7)" stroke-width=".7"><path d="M31 46Q40 76 49 108"/><path d="M70 51Q60 80 51 108"/><path d="M51 26Q48 70 50 108"/></g></svg><i style="left:8%;top:8%;background-position:20% 33.3%"></i><i style="left:47%;top:13%;background-position:80% 66.6%;animation-delay:-1.1s"></i><i style="left:28%;top:-13%;background-position:46.6% 0;animation-delay:-.5s"></i></div><div class="flip"><video muted playsinline></video><video muted playsinline></video></div><canvas class="fx"></canvas><i class="zz">z</i><i class="zz">z</i><i class="zz">Z</i><button class="hit" aria-label="${me.name}: tap to play, drag to move"></button>`;
+    const tray = document.createElement("div"); tray.className = "pet-tray"; room.append(el, tray); document.body.append(room); hero.parentElement.classList.toggle("haspet", wide.matches);
+    const flip = el.querySelector(".flip"), hit = el.querySelector(".hit"), vids = [...el.querySelectorAll("video")], blobs = {}, t = { alive: true };
     vids.forEach(v => { v.muted = true; });
     const fx = Fx(el.querySelector(".fx")), glow = el.querySelector(".glow"); let cues = [], big = false;
     const sheet = document.createElement("canvas"); sheet.className = "petwin"; const night = document.createElement("div"); night.className = "petnight"; night.innerHTML = "<i class=shoot></i>"; let sky = false; document.body.append(night, sheet);
-    const mid = k => { const r = el.getBoundingClientRect(); return k ? r.top + r.height * .55 : r.left + r.width / 2; }, dface = hero.querySelector(".face") || hero, bar = document.querySelector(".bar"), win = Win(sheet, { x: () => mid(0), y: () => mid(1) - el.offsetHeight * .12, floor: () => bar ? bar.getBoundingClientRect().top : 0, keep: () => { const r = el.getBoundingClientRect(), w = r.width; return [{ left: r.left + w * .26, right: r.right - w * .26, top: r.top + w * .1, bottom: r.bottom }, dface.getBoundingClientRect()]; } });
+    const dface = hero.querySelector(".face") || hero, bar = document.querySelector(".bar"), chat = document.getElementById("chat"), barTop = () => bar ? bar.getBoundingClientRect().top : innerHeight;
+    const box = (px, py) => { const s = size() * deep(py); return { left: px - s * .19, right: px + s * .19, top: py - s * .82, bottom: py + 4 }; };
+    const win = Win(sheet, { x: () => x, y: () => y - size() * deep(y) * .46, floor: barTop, keep: () => [box(x, y), dface.getBoundingClientRect()] }, n => Sounds.play(n, n === "pop" ? .5 : .34, .92 + Math.random() * .16)); win.ready();
     const tap = e => win.pop(e.clientX, e.clientY);
-    let pose = "", front = 0, side = -1, x = 0, state = "", lastTouch = performance.now(), queue = null, seq = 0, bag = [], trayTimer = 0, lastBaby = "", moving = false;
+    let pose = "", front = 0, x = 0, y = 0, state = "", lastTouch = performance.now(), queue = null, seq = 0, bag = [], trayTimer = 0, lastBaby = "", moving = false, held = null, putAt = -1e9, rested = false;
     const clip = n => HAS.includes(n) ? n : "idle", rest = () => pose === "sit" && HAS.includes("sit") ? "sit" : "idle";
     const load = n => blobs[n] || (blobs[n] = fetch(`pet/${id}/${n}.webm`).then(r => { if (!r.ok) throw new Error(n); return r.blob(); }).then(b => URL.createObjectURL(b)).catch(e => { delete blobs[n]; throw e; }));
-    const size = () => el.offsetWidth, span = () => home().clientWidth;
-    const spot = s => s < 0 ? size() * 0.36 : span() - size() * 0.36;           // standing places: left and right of the face
-    const place = (px, ms, ease) => { x = px; el.style.transition = ms ? `transform ${ms}ms ${ease || "linear"}` : "none"; el.style.transform = `translateX(${Math.round(px - size() / 2)}px)`; };
+    // where he stands: x, y = the point between his feet on the screen. Lower on the screen is nearer to you, so he is a little bigger there.
+    const size = () => el.offsetWidth, deep = py => .84 + .30 * Math.max(0, Math.min(1, py / innerHeight));
+    const place = (px, py, ms, ease) => { x = px; y = py; const s = size(); el.style.transition = ms ? `transform ${ms}ms ${ease || "linear"}` : "none"; el.style.transform = `translate(${(px - s / 2).toFixed(1)}px,${(py - s * .942).toFixed(1)}px) scale(${deep(py).toFixed(3)})`; };
+    const inside = (px, py) => { const s = size() * deep(py); return [Math.max(s * .2, Math.min(innerWidth - s * .2, px)), Math.max(s * .84, Math.min(barTop() - 4, py))]; };
+    const homeSpot = side => { const r = (wide.matches ? hero.parentElement : hero).getBoundingClientRect(), s = size(); return inside(side < 0 ? r.left + s * .36 : r.right - s * .36, r.bottom - (wide.matches ? 8 : 2) - s * .058); };   // beside DIYAN's face; on a laptop the floor of the left panel
+    const saved = () => { try { const p = JSON.parse(localStorage.getItem("diyan_pet_at")); return p && inside(p[0] * innerWidth, p[1] * innerHeight); } catch (e) { return null; } };
+    // what he keeps clear of on his own walks: words, the message box, the buttons, and for standing also DIYAN's face
+    const blocks = () => { const R = []; document.querySelectorAll(".who,.side .acct,.langbtn,.bar,#status,.side .note").forEach(e => R.push(e.getBoundingClientRect())); if (chat) for (const m of chat.children) { if (m.classList.contains("empty")) { const r = document.createRange(); r.selectNodeContents(m); R.push(...r.getClientRects()); } else R.push(m.getBoundingClientRect()); } return R.filter(r => r.width && r.height); };
+    const free = (px, py, R) => { const b = box(px, py); return R.every(r => b.right + 6 < r.left || b.left - 6 > r.right || b.bottom + 4 < r.top || b.top - 4 > r.bottom); };
+    function wander() {   // a free place he can reach without crossing words or buttons
+      const W = blocks(), f = dface.getBoundingClientRect(), s = size();
+      for (let k = 0; k < 90; k++) { const [a, b] = inside(Math.random() * innerWidth, s + Math.random() * (barTop() - s)); if (Math.hypot(a - x, b - y) < s * .55 || !free(a, b, W.concat(f))) continue; let ok = true; for (let i = 1; i < 9 && ok; i++) ok = free(x + (a - x) * i / 9, y + (b - y) * i / 9 - (i > 1 && i < 8 ? 20 : 0), W); if (ok || k > 70 && !free(x, y, W)) return [a, b]; } return null; }
 
     // light and particles for a move, timed to the clip (cues = seconds in this pet's own clip)
     function light(n) {
-      cues.forEach(clearTimeout); cues = []; glow.className = "glow" + (n === "sleep" ? " night" : ""); el.classList.toggle("night", n === "sleep"); if (n === "sleep_in" && !sky) { sky = true; [["st", starry(innerWidth, innerHeight, 230)], ["st b", starry(innerWidth, innerHeight, 230)], ["moon", moon(150)]].forEach(([c, v]) => { v.className = c; night.prepend(v); }); } night.classList.toggle("on", n === "sleep" && big); hero.classList.toggle("petdim", n === "sleep" && big);
-      const wide = big && BIG[n]; if (big && n !== "sleep_out") win.calm(); if (n !== "sleep_in" && n !== "sleep") big = false;
+      cues.forEach(clearTimeout); cues = []; glow.className = "glow" + (n === "sleep" ? " night" : ""); el.classList.toggle("night", n === "sleep"); if (n === "sleep_in" && !sky) { sky = true; [["st", starry(innerWidth, innerHeight, 230)], ["st b", starry(innerWidth, innerHeight, 230)], ["moon", moon(116)]].forEach(([c, v]) => { v.className = c; night.prepend(v); }); } night.classList.toggle("on", n === "sleep" && big); hero.classList.toggle("petdim", n === "sleep" && big);
+      const loud = big && window.diyanPetSounds, wide = big && BIG[n]; if (loud) loud.move(n, me.cues[n] || [], (s, f) => cues.push(setTimeout(() => { if (t.alive) f(); }, s * 1000))); if (big && n !== "sleep_out") win.calm(); if (n !== "sleep_in" && n !== "sleep") big = false;
       const q = me.cues[n], at = (s, f) => cues.push(setTimeout(() => { if (t.alive) f(); }, s * 1000)), every = (a, b, step, f) => { for (let s = a; s < b; s += step) at(s, f); }, hue = (c, a, b) => { at(a, () => glow.className = "glow " + c); at(b, () => glow.className = "glow"); }; if (wide) { at(q ? q[0] : .4, () => win.go(wide)); if (n === "cry") at(q[1] + .3, () => win.go("sun")); } if (!q) return;
       const low = sits(n) ? .13 : 0;   // sitting, his hands and face are lower
       if (n === "clap") q.forEach(s => at(s, () => fx.go("spark", .5, .47 + low, 7)));
@@ -242,9 +305,6 @@
       if (n === "hero") { hue("gold", q[0], q[1]); every(q[0], q[1], .22, () => fx.go("mote", .5, .55, 5)); }
       if (n === "butterfly") every(q[0], q[1], .3, () => fx.go("mote", .56, .2, 2));
     }
-    async function swapTo(px) {   // a pet with no side-on run fades out in sparkles on one side and in on the other
-      el.classList.add("gone"); fx.go("spark", .5, .5, 14); await wait(240); if (!t.alive) return false; place(px, 0); await wait(120); fx.go("spark", .5, .5, 20); el.classList.remove("gone"); await wait(200); return t.alive;
-    }
     // show a move; resolves when it ends (loops never end by themselves)
     async function show(n, loop) {
       n = clip(n); const my = ++seq, url = await load(n); if (my !== seq || !t.alive) return false;
@@ -253,61 +313,89 @@
       await v.play().catch(() => {});
       if (v.requestVideoFrameCallback) await new Promise(r => { v.requestVideoFrameCallback(r); setTimeout(r, 500); });
       if (my !== seq || !t.alive) return false;
-      const now = sits(n) ? "sit" : "stand"; if (pose && pose !== now) { el.classList.add("swap"); fx.go("ring", .5, .46, 20); setTimeout(() => el.classList.remove("swap"), 260); } pose = now; el.classList.toggle("sit", now === "sit"); light(n);
+      const now = sits(n) ? "sit" : "stand"; if (pose && pose !== now) { el.classList.add("swap"); fx.go("ring", .5, .46, 20); setTimeout(() => el.classList.remove("swap"), 260); } pose = now; el.classList.toggle("sit", now === "sit"); el.classList.toggle("calm", n === "idle" || n === "sit" || n === "sleep"); light(n);
       v.classList.add("on"); old.classList.remove("on"); front = 1 - front; setTimeout(() => { if (vids[front] !== old) old.pause(); }, 60);
       if (loop) return true;
       return new Promise(r => { v.onended = () => r(my === seq); });
     }
     const wait = ms => new Promise(r => setTimeout(r, ms));
-    async function runTo(px) {
-      if (!HAS.includes("run")) return Math.abs(px - x) < 2 ? true : swapTo(px);   // crouch and first step (0.57 s), whole run cycles, last steps and a sway (0.87 s)
-      const d = px - x, s = size(), dir = Math.sign(d); if (Math.abs(d) < s * 0.55) { place(px, 0); return true; }
+    async function go(px, py) {   // his way there: side run if he has one, steps towards you if it is mostly downwards, else three balloons carry him
+      const dx = px - x, dy = py - y, s = size(); moving = true; let ok;
+      if (HAS.includes("run") && Math.abs(dx) > s * .6 && Math.abs(dy) < Math.abs(dx) * .3) ok = await runTo(px, py); else if (HAS.includes("walk") && dy > s * .3 && Math.abs(dx) < dy * .6) ok = await walkTo(px, py); else ok = await flyTo(px, py);
+      moving = false; el.classList.remove("running", "fly"); return ok;
+    }
+    async function runTo(px, py) {   // crouch and first step (0.57 s), whole run cycles, last steps and a sway (0.87 s)
+      const d = px - x, y0 = y, x0 = x, s = size() * deep(y), dir = Math.sign(d), at = q => y0 + (py - y0) * Math.abs((q - x0) / d);
       if (!await Promise.race([Promise.all(["run_in", "run", "run_out"].map(load)).then(() => true, () => false), wait(1500).then(() => false)])) return true;
-      const mid = Math.abs(d) - s * 0.46, n = Math.max(1, Math.round(mid / s / 0.84)), ms = Math.min(n * 800, Math.max(n * 414, mid / s / RUN_SPEED * 1000));
-      flip.style.transform = d > 0 ? "scaleX(-1)" : ""; moving = true; el.classList.add("running");
-      const p = show("run_in"), my = seq; setTimeout(() => { if (moving && my === seq) place(x + dir * s * 0.2, 390, "ease-in"); }, 170); let ok = await p;
-      if (ok) { ok = await show("run", true); vids[front].playbackRate = n * 600 / ms; place(x + dir * mid, ms); await wait(ms - 80); }
-      if (ok) { const q = show("run_out"); await wait(80); place(px, 600, "ease-out"); ok = await q; }
-      moving = false; el.classList.remove("running"); return ok;
+      const mid = Math.abs(d) - s * 0.46, n = Math.max(1, Math.round(mid / s / 0.84)), ms = Math.min(n * 800, Math.max(n * 414, mid / s / RUN_SPEED * 1000)), to = (q, m, e) => place(q, at(q), m, e);
+      flip.style.transform = d > 0 ? "scaleX(-1)" : ""; el.classList.add("running");
+      const p = show("run_in"), my = seq; setTimeout(() => { if (moving && my === seq) to(x + dir * s * 0.2, 390, "ease-in"); }, 170); let ok = await p;
+      if (ok) { ok = await show("run", true); vids[front].playbackRate = n * 600 / ms; to(x + dir * mid, ms); await wait(ms - 80); }
+      if (ok && moving) { const q = show("run_out"); await wait(80); to(px, 600, "ease-out"); ok = await q; }
+      flip.style.transform = ""; return ok;
     }
-    const face = () => { flip.style.transform = ""; };
-    async function wake() { el.classList.remove("asleep"); state = "waking"; const ok = await show("sleep_out"); el.classList.remove("lying"); return ok; }
-    async function sleep() {
-      side = x < span() / 2 ? -1 : 1; const near = side < 0 ? size() * 0.5 : span() - size() * 0.5; face(); if (me.lies) place(near, 260);
-      state = "sleep"; const p = show("sleep_in"); setTimeout(() => { if (state === "sleep" && me.lies) el.classList.add("lying"); }, 1500);
-      if (!await p) return false; el.classList.add("asleep"); return show("sleep", true);
+    async function walkTo(px, py) {   // small steps towards you
+      const ms = (py - y) / (size() * .27) * 1000; if (!await show("walk_in")) return false; if (!await show("walk", true)) return false; const my = seq; place(px, py, ms); await wait(ms); return my === seq && await show("walk_out");
     }
+    async function flyTo(px, py) {
+      const s = size(), far = Math.hypot(px - x, py - y), ms = Math.max(1500, far / (s * .62) * 1000); if (!await show("carry", true)) return false; const my = seq, on = () => my === seq && t.alive;
+      el.classList.add("fly"); await wait(420); if (!on()) return false; place(x, y - 24, 520, "ease-in-out"); await wait(520); if (!on()) return false;
+      place(px, py - 24, ms, "cubic-bezier(.45,.05,.4,1)"); await wait(ms); if (!on()) return false; place(px, py, 460, "ease-in"); await wait(460); if (!on()) return false;
+      el.classList.remove("fly"); win.go("free", x, y - s * deep(y) * .57, s * deep(y)); land(.5); return true;
+    }
+    function land(soft) { fx.go("dust", .5, .935, 7); flip.animate([{ transform: "none" }, { transform: `scale(${1 + .07 * soft},${1 - .08 * soft})`, offset: .3 }, { transform: `scale(${1 - .02 * soft},${1 + .03 * soft})`, offset: .62 }, { transform: "none" }], { duration: 380, easing: "ease-out" }); flip.style.transformOrigin = "50% 94%"; setTimeout(() => { flip.style.transformOrigin = ""; }, 390); }
+
+    // picked up with a finger or the mouse: he swings from the shoulders, laughs, and stays where he is put
+    function grab(e) {
+      const r = el.getBoundingClientRect(), k = r.width / size(); place(r.left + r.width / 2, r.top + r.height * .942, 0); Object.assign(held, { on: true, ox: x - held.x0, oy: y - held.y0, a: 0, va: 0 }); moving = false; queue = null; big = false; cues.forEach(clearTimeout); el.classList.remove("running", "fly", "asleep", "calm"); el.classList.add("held"); tray.classList.remove("open"); state = "held"; flip.style.transform = "";
+      Sounds.play("lift", .4); Sounds.play("giggle", .42); show("carry", true); let last = performance.now();
+      const step = now => { if (!held || !held.on || !t.alive) return; const dt = Math.min(.04, (now - last) / 1000); last = now; const [tx, ty] = inside(held.x + held.ox, held.y + held.oy), q = 1 - Math.exp(-dt * 22), nx = x + (tx - x) * q, v = (nx - x) / Math.max(dt, .004); held.va += (-held.a * 70 - held.va * 6 + Math.max(-1400, Math.min(1400, v)) * .9) * dt; held.a = Math.max(-26, Math.min(26, held.a + held.va * dt)); place(nx, y + (ty - y) * q, 0); flip.style.transform = `translateY(-10px) rotate(${held.a.toFixed(2)}deg)`; requestAnimationFrame(step); }; requestAnimationFrame(step);
+    }
+    async function drop() {
+      const a = held.a; held = null; const [px, py] = inside(x, y); place(px, py, 0); el.classList.remove("held"); flip.style.transform = ""; putAt = lastTouch = performance.now(); localStorage.setItem("diyan_pet_at", JSON.stringify([px / innerWidth, py / innerHeight]));
+      flip.animate([{ transform: `translateY(-10px) rotate(${a}deg)` }, { transform: `rotate(${a * .3}deg)`, easing: "ease-out" }], { duration: 130, easing: "ease-in" }).onfinish = () => { land(1); Sounds.play("land", .4); };
+      await wait(420); if (held || !t.alive) return; state = "put"; if (await show(Math.random() < .5 ? "clap" : rest())) { rested = false; next(); }
+    }
+    hit.onpointerdown = e => { if (e.button) return; e.preventDefault(); hit.setPointerCapture(e.pointerId); held = { on: false, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }; };
+    hit.onpointermove = e => { if (!held) return; held.x = e.clientX; held.y = e.clientY; if (!held.on && Math.hypot(held.x - held.x0, held.y - held.y0) > 8) { Sounds.wake(); grab(e); } };
+    hit.onpointerup = () => { if (!held) return; Sounds.wake(); if (held.on) drop(); else { held = null; tapped(); } };
+    hit.onpointercancel = () => { if (held && held.on) drop(); else held = null; };
+    hit.onclick = e => { if (e.detail === 0) { Sounds.wake(); tapped(); } }; hit.oncontextmenu = e => e.preventDefault();   // keyboard
+
+    async function wake() { el.classList.remove("asleep"); state = "waking"; return show("sleep_out"); }
+    async function sleep() { state = "sleep"; if (!await show("sleep_in")) return false; el.classList.add("asleep"); return show("sleep", true); }
     async function act(n) {   // one of the tap actions
       if (state === "sleep") { if (!await wake()) return; if (n === "sleep") return next(); }
       if (n === "sleep") { if (await sleep()) setTimeout(() => { if (state === "sleep" && performance.now() - lastTouch < NAP_AFTER) act("sleep"); }, 12000); return; }
-      face(); state = n; if (await show(n)) next();
+      state = n; if (await show(n)) { rested = false; next(); }
     }
-    async function next() {
-      if (!t.alive) return;
+    async function next() {   // on his own: a calm while after everything he does, then a little play or a walk
+      if (!t.alive || held) return;
       if (queue) { const q = queue; queue = null; return act(q); }
-      if (performance.now() - lastTouch > NAP_AFTER) return sleep();
-      const r = Math.random(); face();
-      if (r < 0.34 && !tray.classList.contains("open")) {   // never runs under the open buttons
-         state = "run"; side = -side; if (await runTo(spot(side))) { face(); return next(); } return; }
-      if (r < 0.68) { let b; let k = 0; do b = me.play[Math.random() * me.play.length | 0]; while (b === lastBaby || (k++ < 2 && sits(b) !== (pose === "sit")));  lastBaby = b; state = b; if (await show(b).catch(() => show(rest()))) next(); return; }
-      state = "idle"; if (await show(rest())) next();
+      const now = performance.now(); if (now - lastTouch > NAP_AFTER) return sleep();
+      if (!rested) { rested = true; state = "idle"; for (let i = pose === "sit" ? 4 : 1 + (Math.random() * 1.6 | 0); i--;) if (!await show(rest())) return; return next(); }
+      rested = false; const stay = now - putAt < STAY || tray.classList.contains("open"), to = !stay && Math.random() < .55 && wander();
+      if (to) { state = "walk"; if (await go(...to)) next(); return; }
+      let b, k = 0; do b = me.play[Math.random() * me.play.length | 0]; while (b === lastBaby || (k++ < 2 && sits(b) !== (pose === "sit"))); lastBaby = b; state = b; if (await show(b).catch(() => show(rest()))) next();
     }
     function tapped(n) {
-      lastTouch = performance.now(); big = true;
+      if (state === "sleep" && !n) n = ACTIONS[0][0]; lastTouch = performance.now(); big = true;
       if (!n) { if (!bag.length) bag = ACTIONS.map(a => a[0]).sort(() => Math.random() - 0.5); n = bag.pop(); if (n === state) n = bag.pop() || ACTIONS[0][0]; }
-      tray.className = "pet-tray open " + (x < span() / 2 ? "r" : "l"); clearTimeout(trayTimer); trayTimer = setTimeout(() => tray.classList.remove("open"), 8000);
-      if (moving) queue = n; else act(n);   // mid-run he finishes the run first, so a move never stops in front of DIYAN's face
+      const b = box(x, y), h = tray.offsetHeight, left = b.right + 100 > innerWidth; tray.style.left = (left ? Math.max(4, b.left - 92) : b.right + 10) + "px"; tray.style.top = Math.max(50, Math.min(barTop() - h - 8, (b.top + b.bottom - h) / 2)) + "px"; tray.style.transformOrigin = left ? "right" : "left";
+      tray.classList.add("open"); clearTimeout(trayTimer); trayTimer = setTimeout(() => tray.classList.remove("open"), 8000);
+      if (moving) queue = n; else act(n);   // on his way he first arrives
     }
-    for (const [n, icon, label] of ACTIONS) { const b = document.createElement("button"); b.textContent = icon; b.title = label; b.setAttribute("aria-label", label); b.onclick = e => { e.stopPropagation(); tapped(n); }; tray.appendChild(b); }
-    { const b = document.createElement("button"); b.className = "pick"; b.textContent = "Change pet"; b.onclick = e => { e.stopPropagation(); window.diyanPetChoose(); }; tray.appendChild(b); }
-    el.querySelector(".hit").onclick = e => { e.stopPropagation(); if (state === "sleep") { lastTouch = performance.now(); big = true; act(ACTIONS[0][0]); } else tapped(); };
-    const vis = () => { const v = vids[front]; if (document.hidden) v.pause(); else if (!v.ended) v.play().catch(() => {}); };
-    const fit = () => { if (el.parentElement !== home()) settle(); if (!moving) place(state === "sleep" && me.lies ? (side < 0 ? size() * 0.5 : span() - size() * 0.5) : spot(side), 0); };
+    const key = (txt, label, cls, f) => { const b = document.createElement("button"); b.textContent = txt; b.title = label; b.setAttribute("aria-label", label); if (cls) b.className = cls; b.onclick = e => { e.stopPropagation(); Sounds.wake(); f(b); }; tray.appendChild(b); return b; };
+    for (const [n, icon, label] of ACTIONS) key(icon, label, "", () => tapped(n));
+    const face = b => { b.textContent = Sounds.muted() ? "🔇 Sound off" : "🔊 Sound on"; b.setAttribute("aria-label", Sounds.muted() ? "Turn the pet's sounds on" : "Turn the pet's sounds off"); }; face(key("", "Sound", "pick", b => { Sounds.toggle(); face(b); })); key("Change pet", "Change pet", "pick", () => window.diyanPetChoose());
+    const vis = () => { const v = vids[front]; if (document.hidden) { v.pause(); Sounds.hush(); } else if (!v.ended) v.play().catch(() => {}); };
+    const fit = () => { hero.parentElement.classList.toggle("haspet", wide.matches); if (!moving && !held) place(...inside(...(saved() || (state === "" ? homeSpot(-1) : [x, y]))), 0); };
+    const words = new MutationObserver(() => setTimeout(() => { if (!t.alive || moving || held || performance.now() - putAt < STAY || state === "sleep" || free(x, y, blocks())) return; const to = wander() || homeSpot(x < innerWidth / 2 ? -1 : 1); state = "walk"; go(...to).then(ok => { if (ok) { rested = false; next(); } }); }, 500)); if (chat) words.observe(chat, { childList: true });   // new words where he stands: he makes room
     document.addEventListener("visibilitychange", vis); addEventListener("resize", fit); addEventListener("pointerdown", tap, { capture: true, passive: true });
-    t.stop = () => { t.alive = false; seq++; cues.forEach(clearTimeout); fx.stop(); win.clear(); removeEventListener("pointerdown", tap, { capture: true }); sheet.remove(); night.remove(); hero.classList.remove("petdim"); document.removeEventListener("visibilitychange", vis); removeEventListener("resize", fit); hero.parentElement.classList.remove("haspet"); el.remove(); tray.remove(); Object.values(blobs).forEach(p => p.then(u => URL.revokeObjectURL(u), () => {})); };
-    t.play = tapped; t.debug = () => ({ state, x, side, size: size(), clip: vids[front].currentTime, pose, fx: fx.info(), win: win.info() });
-    if (HAS.includes("run")) place(spot(-1) - size(), 0); else { place(spot(-1), 0); el.classList.add("gone"); }
-    load("idle").then(async () => { if (HAS.includes("run")) await runTo(spot(-1)); face(); state = me.hello; const p = show(me.hello).catch(() => show("idle")); setTimeout(() => { el.classList.remove("gone"); fx.go("spark", .5, .5, 18); }, HAS.includes("run") ? 0 : 350); if (await p) next();
+    t.stop = () => { t.alive = false; seq++; cues.forEach(clearTimeout); fx.stop(); win.clear(); Sounds.hush(); words.disconnect(); removeEventListener("pointerdown", tap, { capture: true }); sheet.remove(); night.remove(); hero.classList.remove("petdim"); document.removeEventListener("visibilitychange", vis); removeEventListener("resize", fit); hero.parentElement.classList.remove("haspet"); room.remove(); Object.values(blobs).forEach(p => p.then(u => URL.revokeObjectURL(u), () => {})); };
+    t.play = tapped; t.go = go; t.debug = () => ({ state, x, y, size: size(), clip: vids[front].currentTime, pose, moving, fx: fx.info(), win: win.info() });
+    place(...(saved() || homeSpot(-1)), 0); el.classList.add("gone");
+    load("idle").then(async () => { state = me.hello; const p = show(me.hello).catch(() => show("idle")); setTimeout(() => { el.classList.remove("gone"); fx.go("spark", .5, .5, 18); }, 350); if (await p) next();
       for (const n of HAS) await load(n).catch(() => {}); }).catch(e => { console.warn("Pet off:", e.message); t.stop(); });
     return t;
   }
