@@ -34,11 +34,11 @@
 .pet{position:absolute;left:0;top:0;width:var(--ps);height:var(--ps);transform-origin:50% 94.2%;will-change:transform}
 .pet.calm .flip{animation:petbreath 3.6s ease-in-out infinite;transform-origin:50% 94%}
 @keyframes petbreath{50%{transform:scale(1.004,1.012)}}
-.pet .lift{position:absolute;left:0;top:-62%;width:100%;height:110%;opacity:0;transform:translateY(34px) scale(.5);transform-origin:50% 100%;transition:opacity .25s,transform .5s cubic-bezier(.2,1.4,.4,1);pointer-events:none}
+.pet .lift{position:absolute;left:var(--gx,0%);top:calc(-62% + var(--gy,0%));width:100%;height:110%;opacity:0;transform:translateY(34px) scale(.5);transform-origin:50% 100%;transition:opacity .25s,transform .5s cubic-bezier(.2,1.4,.4,1);pointer-events:none}
 .pet.fly .lift{opacity:1;transform:none}.pet .lift svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
 .pet .lift i{position:absolute;width:46%;aspect-ratio:1;background:url(pet/fx/balloon.webp) 0 0/1600% 400%;transform-origin:50% 160%;animation:petsway 2.6s ease-in-out infinite alternate}
 @keyframes petsway{from{transform:rotate(-5deg)}to{transform:rotate(5deg)}}
-.pet.fly .flip{animation:petswing 2.6s ease-in-out infinite alternate;transform-origin:50% 8%}
+.pet.fly .flip{animation:petswing 2.6s ease-in-out infinite alternate;transform-origin:calc(50% + var(--gx,0%)) calc(8% + var(--gy2,0%))}
 @keyframes petswing{from{transform:rotate(3.5deg)}to{transform:rotate(-3.5deg)}}
 .pet.held .flip{transform-origin:50% 14%;transition:none}.pet.held .hit{cursor:grabbing}
 .pet.fly .shade,.pet.held .shade{opacity:.35;transform:translate(-50%,130%) scale(.8)}
@@ -257,7 +257,8 @@
 
   function Pet(id) {
     const room = document.createElement("div"); room.className = "petroom"; const el = document.createElement("div"); el.className = "pet";
-    const me = PETS[id], HAS = me.clips.split(" "), ACTIONS = me.acts, sits = n => me.sit.includes(n);
+    const me = PETS[id], HAS = me.clips.split(" "), ACTIONS = me.acts, sits = n => me.sit.includes(n), grip = me.grip ? [me.grip[0] - .5, me.grip[1] - .46] : [0, 0];   // grip = the fist that holds the balloon strings
+    if (me.grip) [["--gx", grip[0]], ["--gy", grip[1]], ["--gy2", me.grip[1] - .08]].forEach(([k, v]) => el.style.setProperty(k, v * 100 + "%"));
     el.innerHTML = `<div class="glow"></div><div class="shade"></div><div class="lift"><svg viewBox="0 0 100 110"><g fill="none" stroke="rgba(255,240,245,.7)" stroke-width=".7"><path d="M31 46Q40 76 49 108"/><path d="M70 51Q60 80 51 108"/><path d="M51 26Q48 70 50 108"/></g></svg><i style="left:8%;top:8%;background-position:20% 33.3%"></i><i style="left:47%;top:13%;background-position:80% 66.6%;animation-delay:-1.1s"></i><i style="left:28%;top:-13%;background-position:46.6% 0;animation-delay:-.5s"></i></div><div class="flip"><video muted playsinline></video><video muted playsinline></video></div><canvas class="fx"></canvas><i class="zz">z</i><i class="zz">z</i><i class="zz">Z</i><button class="hit" aria-label="${me.name}: tap to play, drag to move"></button>`;
     const tray = document.createElement("div"); tray.className = "pet-tray"; room.append(el, tray); document.body.append(room); hero.parentElement.classList.toggle("haspet", wide.matches);
     const flip = el.querySelector(".flip"), hit = el.querySelector(".hit"), vids = [...el.querySelectorAll("video")], blobs = {}, t = { alive: true };
@@ -282,9 +283,10 @@
     const blocks = () => { const R = []; document.querySelectorAll(".who,.side .acct,.langbtn,.bar,#status,.side .note").forEach(e => R.push(e.getBoundingClientRect())); if (chat) for (const m of chat.children) { if (m.classList.contains("empty")) { const r = document.createRange(); r.selectNodeContents(m); R.push(...r.getClientRects()); } else { const r = m.getBoundingClientRect(), c = chat.getBoundingClientRect(), top = Math.max(r.top, c.top), bottom = Math.min(r.bottom, c.bottom); if (bottom > top) R.push({ left: r.left, right: r.right, top, bottom, width: r.width, height: bottom - top }); } } return R.filter(r => r.width && r.height); };
     const free = (px, py, R) => { const b = box(px, py); return R.every(r => b.right + 6 < r.left || b.left - 6 > r.right || b.bottom + 4 < r.top || b.top - 4 > r.bottom); };
     // a free place, and a way there that crosses no words or buttons (floating, his balloons need room too). far = he may also just puff over
+    const runs = (dx, dy) => HAS.includes("run") && Math.abs(dx) > size() * .6 && Math.abs(dy) < Math.abs(dx) * .3;   // far enough to the side: he runs
     function wander(far) {
-      const W = blocks(), f = dface.getBoundingClientRect(), s = size(), open = (a, b, up) => { const q = box(a, b); q.top -= up; return W.every(r => q.right + 6 < r.left || q.left - 6 > r.right || q.bottom + 4 < r.top || q.top - 4 > r.bottom); }; let spare = null;
-      for (let k = 0; k < 140; k++) { const [a, b] = inside(Math.random() * innerWidth, s + Math.random() * (innerHeight - s)); if (Math.hypot(a - x, b - y) < s * .55 || !free(a, b, W.concat(f))) continue; spare = spare || [a, b]; const up = b - y > s * .3 && Math.abs(a - x) < (b - y) * .6 ? 0 : s * .62; let ok = true; for (let i = 0; i <= 16 && ok; i++) ok = open(x + (a - x) * i / 16, y + (b - y) * i / 16 - (up && 24), up); if (ok) return [a, b]; }
+      const W = blocks(), f = dface.getBoundingClientRect(), s = size(), open = (a, b, up) => { const q = box(a, b); q.top -= up; if (up) { q.left += Math.min(0, grip[0]) * s; q.right += Math.max(0, grip[0]) * s; } return W.every(r => q.right + 6 < r.left || q.left - 6 > r.right || q.bottom + 4 < r.top || q.top - 4 > r.bottom); }; let spare = null;
+      for (let k = 0; k < 140; k++) { const [a, b] = inside(Math.random() * innerWidth, s + Math.random() * (innerHeight - s)); if (Math.hypot(a - x, b - y) < s * .55 || !free(a, b, W.concat(f))) continue; spare = spare || [a, b]; const up = runs(a - x, b - y) || b - y > s * .3 && Math.abs(a - x) < (b - y) * .6 ? 0 : s * (.62 - grip[1]); const n = Math.ceil(Math.hypot(a - x, b - y) / 12); let ok = true; for (let i = 0; i <= n && ok; i++) ok = open(x + (a - x) * i / n, y + (b - y) * i / n - (up && 24), up); if (ok) return [a, b]; }
       return far && spare ? [...spare, "puff"] : null; }
     const home = () => { const W = blocks(), h = [homeSpot(-1), homeSpot(1)]; return h.find(p => free(...p, W)) || (wander(true) || h[0]).slice(0, 2); };   // too full everywhere: the edge beside DIYAN's face
     async function puffTo(px, py) { moving = true; fx.go("ring", .5, .46, 20); fx.go("spark", .5, .5, 14); el.classList.add("gone"); await wait(260); if (!t.alive || held) { el.classList.remove("gone"); return false; } place(px, py, 0); await wait(60); el.classList.remove("gone"); fx.go("ring", .5, .46, 20); moving = false; return true; }
@@ -297,7 +299,7 @@
       const low = sits(n) ? .13 : 0;   // sitting, his hands and face are lower
       if (n === "clap") q.forEach(s => at(s, () => fx.go("spark", .5, .47 + low, 7)));
       if (n === "peekaboo") { at(q[0], () => fx.go("ring", .5, .40 + low, 26)); hue("warm", q[0], q[0] + 1.4); }
-      if (n === "sneeze") at(q[0], () => { fx.go("mist", .5, (me.mouth || .34) + .02 + low, 18); el.classList.add("shake"); setTimeout(() => el.classList.remove("shake"), 320); });
+      if (n === "sneeze") at(q[0], () => { fx.go("mist", .5, me.nose || .36 + low, 18); el.classList.add("shake"); setTimeout(() => el.classList.remove("shake"), 320); });
       if (n === "dance") every(q[0], q[1], .3, () => fx.go("dust", .5, .935, 4));
       if (n === "sweet") { hue("warm", q[0] - .4, q[1] + 1.2); every(q[0], q[1], .22, () => fx.go("crumb", .5, me.mouth || .33, 3)); }
       if (n === "cry") { every(q[0], q[1], .24, () => fx.go("tear", .5, (me.eyes || [.042, .262])[1], (me.eyes || [.042, .262])[0])); hue("warm", q[1] + .4, q[1] + 2.4); at(q[1] + .5, () => fx.go("mote", .5, .4, 12)); }
@@ -320,7 +322,7 @@
     const wait = ms => new Promise(r => setTimeout(r, ms));
     async function go(px, py) {   // his way there: side run if he has one, steps towards you if it is mostly downwards, else three balloons carry him
       const dx = px - x, dy = py - y, s = size(); moving = true; let ok;
-      if (HAS.includes("run") && Math.abs(dx) > s * .6 && Math.abs(dy) < Math.abs(dx) * .3) ok = await runTo(px, py); else if (HAS.includes("walk") && dy > s * .3 && Math.abs(dx) < dy * .6) ok = await walkTo(px, py); else ok = await flyTo(px, py);
+      if (runs(dx, dy)) ok = await runTo(px, py); else if (HAS.includes("walk") && dy > s * .3 && Math.abs(dx) < dy * .6) ok = await walkTo(px, py); else ok = await flyTo(px, py);
       moving = false; el.classList.remove("running", "fly"); return ok;
     }
     async function runTo(px, py) {   // crouch and first step (0.57 s), whole run cycles, last steps and a sway (0.87 s)
@@ -340,7 +342,7 @@
       const s = size(), far = Math.hypot(px - x, py - y), ms = Math.max(1500, far / (s * .62) * 1000); if (!await show("carry", true)) return false; const my = seq, on = () => my === seq && t.alive;
       el.classList.add("fly"); await wait(420); if (!on()) return false; place(x, y - 24, 520, "ease-in-out"); await wait(520); if (!on()) return false;
       place(px, py - 24, ms, "cubic-bezier(.45,.05,.4,1)"); await wait(ms); if (!on()) return false; place(px, py, 460, "ease-in"); await wait(460); if (!on()) return false;
-      el.classList.remove("fly"); win.go("free", x, y - s * deep(y) * .57, s * deep(y)); land(.5); return true;
+      el.classList.remove("fly"); win.go("free", x + grip[0] * s * deep(y), y - s * deep(y) * (.57 - grip[1]), s * deep(y)); land(.5); return true;
     }
     function land(soft) { fx.go("dust", .5, .935, 7); flip.animate([{ transform: "none" }, { transform: `scale(${1 + .07 * soft},${1 - .08 * soft})`, offset: .3 }, { transform: `scale(${1 - .02 * soft},${1 + .03 * soft})`, offset: .62 }, { transform: "none" }], { duration: 380, easing: "ease-out" }); flip.style.transformOrigin = "50% 94%"; setTimeout(() => { flip.style.transformOrigin = ""; }, 390); }
 
