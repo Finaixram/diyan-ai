@@ -6,7 +6,7 @@
 (function () {
   "use strict";
   let PETS = {};   // from pet/pets.json
-  const RUN_SPEED = 1.4;                 // pet heights-of-frame per second, matched to his steps so the feet don't slide
+  const RUN = { near: .6, far: 99, start: .17, first: 390, step: .2, last: 600, stop: .26, stride: .84, cycle: 600, quick: 414, slow: 800, speed: 1.4, rate: 1 };   // the side run, in pet sizes and ms, matched to his steps so the feet don't slide; a pet can bring its own "gait"
   const NAP_AFTER = 90000;               // no touch for this long: he falls asleep (this also rests the phone)
   const STAY = 180000;                   // put down by hand: he stays there this long before he walks off on his own
   const pick = () => { const p = localStorage.getItem("diyan_pet"); return p === "off" || PETS[p] ? p : Object.keys(PETS)[0]; };
@@ -40,7 +40,7 @@
 .pet .flip{position:absolute;inset:0}
 .pet video{position:absolute;inset:0;width:100%;height:100%;opacity:0;pointer-events:none}
 .pet video.on{opacity:1}
-.pet.swap video{transition:opacity .1s}.pet.gone .flip{opacity:0;transform:scale(.86)}.pet.gone .shade{opacity:0}.pet .flip{transition:opacity .2s}.pet.gone .hit{pointer-events:none}
+.pet.gone .flip{opacity:0;transform:scale(.86)}.pet.gone .shade{opacity:0}.pet .flip{transition:opacity .2s}.pet.gone .hit{pointer-events:none}
 .pet .fx{position:absolute;left:-30%;top:-22%;width:160%;height:140%;pointer-events:none}
 .pet .glow{position:absolute;inset:-14% -22% -4%;border-radius:50%;opacity:0;transition:opacity .6s;pointer-events:none}
 .pet .glow.warm{opacity:1;background:radial-gradient(closest-side,rgba(255,190,90,.42),rgba(255,150,50,.14) 60%,transparent)}
@@ -106,6 +106,7 @@
       ring(x, y, n) { for (let i = 0; i < n; i++) { const q = i / n * 6.283 + rnd(-.1, .1), v = rnd(.30, .52); add({ k: "spark", x: x + Math.cos(q) * .21, y: y + Math.sin(q) * .30, vx: Math.cos(q) * v, vy: Math.sin(q) * v, drag: 2.6, r: rnd(.016, .036), life: rnd(.45, .85), tw: rnd(8, 16), rot: rnd(0, 1.5), c: i % 3 ? "gold" : "white" }); } },
       dust(x, y, n) { for (let i = 0; i < n; i++) add({ k: "dust", x: x + rnd(-.08, .08), y: y + rnd(-.01, .01), vx: rnd(-.22, .22), vy: rnd(-.10, -.02), drag: 2.4, r: rnd(.03, .055), grow: .11, a: rnd(.22, .38), life: rnd(.5, .9) }); },
       mist(x, y, n) { for (let i = 0; i < n; i++) add({ k: "mist", x, y, vx: rnd(-.34, .34), vy: rnd(.02, .34), drag: 3, r: rnd(.018, .05), grow: .12, a: rnd(.25, .5), life: rnd(.4, .8) }); },
+      cloud(x, y, n) { for (let i = 0; i < n; i++) add({ k: "mist", x: x + rnd(-.14, .14), y: y + rnd(-.26, .30), vx: rnd(-.16, .16), vy: rnd(-.14, .02), drag: 2, r: rnd(.11, .19), grow: .10, a: rnd(.55, .85), life: rnd(.45, .75) }); },   // big enough to hide him while he sits down or gets up
       crumb(x, y, n) { for (let i = 0; i < n; i++) add({ k: "crumb", x: x + rnd(-.05, .05), y, vx: rnd(-.14, .14), vy: rnd(-.16, .02), g: 1.5, r: rnd(.006, .012), life: 1.3, floor: .935 }); },
       tear(x, y, w) { for (const s of [-1, 1]) add({ k: "tear", x: x + s * w, y, vx: s * rnd(.012, .03), vy: .04, g: .75, r: rnd(.0045, .007), life: 1.7, floor: .94 }); },
       mote(x, y, n) { for (let i = 0; i < n; i++) add({ k: "spark", x: x + rnd(-.3, .3), y: y + rnd(-.3, .3), vx: rnd(-.03, .03), vy: rnd(-.16, -.05), r: rnd(.010, .024), life: rnd(.9, 1.7), tw: rnd(4, 9), rot: 0, c: "gold" }); }
@@ -180,8 +181,8 @@
   }
   // ── the glass of the screen: he comes up to it. A track goes with the clip: how far away he is in every picture, so he grows as in real life ──
   function Glass(tr, W, H, x, y, s, touch, holes = []) {   // x, y = where his feet are now, s = his size there, touch = his own prints: rows = palm, knuckles, nose and cheeks; columns = five steps of drying, holes = the message box and its buttons [x, y, w, h, r]: they shine through him, so they are always found
-    const U0 = .342857, D0 = tr.d[0], N = tr.d.length, dm = Math.min(...tr.d), k0 = s / U0, kn = Math.max(1, Math.min(tr.fit[0] * W / tr.fit[1], tr.fit[2] * H / tr.fit[3]) / k0), X0 = x, Y0 = y - s * .442, Cx = W / 2, Cy = i => tr.look[1] * H + (tr.top ? tr.top[i] : tr.look[0]) * k0 * kn, rnd = (a, b) => a + Math.random() * (b - a);
-    const near = i => (1 / tr.d[i] - 1 / D0) / (1 / dm - 1 / D0), at = i => { i = Math.max(0, Math.min(N - 1, i)); const q = (D0 - tr.d[i]) / (D0 - dm), k = k0 * kn ** q, g = D0 / tr.d[i] * (1 - q); return { k, x: Cx + (X0 - Cx) * g, y: Cy(i) + (Y0 - Cy(i)) * g }; }, on = (i, u) => { const a = at(i); return [a.x + u[0] * a.k, a.y - u[1] * a.k, a.k]; };
+    const F = tr.fps || 30, U0 = .342857, D0 = tr.d[0], N = tr.d.length, dm = Math.min(...tr.d), k0 = s / U0, kn = Math.max(1, Math.min(tr.fit[0] * W / tr.fit[1], tr.fit[2] * H / tr.fit[3]) / k0), X0 = x, Y0 = y - s * .442, Cx = W / 2, Cy = i => tr.look[1] * H + (tr.top ? tr.top[i] : tr.look[0]) * k0 * kn, rnd = (a, b) => a + Math.random() * (b - a);
+    const near = i => Math.max(0, (1 / tr.d[i] - 1 / D0) / (1 / dm - 1 / D0)) * (tr.show ? tr.show[i] : 1), at = i => { i = Math.max(0, Math.min(N - 1, i)); const q = (D0 - tr.d[i]) / (D0 - dm), k = k0 * kn ** q, g = D0 / tr.d[i] * (1 - q); return { k, x: Cx + (X0 - Cx) * g, y: Cy(i) + (Y0 - Cy(i)) * g }; }, on = (i, u) => { const a = at(i); return [a.x + u[0] * a.k, a.y - u[1] * a.k, a.k]; };
     let fogC = null, blob = null, wiped = 0; const soft = (g, x, y, a, b, r, c) => { g.save(); g.translate(x, y); g.rotate(r); g.scale(a, b); const q = g.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, `rgba(${c},1)`); q.addColorStop(.62, `rgba(${c},.75)`); q.addColorStop(1, `rgba(${c},0)`); g.fillStyle = q; g.fillRect(-1, -1, 2, 2); g.restore(); };
     const breath = () => canvas(384, 384, g => { g.scale(1.5, 1.5);   // thin haze with a ragged edge and tiny beads of water, brightest at the rim, clearest in the middle
       for (let i = 0; i < 210; i++) { const q = rnd(0, 6.283), r = Math.sqrt(Math.random()) * 86, z = rnd(14, 40) * (1 - r / 190); g.globalAlpha = .055 + .03 * r / 86; soft(g, 128 + Math.cos(q) * r, 128 + Math.sin(q) * r * .92, z, z, 0, "232,241,250"); }
@@ -189,9 +190,9 @@
     const LIFE = [8.5, 5, 6], print = (g, [x, y, k], q, row, span, m, v) => {   // a greasy print on the pane: there from the first touch, then it dries unevenly, finger tips last
       const L = LIFE[row], c = touch.width / 5, r = touch.height / 3, u = Math.max(0, (q - 1.4) / (L - 1.4)) * 4, n = Math.min(4, u | 0), z = span * k, a = row === 1 ? Math.min(1, Math.max(0, q - .1) * 7) : Math.min(1, .25 + q * .9); g.save(); g.translate(x, y); g.scale(m, 1);
       for (const [i, w] of [[n, 1 - (u - n)], [n + 1, u - n]]) if (i < 5 && w > .01) { g.globalAlpha = a * w * v; g.drawImage(touch, i * c, row * r, c, r, -z / 2, -z / 2, z, z); } g.restore(); };
-    return { on, at, near, N,
+    return { on, at, near, N, F,
       draw(g, im, i, t) {   // t = seconds since the clip began; after the last picture only what is left on the glass
-        g.clearRect(0, 0, W, H); const T = q => t - q / 30, live = im && i < N;
+        g.clearRect(0, 0, W, H); const T = q => t - q / F, live = im && i < N, thin = live && tr.haze ? 1 - (1 - tr.haze) * near(i) : 1;   // haze: his face stays clear while he is right behind his own breath
         if (live) {
           const n = near(i), { k, x, y } = at(i), w = tr.w[i] * k, h = w * tr.r; g.globalAlpha = tr.dim * Math.min(1, n * 1.6); g.fillStyle = "#020614"; g.fillRect(0, 0, W, H);
           const [fx, fy] = on(i, [0, tr.g[i]]), z = k * .21 / tr.d[i]; if (fy < H + z) { g.globalAlpha = .62 * (1 - .4 * n); soft(g, fx, fy, z, z * .20, 0, "0,0,0"); }
@@ -199,14 +200,14 @@
           const sx = 1 + .13 * e, sy = 1 - .06 * e, [hx, hy] = tr.big ? on(tr.hit[0], tr.at[0]) : [x, y]; g.drawImage(im, hx + (x - w / 2 - hx) * sx, hy + (y - tr.v[i] * k - h / 2 - hy) * sy, w * sx, h * sy);
         }
         tr.hit.forEach((h, n) => { const [x, y, k] = on(h, tr.at[n]); for (let j = 0; j < 3; j++) { const q = (T(h) - j * .075) / .75; if (q <= 0 || q >= 1) continue; const r = k * (.03 + (tr.big ? .62 : .30) * (1 - (1 - q) ** 2)), m = (1 - q) ** 1.7 * (1 - j * .28) * Math.min(1, tr.px[n] / 9); for (const [d, c, a, w] of [[0, "255,255,255", .55, 2.6], [3, "8,20,60", .38, 3], [-4, "190,220,255", .22, 5]]) { g.globalAlpha = Math.min(1, a * m); g.strokeStyle = `rgb(${c})`; g.lineWidth = w; g.beginPath(); g.arc(x, y, Math.max(1, r + d), 0, 6.283); g.stroke(); } } });   // rings run out through the pane from the very spot
-        if (touch) for (const [from, i, u, m, row, span] of tr.prints || []) { const q = T(from); if (q > 0 && q < LIFE[row]) print(g, on(i, u), q, row, span, m, (row === 1 ? .7 : .92) - .40 * (live ? Math.min(1, near(i)) : 0)); }
+        if (touch) for (const [from, i, u, m, row, span] of tr.prints || []) { const q = T(from); if (q > 0 && q < LIFE[row]) print(g, on(i, u), q, row, span, m, ((row === 1 ? .7 : .92) - .40 * (live ? Math.min(1, near(i)) : 0)) * (row === 2 ? thin : 1)); }
         if (tr.fog && T(tr.fog[0]) > 0) {   // his warm breath on the glass, wider than his face and a little to one side so it never looks like a beard; his palm wipes it off and the rest dries
-          const [a, b, wa, wb] = tr.fog, q = T(a), end = (wb - a) / 30, life = end + .45, D = .5; if (q < life) {
+          const [a, b, wa, wb] = tr.fog, q = T(a), end = (wb - a) / F, life = end + .45, D = .5; if (q < life) {
             if (!fogC) { fogC = canvas(Math.ceil(W * D), Math.ceil(H * D), () => {}); blob = breath(); } const f = fogC.getContext("2d"), [x, y, k] = on(b, tr.mouth), r = k * (tr.puff || .33) * (1 - (1 - Math.min(1, q / .7)) ** 3) * (1 - .22 * Math.max(0, (q - 1.2) / (end - 1.2))); f.setTransform(D, 0, 0, D, 0, 0); f.globalCompositeOperation = "source-over"; f.clearRect(0, 0, W, H); f.drawImage(blob, x + k * .05 - r * 1.35, y + k * .035 - r * 1.2, r * 2.7, r * 2.4);
-            const m = Math.min(wb, Math.floor(t * 30)); if (m > wa) { f.globalCompositeOperation = "destination-out"; f.lineCap = f.lineJoin = "round"; for (const [z, a, o] of [[.40, .22, -.02], [.33, .28, -.02], [.27, .36, -.01], [.20, .5, 0], [.14, .6, 0]]) { f.strokeStyle = `rgba(0,0,0,${a})`; f.lineWidth = k * z; f.beginPath(); for (let j = wa; j <= m; j++) { const [x, y] = on(j, tr.palm[j - wa]); f[j > wa ? "lineTo" : "moveTo"](x, y + k * o); } f.stroke(); } }
-            g.globalAlpha = .52 * Math.min(1, (life - q) / .45); g.drawImage(fogC, 0, 0, W, H); } }
+            const m = Math.min(wb, Math.floor(t * F)); if (m > wa) { f.globalCompositeOperation = "destination-out"; f.lineCap = f.lineJoin = "round"; for (const [z, a, o] of [[.40, .22, -.02], [.33, .28, -.02], [.27, .36, -.01], [.20, .5, 0], [.14, .6, 0]]) { f.strokeStyle = `rgba(0,0,0,${a})`; f.lineWidth = k * z; f.beginPath(); for (let j = wa; j <= m; j++) { const [x, y] = on(j, tr.palm[j - wa]); f[j > wa ? "lineTo" : "moveTo"](x, y + k * o); } f.stroke(); } }
+            g.globalAlpha = .52 * Math.min(1, (life - q) / .45) * thin; g.drawImage(fogC, 0, 0, W, H); } }
         if (live) { g.globalCompositeOperation = "destination-out"; g.globalAlpha = .62 * Math.min(1, near(i) * 1.4); g.fillStyle = "#000"; const z = 1 + .032 * near(i); for (const [x, y, w, h, r] of holes) { g.beginPath(); g.roundRect(W / 2 + (x - W / 2) * z, H / 2 + (y - H / 2) * z, w * z, h * z, r * z); g.fill(); } g.globalCompositeOperation = "source-over"; }
-        g.globalAlpha = 1; return live || t < N / 30 + (tr.after || 0);
+        g.globalAlpha = 1; return live || t < N / F + (tr.after || 0);
       } };
   }
   // the whole window answers a knock like a pane in its frame: pushed in, springs back out, settles. L = [[when (ms), how hard 0..15], ...]; z = in (-) and out (+), as a share of its size
@@ -330,7 +331,7 @@
     }
     const MOVE = {   // move -> [sound, seconds after the move starts (or "0+.2" = cue 0 plus .2), loudness]
       clap: q => [...q.map(s => ["clap", s, .5]), ["giggle", q[0] + .5, .42], ["chime", q[0], .16]], peekaboo: q => [["peek", q[0], .5]], sneeze: q => [["achoo", q[0] - .1, .55]], cry: q => [["cry", q[0] - .2, .38], ["rain", q[0], .30], ["giggle", q[1] + .5, .45]],
-      sweet: q => [["yum", q[0] + .2, .45], ["drop", q[0] + 1.0, .40]], hero: q => [["hero", q[0] - .1, .42]], dance: q => [["laugh", q[0], .48], ...Array.from({ length: Math.ceil((q[1] - q[0] - .1) / .33) }, (_, i) => ["step", q[0] + .1 + i * .33, .35])], butterfly: q => [["flutter", q[0], .42]], sleep_in: () => [["night", .6, .40]], wave: () => [["giggle", .4, .4]] };
+      sweet: q => [["yum", q[0] + .2, .45], ["drop", q[0] + 1.0, .40]], hero: q => [["hero", q[0] - .1, .42]], dance: q => [["laugh", q[0], .48], ...Array.from({ length: Math.ceil((q[1] - q[0] - .1) / .33) }, (_, i) => ["step", q[0] + .1 + i * .33, .35])], butterfly: q => [["flutter", q[0], .42]], sleep_in: () => [["night", .6, .40]], wave: () => [["giggle", .4, .4]], think: q => [["chime", q[0], .34], ["giggle", q[0] + .25, .36]], yawn: q => [["yawn", q[0], .4]] };
     // exact: starts after `ahead` seconds by the sound card's own clock, a little earlier by what the speaker lags behind
     function at(n, ahead, vol = .5, rate = 1) { if (!ac || muted() || busy() || document.hidden) return; load(n).then(b => { if (!b || muted()) return; const s = ac.createBufferSource(), v = ac.createGain(); s.buffer = b; s.playbackRate.value = rate; v.gain.value = vol; s.connect(v).connect(out); on.add(s); s.onended = () => on.delete(s); s.start(Math.max(ac.currentTime, asked + ahead - (ac.outputLatency || ac.baseLatency || 0))); }); const asked = ac.currentTime; }
     return { muted, busy, play, at,
@@ -370,7 +371,7 @@
     const blocks = () => { const R = []; document.querySelectorAll(".who,.side .acct,.langbtn,.bar,#status,.side .note").forEach(e => R.push(e.getBoundingClientRect())); if (chat) for (const m of chat.children) { if (m.classList.contains("empty")) { const r = document.createRange(); r.selectNodeContents(m); R.push(...r.getClientRects()); } else { const r = m.getBoundingClientRect(), c = chat.getBoundingClientRect(), top = Math.max(r.top, c.top), bottom = Math.min(r.bottom, c.bottom); if (bottom > top) R.push({ left: r.left, right: r.right, top, bottom, width: r.width, height: bottom - top }); } } return R.filter(r => r.width && r.height); };
     const free = (px, py, R) => { const b = box(px, py); return R.every(r => b.right + 6 < r.left || b.left - 6 > r.right || b.bottom + 4 < r.top || b.top - 4 > r.bottom); };
     // a free place, and a way there that crosses no words or buttons (floating, his balloons need room too). far = he may also just puff over
-    const runs = (dx, dy) => HAS.includes("run") && Math.abs(dx) > size() * .6 && Math.abs(dy) < Math.abs(dx) * .3;   // far enough to the side: he runs
+    const gait = { ...RUN, ...me.gait }, runs = (dx, dy) => HAS.includes("run") && Math.abs(dx) > size() * gait.near && Math.abs(dx) < size() * gait.far && Math.abs(dy) < Math.abs(dx) * .3;   // far enough to the side: he runs
     function wander(far) {
       const W = blocks(), f = dface.getBoundingClientRect(), s = size(), open = (a, b, up) => { const q = box(a, b); q.top -= up; if (up) { q.left += Math.min(0, grip[0]) * s; q.right += Math.max(0, grip[0]) * s; } return W.every(r => q.right + 6 < r.left || q.left - 6 > r.right || q.bottom + 4 < r.top || q.top - 4 > r.bottom); }; let spare = null;
       for (let k = 0; k < 140; k++) { const [a, b] = inside(Math.random() * innerWidth, s + Math.random() * (innerHeight - s)); if (Math.hypot(a - x, b - y) < s * .55 || !free(a, b, W.concat(f))) continue; spare = spare || [a, b]; const up = runs(a - x, b - y) || b - y > s * .3 && Math.abs(a - x) < (b - y) * .6 ? 0 : s * (.80 - grip[1]); const n = Math.ceil(Math.hypot(a - x, b - y) / 12); let ok = true; for (let i = 0; i <= n && ok; i++) ok = open(x + (a - x) * i / n, y + (b - y) * i / n - (up && 24), up); if (ok) return [a, b]; }
@@ -386,10 +387,11 @@
       const low = sits(n) ? .13 : 0;   // sitting, his hands and face are lower
       if (n === "clap") q.forEach(s => at(s, () => fx.go("spark", .5, .47 + low, 7)));
       if (n === "peekaboo") { at(q[0], () => fx.go("ring", .5, .40 + low, 26)); hue("warm", q[0], q[0] + 1.4); }
-      if (n === "sneeze") at(q[0], () => { fx.go("mist", .5, me.nose || .36 + low, 18); el.classList.add("shake"); setTimeout(() => el.classList.remove("shake"), 320); });
+      if (n === "sneeze") at(q[0], () => { if (me.nose !== 0) fx.go("mist", .5, me.nose || .36 + low, 18); el.classList.add("shake"); setTimeout(() => el.classList.remove("shake"), 320); });
       if (n === "dance") every(q[0], q[1], .3, () => fx.go("dust", .5, .935, 4));
       if (n === "sweet") { hue("warm", q[0] - .4, q[1] + 1.2); every(q[0], q[1], .22, () => fx.go("crumb", .5, me.mouth || .33, 3)); }
       if (n === "cry") { every(q[0], q[1], .24, () => fx.go("tear", .5, (me.eyes || [.042, .262])[1], (me.eyes || [.042, .262])[0])); hue("warm", q[1] + .4, q[1] + 2.4); at(q[1] + .5, () => fx.go("mote", .5, .4, 12)); }
+      if (n === "think") { hue("warm", q[0], q[0] + 1.3); at(q[0], () => { fx.go("spark", .35, .38, 14); fx.go("ring", .5, .3, 14); }); }   // the idea comes
       if (n === "hero") { hue("gold", q[0], q[1]); every(q[0], q[1], .22, () => fx.go("mote", .5, .55, 5)); }
       if (n === "butterfly") every(q[0], q[1], .3, () => fx.go("mote", .56, .2, 2));
     }
@@ -401,8 +403,8 @@
       await v.play().catch(() => {});
       if (v.requestVideoFrameCallback) await new Promise(r => { v.requestVideoFrameCallback(r); setTimeout(r, 500); });
       if (my !== seq || !t.alive) return false;
-      const now = sits(n) ? "sit" : "stand"; if (pose && pose !== now) { el.classList.add("swap"); fx.go("ring", .5, .46, 20); setTimeout(() => el.classList.remove("swap"), 260); } pose = now; el.classList.toggle("sit", now === "sit"); el.classList.toggle("calm", n === "idle" || n === "sit" || n === "sleep"); light(n);
-      v.classList.add("on"); old.classList.remove("on"); front = 1 - front; setTimeout(() => { if (vids[front] !== old) old.pause(); }, 60);
+      const now = sits(n) ? "sit" : "stand"; const hop = pose && pose !== now; if (hop) { fx.go("cloud", .5, .56, 18); fx.go("ring", .5, .46, 20); await wait(90); el.classList.add("gone"); await wait(150); if (my !== seq || !t.alive) { el.classList.remove("gone"); return false; } v.currentTime = 0; } pose = now; el.classList.toggle("sit", now === "sit"); el.classList.toggle("calm", n === "idle" || n === "sit" || n === "sleep"); light(n);
+      v.classList.add("on"); old.classList.remove("on"); if (hop) el.classList.remove("gone"); front = 1 - front; setTimeout(() => { if (vids[front] !== old) old.pause(); }, 60);
       if (loop) return true;
       return new Promise(r => { v.onended = () => r(my === seq); });
     }
@@ -412,14 +414,14 @@
       if (runs(dx, dy)) ok = await runTo(px, py); else if (HAS.includes("walk") && dy > s * .3 && Math.abs(dx) < dy * .6) ok = await walkTo(px, py); else ok = await flyTo(px, py);
       moving = false; el.classList.remove("running", "fly"); return ok;
     }
-    async function runTo(px, py) {   // crouch and first step (0.57 s), whole run cycles, last steps and a sway (0.87 s)
+    async function runTo(px, py) {   // turn and first step, whole cycles, last steps and turn back
       const d = px - x, y0 = y, x0 = x, s = size() * deep(y), dir = Math.sign(d), at = q => y0 + (py - y0) * Math.abs((q - x0) / d);
       if (!await Promise.race([Promise.all(["run_in", "run", "run_out"].map(load)).then(() => true, () => false), wait(1500).then(() => false)])) return true;
-      const mid = Math.abs(d) - s * 0.46, n = Math.max(1, Math.round(mid / s / 0.84)), ms = Math.min(n * 800, Math.max(n * 414, mid / s / RUN_SPEED * 1000)), to = (q, m, e) => place(q, at(q), m, e);
+      const q = gait, mid = Math.abs(d) - s * (q.step + q.stop), n = Math.max(1, Math.round(mid / s / q.stride)), ms = Math.min(n * q.slow, Math.max(n * q.quick, mid / s / q.speed * 1000)), to = (q, m, e) => place(q, at(q), m, e);
       flip.style.transform = d > 0 ? "scaleX(-1)" : ""; el.classList.add("running");
-      const p = show("run_in"), my = seq; setTimeout(() => { if (moving && my === seq) to(x + dir * s * 0.2, 390, "ease-in"); }, 170); let ok = await p;
-      if (ok) { ok = await show("run", true); vids[front].playbackRate = n * 600 / ms; to(x + dir * mid, ms); await wait(ms - 80); }
-      if (ok && moving) { const q = show("run_out"); await wait(80); to(px, 600, "ease-out"); ok = await q; }
+      const p = show("run_in", false, q.rate), my = seq; setTimeout(() => { if (moving && my === seq) to(x + dir * s * q.step, q.first, "ease-in"); }, q.start * 1000); let ok = await p;
+      if (ok) { ok = await show("run", true); vids[front].playbackRate = n * q.cycle / ms; to(x + dir * mid, ms); await wait(ms - 80); }
+      if (ok && moving) { const r = show("run_out", false, q.rate); await wait(80); to(px, q.last, "ease-out"); ok = await r; }
       flip.style.transform = ""; return ok;
     }
     async function walkTo(px, py) {   // small steps towards you
@@ -454,17 +456,17 @@
       const done = await new Promise(end => {
         const picture = (now, m) => {
           if (left || my !== seq || !t.alive || Sounds.busy() || typed()) return end(false);
-          const at = m ? m.mediaTime : v.currentTime, i = Math.min(G.N - 1, Math.round(at * 30)), due = m && m.expectedDisplayTime || performance.now(); if (!begun) { begun = 1; el.classList.add("gone", "still"); }
+          const at = m ? m.mediaTime : v.currentTime, i = Math.min(G.N - 1, Math.round(at * G.F)), due = m && m.expectedDisplayTime || performance.now(); if (!begun) { begun = 1; el.classList.add("gone", "still"); }
           if (i !== last) { last = i; lift = G.near(i); G.draw(g, v, i, at); }
-          tr.snd.forEach(([s, f, vol, rate], j) => { const ahead = f / 30 - at; if (!told.has(j) && ahead < .16 && ahead > -.2) { told.add(j); Sounds.at(s, (due - performance.now()) / 1000 + ahead, vol, rate); } });
-          tr.hit.forEach((f, j) => { const ahead = f / 30 - at; if (!told.has("h" + j) && ahead < .16 && ahead > -.2) { told.add("h" + j); quakes.push([due + ahead * 1000, tr.px[j]]); } });
-          if (v.ended || at > G.N / 30 - .02) return end(true); v.requestVideoFrameCallback ? v.requestVideoFrameCallback(picture) : requestAnimationFrame(t => picture(t));
+          tr.snd.forEach(([s, f, vol, rate], j) => { const ahead = f / G.F - at; if (!told.has(j) && ahead < .16 && ahead > -.2) { told.add(j); Sounds.at(s, (due - performance.now()) / 1000 + ahead, vol, rate); } });
+          tr.hit.forEach((f, j) => { const ahead = f / G.F - at; if (!told.has("h" + j) && ahead < .16 && ahead > -.2) { told.add("h" + j); quakes.push([due + ahead * 1000, tr.px[j]]); } });
+          if (v.ended || at > G.N / G.F - .02) return end(true); v.requestVideoFrameCallback ? v.requestVideoFrameCallback(picture) : requestAnimationFrame(t => picture(t));
         };
-        v.onended = () => end(true); setTimeout(() => end(false), tr.d.length / 30 * 1000 + 4000);
+        v.onended = () => end(true); setTimeout(() => end(false), G.N / G.F * 1000 + 4000);
         v.requestVideoFrameCallback ? v.requestVideoFrameCallback(picture) : requestAnimationFrame(t => picture(t)); v.play().catch(() => end(false));
       });
       leave = null; moving = false; if (!done) Sounds.hush(); el.classList.remove("gone"); if (!done) { cv.style.opacity = 0; fx.go("ring", .5, .46, 20); setTimeout(() => cv.remove(), 260); }
-      else { const t0 = performance.now(), fade = () => { if (!t.alive || !G.draw(g, null, 0, G.N / 30 + (performance.now() - t0) / 1000)) return cv.remove(); requestAnimationFrame(fade); }; fade(); }
+      else { if (tr.show) { fx.go("ring", .5, .46, 20); fx.go("spark", .5, .5, 14); } const t0 = performance.now(), fade = () => { if (!t.alive || !G.draw(g, null, 0, G.N / G.F + (performance.now() - t0) / 1000)) return cv.remove(); requestAnimationFrame(fade); }; fade(); }
       setTimeout(() => el.classList.remove("still"), 60); v.pause(); v.removeAttribute("src"); return my === seq && !held;
     }
     // coming to the glass on his own: only while nobody types, talks, listens or taps, with long gaps, a few times a visit

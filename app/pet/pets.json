@@ -1,13 +1,16 @@
 {
   "baby": {
     "name": "Baby",
-    "clips": "idle walk_in walk walk_out carry sit clap peekaboo sneeze dance butterfly sweet cry hero sleep_in sleep sleep_out",
-    "acts": [["clap", "👏", "Clap"], ["cry", "😢", "Cry, then giggle"], ["sweet", "🍪", "Give a laddu"], ["sleep", "😴", "Sleep"], ["dance", "🏃", "Run"], ["peekaboo", "🙈", "Peekaboo"]],
-    "play": ["peekaboo", "sneeze", "butterfly", "hero", "clap", "dance"],
-    "hello": "clap",
+    "clips": "idle walk_in walk walk_out run_in run run_out reach carry let_go sit wave think yawn clap peekaboo sneeze dance butterfly sweet cry hero sleep_in sleep sleep_out",
+    "acts": [["clap", "👏", "Clap"], ["cry", "😢", "Cry, then giggle"], ["sweet", "🍪", "Give a laddu"], ["sleep", "😴", "Sleep"], ["dance", "🕺", "Run on the spot"], ["peekaboo", "🙈", "Peekaboo"], ["wave", "😘", "Blow a kiss and wave"], ["think", "💡", "Think of an idea"], ["knock", "✊", "Knock on the screen"], ["bump", "🏃", "Run up to you"]],
+    "play": ["wave", "peekaboo", "think", "sneeze", "yawn", "butterfly", "hero", "clap", "dance"],
+    "glass": ["knock", "bump"],
+    "hello": "wave",
     "sit": ["sit", "clap", "peekaboo", "sneeze"],
-    "grip": [0.31, 0.48],
-    "cues": {"clap": [0.5, 1, 1.35, 1.7, 2.15, 2.55, 3.1], "peekaboo": [2.25], "sneeze": [0.75], "sweet": [1.2, 1.9], "cry": [0.55, 1.9], "dance": [0.35, 2.5], "hero": [0.6, 2.1], "butterfly": [0.8, 3.9]}
+    "grip": [0.38, 0.35],
+    "nose": 0.6,
+    "gait": {"near": 0.5, "far": 1.5, "start": 0.78, "first": 280, "step": 0.035, "last": 330, "stop": 0.045, "stride": 0.19, "cycle": 1417, "quick": 700, "slow": 950, "speed": 0.24, "rate": 1.5},
+    "cues": {"wave": [1.15], "think": [2.05], "yawn": [1.8], "clap": [0.5, 1, 1.35, 1.7, 2.15, 2.55, 3.1], "peekaboo": [2.25], "sneeze": [0.75], "sweet": [1.2, 1.9], "cry": [0.55, 1.9], "dance": [0.35, 2.5], "hero": [0.6, 2.1], "butterfly": [0.8, 3.9]}
   },
   "orange": {
     "name": "Orange Diyan",
