@@ -8,6 +8,7 @@ for (const [id, p] of Object.entries(pets)) for (const n of p.glass || []) test(
   for (const [s, f] of t.snd) { assert.ok(fs.existsSync(new URL(`snd/${s}.mp3`, dir)), s); assert.ok(f < t.d.length); }
   const hits = t.snd.filter(q => /^(knock|thump)/.test(q[0])).map(q => q[1]); assert.deepEqual(hits, t.hit);   // each knock is heard on the picture where he touches
 });
+test("on the way home the picture comes from the film that is playing", () => assert.ok(src.includes("G.draw(g, clip, i, at)")));
 test("the window goes in, springs out past its place, and comes to rest", () => {
   const quake = new Function(src.match(/const quake = [^\n]+/)[0] + "return quake;")(), at = ms => quake([[0, 12]], ms, .19, 5.2), z = Array.from({ length: 40 }, (_, i) => at(i * 16).z);
   assert.ok(Math.min(...z) < -.012 && Math.min(...z) > -.031); assert.ok(Math.max(...z) > .006); assert.ok(z.indexOf(Math.min(...z)) < z.indexOf(Math.max(...z))); assert.ok(at(1200).still); assert.equal(at(1200).z, 0);
