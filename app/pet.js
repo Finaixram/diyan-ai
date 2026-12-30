@@ -182,13 +182,18 @@
   // ── the glass of the screen: he comes up to it. A track goes with the clip: how far away he is in every picture, so he grows as in real life ──
   function Glass(tr, W, H, x, y, s, touch, holes = []) {   // x, y = where his feet are now, s = his size there, touch = his own prints: rows = palm, knuckles, nose and cheeks; columns = five steps of drying, holes = the message box and its buttons [x, y, w, h, r]: they shine through him, so they are always found
     const F = tr.fps || 30, U0 = .342857, D0 = tr.d[0], N = tr.d.length, dm = Math.min(...tr.d), k0 = s / U0, kn = Math.max(1, Math.min(tr.fit[0] * W / tr.fit[1], tr.fit[2] * H / tr.fit[3]) / k0), X0 = x, Y0 = y - s * .442, Cx = W / 2, Cy = i => tr.look[1] * H + (tr.top ? tr.top[i] : tr.look[0]) * k0 * kn, rnd = (a, b) => a + Math.random() * (b - a);
-    const near = i => Math.max(0, (1 / tr.d[i] - 1 / D0) / (1 / dm - 1 / D0)) * (tr.show ? tr.show[i] : 1), at = i => { i = Math.max(0, Math.min(N - 1, i)); const q = (D0 - tr.d[i]) / (D0 - dm), k = k0 * kn ** q, g = D0 / tr.d[i] * (1 - q); return { k, x: Cx + (X0 - Cx) * g, y: Cy(i) + (Y0 - Cy(i)) * g }; }, on = (i, u) => { const a = at(i); return [a.x + u[0] * a.k, a.y - u[1] * a.k, a.k]; };
+    const P = tr.p && (() => {   // filmed running up from far away. First he is small and covers the floor at a steady pace: his size goes with 1 / distance, feet come down the window. From picture J the film simply stands in the window as it was shot; in a window wider than the film he comes nearer still (tr.wide), so its sides stay out of sight
+      const J = tr.p.length, K = H * 1.012 / tr.film[1], S0 = s * .804, out = x < W / 2 ? -1 : 1, mix = (a, b, q) => a + (b - a) * q, film = i => { const j = i - J + 1, k = K * tr.c[j], z = tr.wide && W > K * tr.film[0] ? tr.wide[j] : 1, T = H * .03; return [W / 2 + (tr.ax[j] - tr.film[0] / 2) * k * z, T + (H * 1.006 - (tr.film[1] - tr.ay[j]) * k - T) * z, tr.h[j] * k * z]; }, A = [x, y - S0 * tr.eye, S0], B = film(J), S1 = film(N - 1)[2];
+      return i => { let [X, Y, S] = i < J ? [] : film(i); if (i < J) { const p = tr.p[i], e = p * p * (3 - 2 * p); S = 1 / mix(1 / S0, 1 / B[2], p); X = mix(A[0], B[0], e); Y = mix(A[1], B[1], (S - S0) / (B[2] - S0)); } return { k: S / .27566, x: X + tr.duck[i] * out * (W / 2 + S * .45), y: Y, turn: out * .16 * Math.min(1, tr.duck[i] * 5), q: Math.max(0, Math.min(1, (S - S0) / (S1 - S0))) }; };
+    })();
+    const Z = P ? .16 : 1;   // rings, prints and breath are measured by his face, not by his whole height
+    const near = i => P ? P(Math.max(0, Math.min(N - 1, i))).q * (tr.show ? tr.show[i] : 1) : Math.max(0, (1 / tr.d[i] - 1 / D0) / (1 / dm - 1 / D0)) * (tr.show ? tr.show[i] : 1), at = i => { i = Math.max(0, Math.min(N - 1, i)); if (P) return P(i); const q = (D0 - tr.d[i]) / (D0 - dm), k = k0 * kn ** q, g = D0 / tr.d[i] * (1 - q); return { k, x: Cx + (X0 - Cx) * g, y: Cy(i) + (Y0 - Cy(i)) * g }; }, on = (i, u) => { const a = at(i); return [a.x + u[0] * a.k, a.y - u[1] * a.k, a.k]; };
     let fogC = null, blob = null, wiped = 0; const soft = (g, x, y, a, b, r, c) => { g.save(); g.translate(x, y); g.rotate(r); g.scale(a, b); const q = g.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, `rgba(${c},1)`); q.addColorStop(.62, `rgba(${c},.75)`); q.addColorStop(1, `rgba(${c},0)`); g.fillStyle = q; g.fillRect(-1, -1, 2, 2); g.restore(); };
     const breath = () => canvas(384, 384, g => { g.scale(1.5, 1.5);   // thin haze with a ragged edge and tiny beads of water, brightest at the rim, clearest in the middle
       for (let i = 0; i < 210; i++) { const q = rnd(0, 6.283), r = Math.sqrt(Math.random()) * 86, z = rnd(14, 40) * (1 - r / 190); g.globalAlpha = .055 + .03 * r / 86; soft(g, 128 + Math.cos(q) * r, 128 + Math.sin(q) * r * .92, z, z, 0, "232,241,250"); }
       for (let i = 0; i < 620; i++) { const q = rnd(0, 6.283), r = 30 + Math.sqrt(Math.random()) * 74, z = rnd(.35, 1.0); g.globalAlpha = rnd(.15, .5); soft(g, 128 + Math.cos(q) * r, 128 + Math.sin(q) * r * .95, z, z, 0, "255,255,255"); } });
     const LIFE = [8.5, 5, 6], print = (g, [x, y, k], q, row, span, m, v) => {   // a greasy print on the pane: there from the first touch, then it dries unevenly, finger tips last
-      const L = LIFE[row], c = touch.width / 5, r = touch.height / 3, u = Math.max(0, (q - 1.4) / (L - 1.4)) * 4, n = Math.min(4, u | 0), z = span * k, a = row === 1 ? Math.min(1, Math.max(0, q - .1) * 7) : Math.min(1, .25 + q * .9); g.save(); g.translate(x, y); g.scale(m, 1);
+      const L = LIFE[row] * (P ? .4 : 1), c = touch.width / 5, r = touch.height / 3, u = Math.max(0, (q - 1.4) / (L - 1)) * 4, n = Math.min(4, u | 0), z = span * k * Z, a = row === 1 ? Math.min(1, Math.max(0, q - .1) * 7) : Math.min(1, .25 + q * .9); g.save(); g.translate(x, y); g.scale(m, 1);
       for (const [i, w] of [[n, 1 - (u - n)], [n + 1, u - n]]) if (i < 5 && w > .01) { g.globalAlpha = a * w * v; g.drawImage(touch, i * c, row * r, c, r, -z / 2, -z / 2, z, z); } g.restore(); };
     return { on, at, near, N, F,
       draw(g, im, i, t) {   // t = seconds since the clip began; after the last picture only what is left on the glass
@@ -197,13 +202,13 @@
           const n = near(i), { k, x, y } = at(i), w = tr.w[i] * k, h = w * tr.r; g.globalAlpha = tr.dim * Math.min(1, n * 1.6); g.fillStyle = "#020614"; g.fillRect(0, 0, W, H);
           const [fx, fy] = on(i, [0, tr.g[i]]), z = k * .21 / tr.d[i]; if (fy < H + z) { g.globalAlpha = .62 * (1 - .4 * n); soft(g, fx, fy, z, z * .20, 0, "0,0,0"); }
           g.globalAlpha = 1; g.imageSmoothingQuality = "high"; const q = tr.big ? T(tr.hit[0]) : -1, e = q >= 0 && q < .6 ? Math.exp(-q * 9) * Math.cos(q * 21) : 0;   // his face hits the glass: wide and flat for a moment, then it springs back
-          const sx = 1 + .13 * e, sy = 1 - .06 * e, [hx, hy] = tr.big ? on(tr.hit[0], tr.at[0]) : [x, y]; g.drawImage(im, hx + (x - w / 2 - hx) * sx, hy + (y - tr.v[i] * k - h / 2 - hy) * sy, w * sx, h * sy);
+          const sx = 1 + .13 * e, sy = 1 - .06 * e, [hx, hy] = tr.big ? on(tr.hit[0], tr.at[0]) : [x, y], turn = at(i).turn; g.save(); if (turn) { g.translate(x, H * 1.1); g.rotate(turn); g.translate(-x, -H * 1.1); } g.drawImage(im, hx + (x - w / 2 + (tr.side ? tr.side[i] * k : 0) - hx) * sx, hy + (y - tr.v[i] * k - h / 2 - hy) * sy, w * sx, h * sy); g.restore();
         }
-        tr.hit.forEach((h, n) => { const [x, y, k] = on(h, tr.at[n]); for (let j = 0; j < 3; j++) { const q = (T(h) - j * .075) / .75; if (q <= 0 || q >= 1) continue; const r = k * (.03 + (tr.big ? .62 : .30) * (1 - (1 - q) ** 2)), m = (1 - q) ** 1.7 * (1 - j * .28) * Math.min(1, tr.px[n] / 9); for (const [d, c, a, w] of [[0, "255,255,255", .55, 2.6], [3, "8,20,60", .38, 3], [-4, "190,220,255", .22, 5]]) { g.globalAlpha = Math.min(1, a * m); g.strokeStyle = `rgb(${c})`; g.lineWidth = w; g.beginPath(); g.arc(x, y, Math.max(1, r + d), 0, 6.283); g.stroke(); } } });   // rings run out through the pane from the very spot
-        if (touch) for (const [from, i, u, m, row, span] of tr.prints || []) { const q = T(from); if (q > 0 && q < LIFE[row]) print(g, on(i, u), q, row, span, m, ((row === 1 ? .7 : .92) - .40 * (live ? Math.min(1, near(i)) : 0)) * (row === 2 ? thin : 1)); }
+        tr.hit.forEach((h, n) => { const [x, y, k] = on(h, tr.at[n]); for (let j = 0; j < 3; j++) { const q = (T(h) - j * .075) / .75; if (q <= 0 || q >= 1) continue; const r = k * Z * (.03 + (tr.big ? .62 : .30) * (1 - (1 - q) ** 2)), m = (1 - q) ** 1.7 * (1 - j * .28) * Math.min(1, tr.px[n] / 9); for (const [d, c, a, w] of [[0, "255,255,255", .55, 2.6], [3, "8,20,60", .38, 3], [-4, "190,220,255", .22, 5]]) { g.globalAlpha = Math.min(1, a * m); g.strokeStyle = `rgb(${c})`; g.lineWidth = w; g.beginPath(); g.arc(x, y, Math.max(1, r + d), 0, 6.283); g.stroke(); } } });   // rings run out through the pane from the very spot
+        if (touch) for (const [from, i, u, m, row, span] of tr.prints || []) { const q = T(from); if (q > 0 && q < LIFE[row] * (P ? .4 : 1)) print(g, on(i, u), q, row, span, m, ((row === 1 ? .7 : .92) - .40 * (live ? Math.min(1, near(i)) : 0)) * (row === 2 ? thin : 1)); }
         if (tr.fog && T(tr.fog[0]) > 0) {   // his warm breath on the glass, wider than his face and a little to one side so it never looks like a beard; his palm wipes it off and the rest dries
           const [a, b, wa, wb] = tr.fog, q = T(a), end = (wb - a) / F, life = end + .45, D = .5; if (q < life) {
-            if (!fogC) { fogC = canvas(Math.ceil(W * D), Math.ceil(H * D), () => {}); blob = breath(); } const f = fogC.getContext("2d"), [x, y, k] = on(b, tr.mouth), r = k * (tr.puff || .33) * (1 - (1 - Math.min(1, q / .7)) ** 3) * (1 - .22 * Math.max(0, (q - 1.2) / (end - 1.2))); f.setTransform(D, 0, 0, D, 0, 0); f.globalCompositeOperation = "source-over"; f.clearRect(0, 0, W, H); f.drawImage(blob, x + k * .05 - r * 1.35, y + k * .035 - r * 1.2, r * 2.7, r * 2.4);
+            if (!fogC) { fogC = canvas(Math.ceil(W * D), Math.ceil(H * D), () => {}); blob = breath(); } const f = fogC.getContext("2d"), [x, y, k] = on(b, tr.mouth), r = k * Z * (tr.puff || .33) * (1 - (1 - Math.min(1, q / .7)) ** 3) * (1 - .22 * Math.max(0, (q - 1.2) / (end - 1.2))); f.setTransform(D, 0, 0, D, 0, 0); f.globalCompositeOperation = "source-over"; f.clearRect(0, 0, W, H); f.drawImage(blob, x + k * Z * .05 - r * 1.35, y + k * Z * .035 - r * 1.2, r * 2.7, r * 2.4);
             const m = Math.min(wb, Math.floor(t * F)); if (m > wa) { f.globalCompositeOperation = "destination-out"; f.lineCap = f.lineJoin = "round"; for (const [z, a, o] of [[.40, .22, -.02], [.33, .28, -.02], [.27, .36, -.01], [.20, .5, 0], [.14, .6, 0]]) { f.strokeStyle = `rgba(0,0,0,${a})`; f.lineWidth = k * z; f.beginPath(); for (let j = wa; j <= m; j++) { const [x, y] = on(j, tr.palm[j - wa]); f[j > wa ? "lineTo" : "moveTo"](x, y + k * o); } f.stroke(); } }
             g.globalAlpha = .52 * Math.min(1, (life - q) / .45) * thin; g.drawImage(fogC, 0, 0, W, H); } }
         if (live) { g.globalCompositeOperation = "destination-out"; g.globalAlpha = .62 * Math.min(1, near(i) * 1.4); g.fillStyle = "#000"; const z = 1 + .032 * near(i); for (const [x, y, w, h, r] of holes) { g.beginPath(); g.roundRect(W / 2 + (x - W / 2) * z, H / 2 + (y - H / 2) * z, w * z, h * z, r * z); g.fill(); } g.globalCompositeOperation = "source-over"; }
@@ -414,12 +419,12 @@
       if (runs(dx, dy)) ok = await runTo(px, py); else if (HAS.includes("walk") && dy > s * .3 && Math.abs(dx) < dy * .6) ok = await walkTo(px, py); else ok = await flyTo(px, py);
       moving = false; el.classList.remove("running", "fly"); return ok;
     }
-    async function runTo(px, py) {   // turn and first step, whole cycles, last steps and turn back
+    async function runTo(px, py, going) {   // turn and first step (not when he is going already), whole cycles, last steps and turn back
       const d = px - x, y0 = y, x0 = x, s = size() * deep(y), dir = Math.sign(d), at = q => y0 + (py - y0) * Math.abs((q - x0) / d);
       if (!await Promise.race([Promise.all(["run_in", "run", "run_out"].map(load)).then(() => true, () => false), wait(1500).then(() => false)])) return true;
-      const q = gait, mid = Math.abs(d) - s * (q.step + q.stop), n = Math.max(1, Math.round(mid / s / q.stride)), ms = Math.min(n * q.slow, Math.max(n * q.quick, mid / s / q.speed * 1000)), to = (q, m, e) => place(q, at(q), m, e);
+      const q = going ? { ...gait, step: 0 } : gait, mid = Math.abs(d) - s * (q.step + q.stop), n = Math.max(1, Math.round(mid / s / q.stride)), ms = Math.min(n * q.slow, Math.max(n * q.quick, mid / s / q.speed * 1000)), to = (q, m, e) => place(q, at(q), m, e);
       flip.style.transform = d > 0 ? "scaleX(-1)" : ""; el.classList.add("running");
-      const p = show("run_in", false, q.rate), my = seq; setTimeout(() => { if (moving && my === seq) to(x + dir * s * q.step, q.first, "ease-in"); }, q.start * 1000); let ok = await p;
+      let ok = true; if (!going) { const p = show("run_in", false, q.rate), my = seq; setTimeout(() => { if (moving && my === seq) to(x + dir * s * q.step, q.first, "ease-in"); }, q.start * 1000); ok = await p; }
       if (ok) { ok = await show("run", true); vids[front].playbackRate = n * q.cycle / ms; to(x + dir * mid, ms); await wait(ms - 80); }
       if (ok && moving) { const r = show("run_out", false, q.rate); await wait(80); to(px, q.last, "ease-out"); ok = await r; }
       flip.style.transform = ""; return ok;
@@ -466,7 +471,7 @@
         v.requestVideoFrameCallback ? v.requestVideoFrameCallback(picture) : requestAnimationFrame(t => picture(t)); v.play().catch(() => end(false));
       });
       leave = null; moving = false; if (!done) Sounds.hush(); el.classList.remove("gone"); if (!done) { cv.style.opacity = 0; fx.go("ring", .5, .46, 20); setTimeout(() => cv.remove(), 260); }
-      else { if (tr.show) { fx.go("ring", .5, .46, 20); fx.go("spark", .5, .5, 14); } const t0 = performance.now(), fade = () => { if (!t.alive || !G.draw(g, null, 0, G.N / G.F + (performance.now() - t0) / 1000)) return cv.remove(); requestAnimationFrame(fade); }; fade(); }
+      else { if (tr.p) el.classList.add("gone"); else if (tr.show) { fx.go("ring", .5, .46, 20); fx.go("spark", .5, .5, 14); } const t0 = performance.now(), fade = () => { if (!t.alive || !G.draw(g, null, 0, G.N / G.F + (performance.now() - t0) / 1000)) return cv.remove(); requestAnimationFrame(fade); }; fade(); }
       setTimeout(() => el.classList.remove("still"), 60); v.pause(); v.removeAttribute("src"); return my === seq && !held;
     }
     // coming to the glass on his own: only while nobody types, talks, listens or taps, with long gaps, a few times a visit
@@ -493,11 +498,16 @@
     hit.onpointercancel = () => { if (held && held.on) drop(); else held = null; };
     hit.onclick = e => { if (e.detail === 0) { Sounds.wake(); tapped(); } }; hit.oncontextmenu = e => e.preventDefault();   // keyboard
 
+    async function homeAgain() {   // he darted off to the side after his run: a moment later he comes running in from the side, back to his place
+      if (!el.classList.contains("gone")) return true; const hx = x, hy = y, s = size() * deep(y), side = hx < innerWidth / 2 ? -s * .05 : innerWidth + s * .05, my = seq;
+      place(side, hy, 0); moving = true; await wait(60); el.classList.remove("gone"); if (my !== seq || !t.alive || held) { moving = false; place(hx, hy, 0); return false; }
+      const ok = await runTo(hx, hy, true); moving = false; el.classList.remove("running"); if (!ok && !held) place(hx, hy, 0); return ok;
+    }
     async function wake() { el.classList.remove("asleep"); state = "waking"; return show("sleep_out"); }
     async function sleep() { state = "sleep"; if (!await show("sleep_in")) return false; el.classList.add("asleep"); return show("sleep", true); }
     async function act(n) {   // one of the tap actions
       if (state === "sleep") { if (!await wake()) return; if (n === "sleep") return next(); }
-      if (isGlass(n)) { state = n; big = false; if (n === "bump") bumpAt = performance.now(); if (await toGlass(n)) { rested = false; await show(rest()).catch(() => 0); next(); } return; }
+      if (isGlass(n)) { state = n; big = false; if (n === "bump") bumpAt = performance.now(); if (await toGlass(n) && await homeAgain()) { rested = false; await show(rest()).catch(() => 0); next(); } return; }
       if (n === "sleep") { if (await sleep()) setTimeout(() => { if (state === "sleep" && performance.now() - lastTouch < NAP_AFTER) act("sleep"); }, 12000); return; }
       state = n; if (await show(n)) { rested = false; next(); }
     }
