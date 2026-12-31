@@ -315,7 +315,7 @@
     // a slow phone loses the extras for good, but never the balloons that carry him: he would hang in the air
     function tick(now) {
       const dt = Math.max(.004, Math.min(.05, (now - last) / 1000 || .016)); if (now - last > 90) { if (++slow > 25) { off = true; for (let i = P.length; i--;) if (P[i].k !== "bunch") P.splice(i, 1); } } else slow = Math.max(0, slow - 1); last = now;
-      size(); for (const c of [FAR, NEAR]) c.setTransform(D, 0, 0, D, 0, 0), c.clearRect(0, 0, W, H); fore = false; L.setTransform(.5, 0, 0, .5, 0, 0); if (lit) { L.globalCompositeOperation = "source-over"; L.clearRect(0, 0, W, H); lit = false; }
+      size(); for (const c of fore ? [FAR, NEAR] : [FAR]) c.setTransform(D, 0, 0, D, 0, 0), c.clearRect(0, 0, W, H); NEAR.setTransform(D, 0, 0, D, 0, 0); fore = false; L.setTransform(.5, 0, 0, .5, 0, 0); if (lit) { L.globalCompositeOperation = "source-over"; L.clearRect(0, 0, W, H); lit = false; }
       // both layers pass in front of DIYAN's face
       for (let pass = 0, i = 0; pass < 2; pass++, i = 0) for (; i < P.length; i++) {
         const p = P[i]; if (!!p.front !== !!pass) continue; if (p.d > 0) { p.d -= dt; continue; } p.t += dt; const u = p.t / p.life;
@@ -445,7 +445,7 @@
       const now = sits(n) ? "sit" : "stand"; const hop = pose && pose !== now; if (hop) { Sounds.play("puff", .45 * alone()); fx.go("cloud", .5, .56, 18); fx.go("ring", .5, .46, 20); await wait(90); el.classList.add("gone"); await wait(150); if (my !== seq || !t.alive) { el.classList.remove("gone"); return false; } v.currentTime = 0; } pose = now; el.classList.toggle("sit", now === "sit"); el.classList.toggle("calm", n === "idle" || n === "sit" || n === "sleep"); light(n); tread(n, loop, rate, v);
       v.classList.add("on"); old.classList.remove("on"); if (hop) el.classList.remove("gone"); front = 1 - front; setTimeout(() => { if (vids[front] !== old) old.pause(); }, 60);
       if (loop) return true;
-      return new Promise(r => { v.onended = () => r(my === seq); });
+      return new Promise(r => { v.onended = () => r(my === seq); if (v.ended) v.onended(); });   // a very short clip can be over before we listen, on a slow phone
     }
     const wait = ms => new Promise(r => setTimeout(r, ms));
     async function go(px, py) {   // his way there: side run if he has one, steps towards you if it is mostly downwards, else three balloons carry him
