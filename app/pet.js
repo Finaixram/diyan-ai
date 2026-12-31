@@ -302,8 +302,8 @@
       ripple(p, u) { const w = p.r * (1.2 + 2.2 * u); g.drawImage(dropC, p.x - w, p.y - w * .22, w * 2, w * .44); },
       cool(p, u) { const e = Math.sin(Math.PI * Math.min(1, u * 1.05)); g.globalAlpha = .30 * e; g.fillStyle = "#0a1c3c"; g.fillRect(0, 0, W, H); const q = g.createLinearGradient(0, p.y - 150, 0, p.y); q.addColorStop(0, "rgba(190,214,245,0)"); q.addColorStop(.86, "rgba(190,214,245,.24)"); q.addColorStop(1, "rgba(190,214,245,.05)"); g.globalAlpha = e; g.fillStyle = q; g.fillRect(0, p.y - 150, W, 150); },
       laddu(p, u, dt) {
-        if (p.y > p.end && p.vy > 0 && !p.out) { p.y = p.end; p.vy = p.b > 1 ? 0 : -p.vy * [.22, .3][p.b]; p.roll *= .35; if (++p.b > 2) p.vy = p.g = p.roll = 0; }
-        if (!p.out && p.life - p.t < p.late) { p.out = 1; p.g = 1500; p.vy = -rnd(40, 260); p.vx = (p.x - W / 2) * rnd(.6, 1.8); p.roll = p.vx * .06; } p.ang += p.roll * dt;
+        if (p.y > p.end && p.vy > 0 && !p.out) { if (!p.b && hear) hear("tap", p.r); p.y = p.end; p.vy = p.b > 1 ? 0 : -p.vy * [.22, .3][p.b]; p.roll *= .35; if (++p.b > 2) p.vy = p.g = p.roll = 0; }
+        if (!p.out && p.life - p.t < p.late) { p.out = 1; if (hear) hear("off"); p.g = 1500; p.vy = -rnd(40, 260); p.vx = (p.x - W / 2) * rnd(.6, 1.8); p.roll = p.vx * .06; } p.ang += p.roll * dt;
         g.globalAlpha *= .5; pic("laddu", 0, 0, p.x + p.r * .16, p.y + p.r * .28, p.r * 2.45, "dark"); g.globalAlpha = 1; g.save(); g.translate(p.x, p.y); g.rotate(p.tip); pic("laddu", (Math.floor(p.ang) % 12 + 12) % 12, 0, 0, 0, p.r * 2.32); if (p.back) { g.globalAlpha = .5 * Math.max(0, Math.min(1, (p.y - p.end) / 120 + 1)); pic("laddu", 0, 0, 0, 0, p.r * 2.32, "dark"); } g.restore(); },
       paper(p) { const c = Math.cos(p.t * p.f + p.ph), l = 46 + 34 * Math.max(0, c) ** 3 + 12 * Math.abs(c); g.save(); g.translate(p.x + Math.sin(p.t * 2 + p.ph) * 14, p.y); g.rotate(p.rot); if (p.img) { g.globalAlpha *= .6; g.drawImage(p.img, -p.r, -p.r, p.r * 2, p.r * 2); } else if (p.curl) { for (let q = 0; q < p.n; q++) { const a = p.t * p.f * .8 + p.ph + q * p.cu, k = Math.cos(a), X = (q - p.n / 2) * p.r * .5, X2 = X + p.r * .54, Y = Math.sin(a) * p.r * .55, Y2 = Math.sin(a + p.cu) * p.r * .55, w = p.r * .42; g.fillStyle = `hsl(${p.h},85%,${k > 0 ? 52 + 34 * k ** 3 : 34 - 10 * k}%)`; g.beginPath(); g.moveTo(X, Y - w); g.lineTo(X2, Y2 - w); g.lineTo(X2, Y2 + w); g.lineTo(X, Y + w); g.fill(); } } else { g.scale(1, c); const q = g.createLinearGradient(-p.r, 0, p.r, 0); q.addColorStop(0, `hsl(${p.h},85%,${Math.min(94, l + 10)}%)`); q.addColorStop(1, `hsl(${p.h},85%,${l - 14}%)`); g.fillStyle = q; g.fillRect(-p.r, -p.r * .55, p.r * 2, p.r * 1.1); } g.restore(); },
       mist(p) { g.drawImage(whiteC, p.x - p.r, p.y - p.r, p.r * 2, p.r * 2); }
@@ -325,30 +325,50 @@
     const run = () => { if (!raf) { cv.style.display = "block"; last = performance.now(); raf = requestAnimationFrame(tick); } };
     return { ready: () => Promise.all(Object.keys(SHEET).map(ready)).catch(e => console.warn("Pet effects:", e)),
       calm() { for (const p of P) if (!p.bye && p.k !== "bunch") { p.bye = 1; if (p.d > 0) p.life = 0; else if (p.k === "balloon" || p.k === "fly") { p.vx *= 2.2; p.vy *= 2.2; } else if (p.k === "paper") p.vy *= 1.7; else if (p.k === "laddu") p.life = Math.min(p.life, p.t + .94); else if (p.k === "kiss") p.life = Math.min(p.life, p.t + .9); else p.life = Math.min(p.life, p.t + .35); } },
-      go(k, ...a) { if ((off && k !== "free") || document.hidden || (NEED[k] || []).concat(k === "free" || k === "carry" ? ["balloon"] : []).some(s => !S[s] || !S[s].im)) return false; cv.style.display = "block"; size(); show[k](...a); run(); return true; },
+      go(k, ...a) { if ((off && k !== "free") || document.hidden || (NEED[k] || []).concat(k === "free" || k === "carry" ? ["balloon"] : []).some(s => !S[s] || !S[s].im)) return false; cv.style.display = "block"; size(); show[k](...a); run(); if (hear) hear(k); return true; },
       pop(x, y) { for (let i = P.length; i--;) { const p = P[i]; if (p.k === "balloon" && !(p.d > 0) && Math.hypot((p.px || p.x) - x, p.y - y) < p.r * 1.15) { P.splice(i, 1); const X = p.px || p.x; add(1, () => ({ k: "flash", x: X, y: p.y, r: p.r * 1.3, life: .16 })); add(9, i => { const q = rnd(0, 6.283), v = rnd(150, 480); return { k: "tear", i: i % 4, c: p.c, x: X + Math.cos(q) * p.r * .5, y: p.y + Math.sin(q) * p.r * .5, vx: Math.cos(q) * v, vy: Math.sin(q) * v - 90, g: 900, drag: 1.6, r: p.r * rnd(.22, .5), rot: rnd(0, 6), vr: rnd(-12, 12), f: rnd(5, 14), life: rnd(.7, 1.2) }; }); burst(X, p.y, 8, .8); if (hear) hear("pop"); return true; } } return false; },
       clear() { P.length = 0; }, info: () => ({ n: P.length, off }) };
   }
-  // ── sounds: quiet, only after a tap or a drag, off with one button, and never over DIYAN's voice or the open mic ──
+  // ── sounds: nothing before the first tap, what he does on his own is softer, off with one button, and never over DIYAN's voice or the open mic ──
   const Sounds = (() => {
-    const mic = document.getElementById("mic"), face = document.getElementById("face"), buf = {}, on = new Set(), lastAt = {}; let ac = null, out = null;
+    const mic = document.getElementById("mic"), face = document.getElementById("face"), buf = {}, on = new Set(), lastAt = {}; let ac = null, out = null, voice = 1, tapAt = 0;
     const muted = () => localStorage.getItem("diyan_pet_sound") === "off";
     const busy = () => (mic && mic.classList.contains("live")) || (face && face.classList.contains("talking")) || !!(window.speechSynthesis && speechSynthesis.speaking);
     const load = n => buf[n] || (buf[n] = fetch(`pet/snd/${n}.mp3`).then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).catch(() => { delete buf[n]; }));
+    // open the app with #petsounds to check them: names each sound as it starts, and how loud the sound card really got (0 to 100) since the one before
+    const check = location.hash === "#petsounds" && document.body.appendChild(Object.assign(document.createElement("div"), { id: "petsounds", style: "position:fixed;left:4px;top:4px;z-index:99999;max-width:96vw;font:12px monospace;color:#9f9;background:#000c;pointer-events:none" })); let meter = null, top = 0; const said = [];
+    const tell = n => { if (!check) return; if (!meter) { meter = ac.createAnalyser(); out.connect(meter); const d = new Float32Array(meter.fftSize); setInterval(() => { meter.getFloatTimeDomainData(d); for (const v of d) top = Math.max(top, Math.abs(v)); check.textContent = said.slice(-60).join(" ") + " " + Math.round(top * 100); }, 30); } if (said.length) said[said.length - 1] += ":" + Math.round(top * 100); top = 0; said.push(n); };
     const hush = () => { on.forEach(s => { try { s.stop(ac.currentTime + .06); } catch (e) {} }); on.clear(); };
     const watch = new MutationObserver(() => { if (busy()) hush(); }); [mic, face].forEach(e => e && watch.observe(e, { attributes: true, attributeFilter: ["class"] }));
-    async function play(n, vol = .5, rate = 1) {
+    const MINE = ["giggle", "laugh", "cry", "achoo", "yum", "peek", "yawn", "ooh", "snore"];   // his voice: each pet has its own pitch
+    async function play(n, vol = .5, rate = 1, dur = 0) {
       if (!ac || muted() || busy() || document.hidden) return; if (performance.now() - (lastAt[n] || -999) < 60) return; lastAt[n] = performance.now();
-      const b = await load(n); if (!b || muted() || busy()) return; const s = ac.createBufferSource(), v = ac.createGain(); s.buffer = b; s.playbackRate.value = rate; v.gain.value = vol; s.connect(v).connect(out); on.add(s); s.onended = () => on.delete(s); s.start();
+      const b = await load(n); if (!b || muted() || busy()) return; const s = ac.createBufferSource(), v = ac.createGain(); s.buffer = b; s.playbackRate.value = rate * (MINE.includes(n) ? voice : 1); v.gain.value = vol; if (dur) { v.gain.setValueAtTime(vol, ac.currentTime + dur); v.gain.linearRampToValueAtTime(0, ac.currentTime + dur + .35); } s.connect(v).connect(out); on.add(s); s.onended = () => on.delete(s); s.start(); tell(n); if (dur) s.stop(ac.currentTime + dur + .4);
     }
-    const MOVE = {   // move -> [sound, seconds after the move starts (or "0+.2" = cue 0 plus .2), loudness]
-      clap: q => [...q.map(s => ["clap", s, .5]), ["giggle", q[0] + .5, .42], ["chime", q[0], .16]], peekaboo: q => [["peek", q[0], .5]], sneeze: q => [["achoo", q[0] - .1, .55]], cry: q => [["cry", q[0] - .2, .38], ["rain", q[0], .30], ["giggle", q[1] + .5, .45]],
-      sweet: q => [["yum", q[0] + .2, .45], ["drop", q[0] + 1.0, .40]], hero: q => [["hero", q[0] - .1, .42]], dance: q => [["laugh", q[0], .48], ...Array.from({ length: Math.ceil((q[1] - q[0] - .1) / .33) }, (_, i) => ["step", q[0] + .1 + i * .33, .35])], butterfly: q => [["flutter", q[0], .42]], sleep_in: () => [["night", .6, .40]], wave: () => [["giggle", .4, .4]], think: q => [["chime", q[0], .34], ["giggle", q[0] + .25, .36]], yawn: q => [["yawn", q[0], .4]] };
+    const MOVE = {   // move -> [sound, seconds after the move starts, loudness, pitch, seconds it may last]; q = the cues of this pet's own clip
+      clap: q => [...q.map((s, i) => ["clap", s, .8, i % 2 ? 1.06 : 1]), ["giggle", q[0] + .5, .42]],
+      peekaboo: q => [["swish", q[0] - .25, .35], ["peek", q[0], .5]],
+      sneeze: q => [["achoo", q[0] - .1, .55], ["mist", q[0] + .12, .5]],
+      cry: q => [["cry", q[0] - .2, .38], ["giggle", q[1] + .5, .45]],
+      sweet: q => [["munch", q[0], .9], ...(q[1] - q[0] > 1.1 ? [["munch", q[0] + 1.05, .8, 1.08]] : []), ["yum", q[1] - .05, .45]],
+      hero: q => [["swish", q[0] - .3, .5], ["hero", q[0] - .1, .42]],
+      dance: q => [["tune", q[0] + .1, .8, 1, q[1] - q[0] + .2], ["laugh", q[0] + .5, .30], ...Array.from({ length: Math.ceil((q[1] - q[0] - .1) / .33) }, (_, i) => [i % 2 ? "step2" : "step", q[0] + .1 + i * .33, .55])],
+      butterfly: q => [["flutter", q[0], .42], ["giggle", q[0] + 1.5, .32]],
+      wave: q => [["giggle", .4, .4], ...(q[0] > 1 ? [["kiss", q[0] - .05, .6]] : [])],   // a wave that starts later begins with a blown kiss
+      think: q => [["ooh", Math.max(.2, q[0] - .9), .30, .9], ["chime", q[0], .34], ["giggle", q[0] + .25, .36]],
+      yawn: q => [["yawn", q[0], .4]],
+      sleep_in: () => [["night", .6, .40]], sleep: () => [["snore", 5.4, .6], ["snore", 9.2, .5]], sleep_out: () => [["yawn", .4, .28, 1.12], ["ooh", 1.6, .30, .82]] };
+    const WINDOW = { hearts: ["hearts", .55], flock: ["wings", 1], burst: ["glitter", .8], rain: ["rain", .85], sun: ["sun", .38], confetti: ["confetti", 1.1], free: ["whiff", .5], off: ["swish", .16], pop: ["pop", .7], kiss: ["kiss", .42] };   // what fills the window -> its own sound
+    function effect(k, r) {   // a sweet that lands is one small tap, the bigger the lower
+      if (k === "tap") { const now = performance.now(); if (now - tapAt < 38) return; tapAt = now; return play("tap" + (1 + Math.random() * 3 | 0), .20 + r / 90, (.8 + Math.random() * .2) * Math.sqrt(24 / r)); }
+      if (k === "off") { const now = performance.now(); if (now - tapAt < 170) return; tapAt = now; }
+      if (WINDOW[k]) play(...WINDOW[k], k === "kiss" || k === "pop" ? .92 + Math.random() * .16 : 1);
+    }
     // exact: starts after `ahead` seconds by the sound card's own clock, a little earlier by what the speaker lags behind
-    function at(n, ahead, vol = .5, rate = 1) { if (!ac || muted() || busy() || document.hidden) return; load(n).then(b => { if (!b || muted()) return; const s = ac.createBufferSource(), v = ac.createGain(); s.buffer = b; s.playbackRate.value = rate; v.gain.value = vol; s.connect(v).connect(out); on.add(s); s.onended = () => on.delete(s); s.start(Math.max(ac.currentTime, asked + ahead - (ac.outputLatency || ac.baseLatency || 0))); }); const asked = ac.currentTime; }
-    return { muted, busy, play, at,
-      wake() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (!out) { out = ac.createGain(); out.gain.value = .55; out.connect(ac.destination); } if (ac.state !== "running") ac.resume(); ["pop", "kiss", "lift", "land", "giggle", "clap", "knock", "knock2", "knock3", "thump", "step", "breath", "squeak", "peel"].forEach(load); } catch (e) { ac = null; } },
-      move(n, q, at) { hush(); if (MOVE[n] && (q.length || n === "sleep_in" || n === "wave")) MOVE[n](q).forEach(([s, t, v]) => at(Math.max(0, t), () => play(s, v))); },
+    function at(n, ahead, vol = .5, rate = 1) { if (!ac || muted() || busy() || document.hidden) return; load(n).then(b => { if (!b || muted()) return; const s = ac.createBufferSource(), v = ac.createGain(); s.buffer = b; s.playbackRate.value = rate * (MINE.includes(n) ? voice : 1); v.gain.value = vol; s.connect(v).connect(out); on.add(s); s.onended = () => on.delete(s); tell(n); s.start(Math.max(ac.currentTime, asked + ahead - (ac.outputLatency || ac.baseLatency || 0))); }); const asked = ac.currentTime; }
+    return { muted, busy, play, at, effect, who(v) { voice = v || 1; },
+      wake() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (!out) { out = ac.createGain(); out.gain.value = .55; out.connect(ac.destination); } if (ac.state !== "running") ac.resume(); "step step2 pop kiss lift land giggle clap knock knock2 knock3 thump pat rush swish breath squeak peel laugh puff air whiff tap1 tap2 tap3 hearts rain sun wings glitter confetti mist tune munch yum cry achoo peek hero chime ooh flutter yawn night snore".split(" ").forEach(load); } catch (e) { ac = null; } },
+      move(n, q, at, k = 1) { if (!MOVE[n] || !(q.length || n.startsWith("sleep"))) return; if (n !== "sleep") hush(); if (k) MOVE[n](q).forEach(([s, t, v, r, d]) => at(Math.max(0, t), () => play(s, v * k, r, d))); },   // his night tune plays on while he falls asleep
       awake() { if (ac && ac.state !== "running") ac.resume().catch(() => {}); },   // back from another app
       toggle() { localStorage.setItem("diyan_pet_sound", muted() ? "on" : "off"); if (muted()) hush(); return muted(); }, hush };
   })();
@@ -367,7 +387,7 @@
     const sheet = document.createElement("canvas"); sheet.className = "petwin"; const night = document.createElement("div"); night.className = "petnight"; const skyF = document.createElement("div"); skyF.className = "petsky"; skyF.innerHTML = "<i class=moon></i><i class=cloud></i><i class=shoot></i>"; let sky = false; const beam = document.createElement("canvas"); beam.className = "petlight"; document.body.append(night, skyF, beam, sheet);
     const dface = hero.querySelector(".face") || hero, bar = document.querySelector(".bar"), chat = document.getElementById("chat"), barTop = () => bar ? bar.getBoundingClientRect().top : innerHeight;
     const box = (px, py) => { const s = size() * deep(py); return { left: px - s * .19, right: px + s * .19, top: py - s * .82, bottom: py + 4 }; };
-    const win = Win(sheet, { x: () => x, y: () => y - size() * deep(y) * .46, floor: barTop, keep: () => [box(x, y), dface.getBoundingClientRect()] }, n => Sounds.play(n, n === "pop" ? .5 : .34, .92 + Math.random() * .16), beam); win.ready();
+    const win = Win(sheet, { x: () => x, y: () => y - size() * deep(y) * .46, floor: barTop, keep: () => [box(x, y), dface.getBoundingClientRect()] }, Sounds.effect, beam); win.ready(); Sounds.who(me.voice);
     const tap = e => win.pop(e.clientX, e.clientY);
     let pose = "", front = 0, x = 0, y = 0, state = "", lastTouch = performance.now(), queue = null, seq = 0, bag = [], trayTimer = 0, lastBaby = "", moving = false, held = null, putAt = -1e9, rested = false;
     const clip = n => HAS.includes(n) ? n : "idle", rest = () => pose === "sit" && HAS.includes("sit") ? "sit" : "idle";
@@ -389,12 +409,15 @@
       for (let k = 0; k < 140; k++) { const [a, b] = inside(Math.random() * innerWidth, s + Math.random() * (innerHeight - s)); if (Math.hypot(a - x, b - y) < s * .55 || !free(a, b, W.concat(f))) continue; spare = spare || [a, b]; const up = runs(a - x, b - y) || b - y > s * .3 && Math.abs(a - x) < (b - y) * .6 ? 0 : s * (.80 - grip[1]); const n = Math.ceil(Math.hypot(a - x, b - y) / 12); let ok = true; for (let i = 0; i <= n && ok; i++) ok = open(x + (a - x) * i / n, y + (b - y) * i / n - (up && 24), up); if (ok) return [a, b]; }
       return far && spare ? [...spare, "puff"] : null; }
     const home = () => { const W = blocks(), h = [homeSpot(-1), homeSpot(1)]; return h.find(p => free(...p, W)) || (wander(true) || h[0]).slice(0, 2); };   // too full everywhere: the edge beside DIYAN's face
-    async function puffTo(px, py) { moving = true; fx.go("ring", .5, .46, 20); fx.go("spark", .5, .5, 14); el.classList.add("gone"); await wait(260); if (!t.alive || held) { el.classList.remove("gone"); return false; } place(px, py, 0); await wait(60); el.classList.remove("gone"); fx.go("ring", .5, .46, 20); moving = false; return true; }
+    async function puffTo(px, py) { moving = true; Sounds.play("puff", .45 * alone()); fx.go("ring", .5, .46, 20); fx.go("spark", .5, .5, 14); el.classList.add("gone"); await wait(260); if (!t.alive || held) { el.classList.remove("gone"); return false; } place(px, py, 0); await wait(60); el.classList.remove("gone"); fx.go("ring", .5, .46, 20); moving = false; return true; }
 
+    const alone = () => typed() ? 0 : .5;   // what he does on his own is softer, and silent while you write
+    // his feet, seconds in the clip at which one touches the floor; a loop goes round and round
+    function tread(n, loop, rate, v) { const F = (me.feet || {})[n]; if (!F) return; const L = v.duration || 1; for (let k = 0; k < (loop ? 14 : 1); k++) F.forEach((s, i) => cues.push(setTimeout(() => { if (t.alive && moving) Sounds.play((k * F.length + i) % 2 ? "step2" : "step", .75 * alone(), .97 + Math.random() * .08); }, (s + k * L) / rate * 1000))); }
     // light and particles for a move, timed to the clip (cues = seconds in this pet's own clip)
     function light(n) {
       cues.forEach(clearTimeout); cues = []; glow.className = "glow" + (n === "sleep" ? " night" : ""); el.classList.toggle("night", n === "sleep"); if (n === "sleep_in" && !sky) { sky = true; [["st", starry(innerWidth, innerHeight, 260)], ["st b", starry(innerWidth, innerHeight, 260)]].forEach(([c, v]) => { v.className = c; night.prepend(v); }); } [night, skyF].forEach(e => e.classList.toggle("on", n === "sleep" && big)); hero.classList.toggle("petdim", n === "sleep" && big);
-      const loud = big && window.diyanPetSounds, wide = big && BIG[n]; if (loud && n !== "sleep_out") loud.move(n, me.cues[n] || [], (s, f) => cues.push(setTimeout(() => { if (t.alive) f(); }, s * 1000))); if (big && n !== "sleep_out") win.calm(); if (n !== "sleep_in" && n !== "sleep" && n !== "sleep_out") big = false;
+      const loud = window.diyanPetSounds, wide = big && BIG[n]; if (loud) loud.move(n, me.cues[n] || [], (s, f) => cues.push(setTimeout(() => { if (t.alive) f(); }, s * 1000)), big ? 1 : alone()); if (big && n !== "sleep_out") win.calm(); if (n !== "sleep_in" && n !== "sleep" && n !== "sleep_out") big = false;
       const q = me.cues[n], at = (s, f) => cues.push(setTimeout(() => { if (t.alive) f(); }, s * 1000)), every = (a, b, step, f) => { for (let s = a; s < b; s += step) at(s, f); }, hue = (c, a, b) => { at(a, () => glow.className = "glow " + c); at(b, () => glow.className = "glow"); }; if (wide) { at(q ? q[0] : .4, () => win.go(wide)); if (n === "cry") at(q[1] + .3, () => win.go("sun")); } if (!q) return;
       const low = sits(n) ? .13 : 0;   // sitting, his hands and face are lower
       if (n === "clap") q.forEach(s => at(s, () => fx.go("spark", .5, .47 + low, 7)));
@@ -415,7 +438,7 @@
       await v.play().catch(() => {});
       if (v.requestVideoFrameCallback) await new Promise(r => { v.requestVideoFrameCallback(r); setTimeout(r, 500); });
       if (my !== seq || !t.alive) return false;
-      const now = sits(n) ? "sit" : "stand"; const hop = pose && pose !== now; if (hop) { fx.go("cloud", .5, .56, 18); fx.go("ring", .5, .46, 20); await wait(90); el.classList.add("gone"); await wait(150); if (my !== seq || !t.alive) { el.classList.remove("gone"); return false; } v.currentTime = 0; } pose = now; el.classList.toggle("sit", now === "sit"); el.classList.toggle("calm", n === "idle" || n === "sit" || n === "sleep"); light(n);
+      const now = sits(n) ? "sit" : "stand"; const hop = pose && pose !== now; if (hop) { Sounds.play("puff", .45 * alone()); fx.go("cloud", .5, .56, 18); fx.go("ring", .5, .46, 20); await wait(90); el.classList.add("gone"); await wait(150); if (my !== seq || !t.alive) { el.classList.remove("gone"); return false; } v.currentTime = 0; } pose = now; el.classList.toggle("sit", now === "sit"); el.classList.toggle("calm", n === "idle" || n === "sit" || n === "sleep"); light(n); tread(n, loop, rate, v);
       v.classList.add("on"); old.classList.remove("on"); if (hop) el.classList.remove("gone"); front = 1 - front; setTimeout(() => { if (vids[front] !== old) old.pause(); }, 60);
       if (loop) return true;
       return new Promise(r => { v.onended = () => r(my === seq); });
@@ -432,7 +455,7 @@
       const q = gait, mid = Math.abs(d) - s * (q.step + q.stop), n = Math.max(1, Math.round(mid / s / q.stride)), ms = Math.min(n * q.slow, Math.max(n * q.quick, mid / s / q.speed * 1000)), to = (q, m, e) => place(q, at(q), m, e);
       flip.style.transform = d > 0 ? "scaleX(-1)" : ""; el.classList.add("running");
       const p = show("run_in", false, q.rate), my = seq; setTimeout(() => { if (moving && my === seq) to(x + dir * s * q.step, q.first, "ease-in"); }, q.start * 1000); let ok = await p;
-      if (ok) { ok = await show("run", true); vids[front].playbackRate = n * q.cycle / ms; to(x + dir * mid, ms); await wait(ms - 80); }
+      if (ok) { ok = await show("run", true, n * q.cycle / ms); to(x + dir * mid, ms); await wait(ms - 80); }
       if (ok && moving) { const r = show("run_out", false, q.rate); await wait(80); to(px, q.last, "ease-out"); ok = await r; }
       flip.style.transform = ""; return ok;
     }
@@ -441,15 +464,15 @@
     }
     async function flyTo(px, py) {   // balloons fill at his fist and rise, their threads run tight, he is lifted, swings along and lands with his weight
       const s0 = seq; await Promise.all(["reach", "carry", "let_go"].map(n => HAS.includes(n) && load(n).catch(() => null))); if (s0 !== seq || !t.alive) return false;   // all his clips are here before the balloons start to fill, or he would hang there and wait for the last one
-      const pre = HAS.includes("reach") ? .42 : 0, f = Flight(x, y, q => size() * deep(q), grip, px, py, pre); let my = -1, over; const landed = new Promise(r => { over = r; });
+      const pre = HAS.includes("reach") ? .42 : 0, f = Flight(x, y, q => size() * deep(q), grip, px, py, pre); let my = -1, over, wind = 1.1; const landed = new Promise(r => { over = r; });
       flip.style.transition = "none"; flip.style.transformOrigin = `${50 + grip[0] * 100}% ${46 + grip[1] * 100}%`; el.classList.add("fly");
-      const ok = win.go("carry", f, () => { if (my !== seq || !t.alive || held) { f.done = true; return over(false); } place(f.x, f.y, 0); el.style.setProperty("--air", f.air.toFixed(2)); flip.style.transform = `rotate(${(-f.a * 57.3).toFixed(2)}deg)`; if (f.done) over(true); });
+      const ok = win.go("carry", f, () => { if (my !== seq || !t.alive || held) { f.done = true; return over(false); } if (f.t > wind && !f.done) { wind = f.t + 2.5; Sounds.play("air", .8); } place(f.x, f.y, 0); el.style.setProperty("--air", f.air.toFixed(2)); flip.style.transform = `rotate(${(-f.a * 57.3).toFixed(2)}deg)`; if (f.done) over(true); });
       if (!ok) { el.classList.remove("fly"); tidy(); return puffTo(px, py); }
       const up = pre ? show("reach", false, .6) : show("carry", true); my = seq;
       const lost = () => { f.done = true; el.classList.remove("fly"); tidy(); win.go("free", f); return false; };   // somebody else took over before he hung on the threads
       if (!await up) return lost(); if (pre) { const hang = show("carry", true); my = seq; if (!await hang) return lost(); }
       [["squeak", .56, .13, 1.45], ["squeak", .63, .13, 1.6], ["squeak", .70, .13, 1.8], ["lift", 1.02, .34, 1], ["giggle", 1.65, .32, 1]].forEach(([s, d, v, r]) => Sounds.at(s, Math.max(0, d - f.t), v, r));
-      const good = await Promise.race([landed, wait(14000).then(() => my === seq && !held)]); f.done = true; tidy(); el.classList.remove("fly"); if (!good || !HAS.includes("let_go")) win.go("free", f); if (good) { place(px, py, 0); if (HAS.includes("let_go")) fx.go("dust", .5, .935, 7); else land(.8); Sounds.play("land", .22); if (HAS.includes("let_go")) { f.tied = true; const r = show("let_go"); setTimeout(() => { f.tied = false; win.go("free", f); }, 190); return r; } } return good;
+      const good = await Promise.race([landed, wait(14000).then(() => my === seq && !held)]); f.done = true; tidy(); el.classList.remove("fly"); if (!good || !HAS.includes("let_go")) win.go("free", f); if (good) { place(px, py, 0); if (HAS.includes("let_go")) fx.go("dust", .5, .935, 7); else land(.8); Sounds.play("land", .5); if (HAS.includes("let_go")) { f.tied = true; const r = show("let_go"); setTimeout(() => { f.tied = false; win.go("free", f); }, 190); return r; } } return good;
     }
     const tidy = () => { flip.style.transition = flip.style.transform = flip.style.transformOrigin = ""; };
     // up to the glass: the clip is drawn picture by picture on a canvas over the window; its own clock also times the sound and the shaking of the window
@@ -492,12 +515,12 @@
     // picked up with a finger or the mouse: he swings from the shoulders, laughs, and stays where he is put
     function grab(e) {
       const r = el.getBoundingClientRect(), k = r.width / size(); place(r.left + r.width / 2, r.top + r.height * .942, 0); Object.assign(held, { on: true, ox: x - held.x0, oy: y - held.y0, a: 0, va: 0 }); moving = false; queue = null; big = false; cues.forEach(clearTimeout); el.classList.remove("running", "fly", "asleep", "calm"); el.classList.add("held"); tray.classList.remove("open"); state = "held"; flip.style.transform = "";
-      Sounds.play("lift", .4); Sounds.play("giggle", .42); show("carry", true); let last = performance.now();
-      const step = now => { if (!held || !held.on || !t.alive) return; const dt = Math.max(0, Math.min(.04, (now - last) / 1000)); last = now; const [tx, ty] = inside(held.x + held.ox, held.y + held.oy), q = 1 - Math.exp(-dt * 22), nx = x + (tx - x) * q, v = (nx - x) / Math.max(dt, .004); held.va += (-held.a * 70 - held.va * 6 + Math.max(-1400, Math.min(1400, v)) * .9) * dt; held.a = Math.max(-26, Math.min(26, held.a + held.va * dt)); place(nx, y + (ty - y) * q, 0); flip.style.transform = `translateY(-10px) rotate(${held.a.toFixed(2)}deg)`; requestAnimationFrame(step); }; requestAnimationFrame(step);
+      Sounds.play("lift", .4); Sounds.play("giggle", .42); show("carry", true); let last = performance.now(), whoosh = last + 500;
+      const step = now => { if (!held || !held.on || !t.alive) return; const dt = Math.max(0, Math.min(.04, (now - last) / 1000)); last = now; const [tx, ty] = inside(held.x + held.ox, held.y + held.oy), q = 1 - Math.exp(-dt * 22), nx = x + (tx - x) * q, v = (nx - x) / Math.max(dt, .004); held.va += (-held.a * 70 - held.va * 6 + Math.max(-1400, Math.min(1400, v)) * .9) * dt; held.a = Math.max(-26, Math.min(26, held.a + held.va * dt)); if (Math.abs(v) > 650 && now > whoosh) { whoosh = now + 420; Sounds.play("swish", Math.min(.6, Math.abs(v) / 2200), .9 + Math.random() * .3); } place(nx, y + (ty - y) * q, 0); flip.style.transform = `translateY(-10px) rotate(${held.a.toFixed(2)}deg)`; requestAnimationFrame(step); }; requestAnimationFrame(step);
     }
     async function drop() {
       const a = held.a, [px, py] = inside(held.x + held.ox, held.y + held.oy); held = null; place(px, py, 0); el.classList.remove("held"); flip.style.transform = ""; putAt = lastTouch = performance.now(); localStorage.setItem("diyan_pet_at", JSON.stringify([px / innerWidth, py / innerHeight]));
-      flip.animate([{ transform: `translateY(-10px) rotate(${a}deg)` }, { transform: `rotate(${a * .3}deg)`, easing: "ease-out" }], { duration: 130, easing: "ease-in" }).onfinish = () => { land(1); Sounds.play("land", .4); };
+      flip.animate([{ transform: `translateY(-10px) rotate(${a}deg)` }, { transform: `rotate(${a * .3}deg)`, easing: "ease-out" }], { duration: 130, easing: "ease-in" }).onfinish = () => { land(1); Sounds.play("land", .8); };
       await wait(420); if (held || !t.alive) return; state = "put"; if (await show(Math.random() < .5 ? "clap" : rest())) { rested = false; next(); }
     }
     hit.onpointerdown = e => { if (e.button) return; e.preventDefault(); hit.setPointerCapture(e.pointerId); held = { on: false, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY }; };
