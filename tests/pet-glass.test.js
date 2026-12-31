@@ -4,7 +4,7 @@ const dir = new URL("../app/pet/", import.meta.url), src = fs.readFileSync(new U
 for (const [id, p] of Object.entries(pets)) for (const n of p.glass || []) test(`${id} ${n}`, () => {
   const t = JSON.parse(fs.readFileSync(new URL(`${id}/glass.json`, dir)))[n];
   assert.ok(fs.existsSync(new URL(`${id}/${n}.webm`, dir))); assert.equal(t.hit.length, t.px.length); assert.equal(t.hit.length, t.at.length); assert.equal(t.w.length + (t.home ? t.home.go.length : 0), t.d.length);
-  if (t.home) { assert.equal(t.home.from, t.w.length); assert.ok(t.same.length < t.home.from); assert.equal(t.home.go.at(-1), 1); for (const s of 'lr') assert.ok(fs.existsSync(new URL(`${id}/home_${s}.webm`, dir))); }   // his way home: one film for each side, ending exactly at his place
+  if (t.home) { assert.equal(t.home.from, t.w.length); assert.ok(t.same.length < t.home.from); assert.equal(t.home.go.at(-1), 1); assert.equal(t.home.r.go.length, t.home.go.length); assert.equal(t.home.r.go.at(-1), 1); for (const s of 'lr') assert.ok(fs.existsSync(new URL(`${id}/home_${s}.webm`, dir))); }   // his way home: one film for each side, ending exactly at his place
   for (const [s, f] of t.snd) { assert.ok(fs.existsSync(new URL(`snd/${s}.mp3`, dir)), s); assert.ok(f < t.d.length); }
   const hits = t.snd.filter(q => /^(knock|thump)/.test(q[0])).map(q => q[1]); assert.deepEqual(hits, t.hit);   // each knock is heard on the picture where he touches
 });

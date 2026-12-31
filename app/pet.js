@@ -185,10 +185,15 @@
     const P = tr.p && (() => {   // filmed running up from far away. First he is small and covers the floor at a steady pace: his size goes with 1 / distance, feet come down the window. From picture J the film simply stands in the window as it was shot; in a window wider than the film he comes nearer still (tr.wide), so its sides stay out of sight
       const J = tr.p.length, K = H * 1.012 / tr.film[1], S0 = s * .804, mix = (a, b, q) => a + (b - a) * q, film = i => { const j = i - J + 1, k = K * tr.c[j], z = tr.wide && W > K * tr.film[0] ? tr.wide[j] : 1, T = H * .03; return [W / 2 + (tr.ax[j] - tr.film[0] / 2) * k * z, T + (H * 1.006 - (tr.film[1] - tr.ay[j]) * k - T) * z, tr.h[j] * k * z]; }, A = [x, y - S0 * tr.eye, S0], B = film(J), M = tr.home ? tr.home.from : N, R = M - (tr.same || []).length, S1 = film(R - 1)[2], near = S => Math.max(0, Math.min(1, (S - S0) / (S1 - S0)));
       const up = i => { let [X, Y, S] = i < J ? [] : film(i); if (i < J) { const p = tr.p[i], e = p * p * (3 - 2 * p); S = 1 / mix(1 / S0, 1 / B[2], p); X = mix(A[0], B[0], e); Y = mix(A[1], B[1], (S - S0) / (B[2] - S0)); } return [X, Y, S]; };
+      // backing off he goes straight over the floor to the spot beside his home from where the film of his walk ends exactly there: so on the walk he stays one size and every planted foot stays where it is
+      const walk = tr.home && (x < W / 2 ? tr.home : tr.home.r), E = walk && x + (x < W / 2 ? 1 : -1) * walk.len * S0, pe = tr.home && tr.p[tr.same[M - 1 - R] | 0], back = f => {
+        if (f >= J - 1) { const a = up(f | 0), b = up(Math.ceil(f)); return a.map((v, j) => mix(v, b[j], f % 1)); }
+        const p = (mix(tr.p[f | 0], tr.p[Math.ceil(f)], f % 1) - pe) / (1 - pe), S = 1 / mix(1 / S0, 1 / B[2], p), u = (S - S0) / (B[2] - S0); return [mix(E, B[0], u), mix(A[1], B[1], u), S];
+      };
       return i => {   // stepping back he stands just where he stood in that picture on the way up; from there (tr.home) he turns and walks home over the floor, y = his feet
         if (i < R) { const [X, Y, S] = up(i); return { k: S / .27566, x: X, y: Y, q: near(S) }; }
-        const f = tr.same[Math.min(i, M - 1) - R], a = up(f | 0), b = up(Math.ceil(f)), [X, Y, S] = a.map((v, j) => mix(v, b[j], f % 1)); if (i < M) return { k: S / .27566, x: X, y: Y, q: near(S) };
-        const z = 1 / mix(1 / S, 1 / S0, tr.home.go[i - M]), u = (z - S0) / (S - S0 || 1); return { k: z / .27566, x: mix(x, X, u), y: mix(y, Y - tr.g[M - 1] * S / .27566, u), q: near(z), S: z };
+        const [X, Y, S] = back(tr.same[Math.min(i, M - 1) - R]); if (i < M) return { k: S / .27566, x: X, y: Y, q: near(S) };
+        const u = walk.go[i - M]; return { k: S / .27566, x: mix(X, x, u), y: mix(Y - tr.g[M - 1] * S / .27566, y, u), q: near(S), S };
       };
     })();
     const Z = P ? .16 : 1;   // rings, prints and breath are measured by his face, not by his whole height
