@@ -2,7 +2,7 @@
 (() => {
   const C = parent.CFG; if (!C) return; const S = window.__S = { on: false };
   Object.defineProperty(window, "devicePixelRatio", { get: () => C.dpr });
-  localStorage.setItem("diyan_pet", C.pet); localStorage.setItem("diyan_pet_sound", C.snd ? "on" : "off"); localStorage.removeItem("diyan_pet_at"); window.__nofx = !C.fx;
+  localStorage.setItem("diyan_pet", C.pet); localStorage.setItem("diyan_pet_sound", C.snd ? "on" : "off"); localStorage.removeItem("diyan_pet_at"); window.__nofx = !C.fx; localStorage.setItem("diyan_lock_skip", C.skip || "1");
   const vids = [], cvs = [], make = document.createElement.bind(document);
   document.createElement = (t, ...a) => { const e = make(t, ...a); if (t === "video") vids.push(e); if (t === "canvas") cvs.push(new WeakRef(e)); return e; };
   const names = new WeakMap(), nameOf = f => { let n = names.get(f); if (!n) { const s = f.toString(); n = s.includes("FAR") ? "effects" : s.includes("splice") && f.name === "tick" ? "sparkles" : s.includes("picture(") ? "glass" : f.name || "other"; names.set(f, n); } return n; };
@@ -12,6 +12,10 @@
   window.requestAnimationFrame = f => raf(wrap(f));
   const rv = HTMLVideoElement.prototype.requestVideoFrameCallback; if (rv) HTMLVideoElement.prototype.requestVideoFrameCallback = function (f) { return rv.call(this, wrap(f, /picture/.test(f.toString()) ? "glass" : "video")); };
   if (C.count) { const P = CanvasRenderingContext2D.prototype, label = c => c.id || c.className || "small"; for (const k of ["drawImage", "fillRect", "fill", "stroke", "fillText", "clearRect"]) { const o = P[k]; P[k] = function (...a) { if (S.on) { const l = label(this.canvas), m = this.getTransform(), z = Math.abs(m.a * m.d - m.b * m.c); S.ops[l] = (S.ops[l] || 0) + 1; let px = 0; const full = this.canvas.width * this.canvas.height; if (k === "drawImage") { const w = a.length === 9 ? a[7] : a.length === 5 ? a[3] : a[0].videoWidth || a[0].width, h = a.length === 9 ? a[8] : a.length === 5 ? a[4] : a[0].videoHeight || a[0].height; px = Math.abs(w * h) * z; } else if (k === "fillRect" || k === "clearRect") px = Math.abs(a[2] * a[3]) * z; S.px[l] = (S.px[l] || 0) + Math.min(px, full); } return o.apply(this, a); }; } }
+  // switch parts of the page off while it runs, to see what each one costs
+  const keep = {}, css = make("style"); css.textContent = "*,*::before,*::after{animation:none!important;backdrop-filter:none!important}";
+  S.cut = (c = "") => { for (const [k, f, id] of [["aura", "drawAura", "aura"], ["bg", "drawBG", "bgfx"], ["face", "drawFace", "facecv"]]) { keep[f] = keep[f] || window[f]; const x = c.includes(k); window[f] = x ? () => {} : keep[f]; if (k !== "face") document.getElementById(id).style.display = x ? "none" : ""; } const r = document.querySelector(".petroom"); if (r) r.style.display = c.includes("pet") ? "none" : ""; if (c.includes("css")) document.head.appendChild(css); else css.remove(); };
+  window.__keep = 1; addEventListener("load", () => { if (C.cut) S.cut(C.cut); });
   let last = 0; const beat = now => { if (S.on) { S.gap.push(now - last); } last = now; raf(beat); }; raf(beat);
   const q = () => { const all = new Set([...vids, ...document.querySelectorAll("video")]); let t = 0, d = 0; for (const v of all) { const x = v.getVideoPlaybackQuality && v.getVideoPlaybackQuality(); if (x) { t += x.totalVideoFrames; d += x.droppedVideoFrames; } } return [t, d]; };
   S.start = () => { Object.assign(S, { js: {}, n: {}, ops: {}, px: {}, gap: [], t0: performance.now(), q0: q(), on: true }); };

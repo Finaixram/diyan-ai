@@ -113,7 +113,7 @@
       mote(x, y, n) { for (let i = 0; i < n; i++) add({ k: "spark", x: x + rnd(-.3, .3), y: y + rnd(-.3, .3), vx: rnd(-.03, .03), vy: rnd(-.16, -.05), r: rnd(.010, .024), life: rnd(.9, 1.7), tw: rnd(4, 9), rot: 0, c: "gold" }); }
     };
     function tick(now) {
-      const dt = Math.max(.004, Math.min(.05, (now - last) / 1000 || .016)); if (now - last > 45) { if (++slow > 25) off = true; } else slow = Math.max(0, slow - 1); last = now;   // a struggling phone gets the pet without the extras
+      const dt = Math.max(.004, Math.min(.05, (now - last) / 1000 || .016)); if (now - last > 45) { if (++slow > 25 && !window.__keep) off = true; } else slow = Math.max(0, slow - 1); last = now;   // a struggling phone gets the pet without the extras
       size(); g.clearRect(0, 0, W, H); const u = U();
       for (let i = P.length; i--;) {
         const p = P[i]; p.t += dt; if (p.t >= p.life) { P.splice(i, 1); continue; }
@@ -314,7 +314,7 @@
     };
     // a slow phone loses the extras for good, but never the balloons that carry him: he would hang in the air
     function tick(now) {
-      const dt = Math.max(.004, Math.min(.05, (now - last) / 1000 || .016)); if (now - last > 90) { if (++slow > 25) { off = true; for (let i = P.length; i--;) if (P[i].k !== "bunch") P.splice(i, 1); } } else slow = Math.max(0, slow - 1); last = now;
+      const dt = Math.max(.004, Math.min(.05, (now - last) / 1000 || .016)); if (now - last > 90) { if (++slow > 25 && !window.__keep) { off = true; for (let i = P.length; i--;) if (P[i].k !== "bunch") P.splice(i, 1); } } else slow = Math.max(0, slow - 1); last = now;
       size(); for (const c of fore ? [FAR, NEAR] : [FAR]) c.setTransform(D, 0, 0, D, 0, 0), c.clearRect(0, 0, W, H); NEAR.setTransform(D, 0, 0, D, 0, 0); fore = false; L.setTransform(.5, 0, 0, .5, 0, 0); if (lit) { L.globalCompositeOperation = "source-over"; L.clearRect(0, 0, W, H); lit = false; }
       // both layers pass in front of DIYAN's face
       for (let pass = 0, i = 0; pass < 2; pass++, i = 0) for (; i < P.length; i++) {
