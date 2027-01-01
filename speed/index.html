@@ -2,20 +2,21 @@
 <pre id=o>starting</pre><script>
 const q = new URLSearchParams(location.search), g = (k, d) => q.has(k) ? q.get(k) : d;
 window.CFG = { pet: g("pet", "baby"), slow: +g("slow", 1), fx: +g("fx", 1), snd: +g("snd", 1), nobase: +g("nobase", 0), count: +g("count", 0), dpr: +g("dpr", 2.625), cut: g("cut", "") };
-const v = g("v", "a"), o = document.getElementById("o"), say = s => { o.textContent += "\n" + s; }, wait = ms => new Promise(r => setTimeout(r, ms)), only = g("acts", "");
-const f = document.createElement("iframe"); f.allow = "autoplay"; f.src = v + "/index.html"; document.body.prepend(f);
-(async () => {
-  o.textContent = "v=" + v + " " + JSON.stringify(CFG); let w; for (let i = 0; i < 200 && !(w = f.contentWindow, w.__S); i++) await wait(50); const S = w.__S;
-  const line = (n, r) => say(n.padEnd(9) + JSON.stringify(r).replace(/"/g, ""));
+const o = document.getElementById("o"), say = s => { o.textContent += "\n" + s; }, wait = ms => new Promise(r => setTimeout(r, ms)), only = g("acts", "");
+const line = (n, r) => say(n.padEnd(9) + JSON.stringify(r).replace(/"/g, ""));
+async function one(v) {
+  const f = document.createElement("iframe"); f.allow = "autoplay"; f.src = v + "/index.html"; document.body.prepend(f);
+  say("== " + v + " " + CFG.pet + (CFG.fx ? "" : " no effects") + (CFG.snd ? "" : " no sound") + (CFG.count ? " count" : "")); let w; for (let i = 0; i < 200 && !(w = f.contentWindow, w.__S); i++) await wait(50); const S = w.__S;
   await wait(1000);
-  if (CFG.pet === "off") { await wait(9000); S.start(); await wait(8000); line("no pet", S.stop()); line("memory", S.mem()); return say("DONE"); }
+  if (CFG.pet === "off") { await wait(9000); S.start(); await wait(8000); line("no pet", S.stop()); line("memory", S.mem()); return f.remove(); }
   for (let i = 0; i < 200 && !w.diyanPet; i++) await wait(100); const p = w.diyanPet; S.start(); await wait(5000); line("opening", S.stop()); line("net5s", S.net());
-  await wait(+g("warm", 20000)); line("net", S.net()); line("memory", S.mem());
+  await wait(+g("warm", 12000)); line("net", S.net()); line("memory", S.mem());
   const calm = async () => { for (let i = 0; i < 300; i++) { const d = p.debug(); if (d.state === "idle" && !d.moving && !d.win.n) return; await wait(100); } };
   await calm(); S.start(); await wait(6000); line("rest", S.stop());
-  if (g("probe", 0)) { for (const act of ["", "cry", "wave", g("probe", "")]) { for (const c of ["", "aura", "bg", "face", "css", "pet", "aura bg face css"]) { S.cut(c); await wait(500); if (act) { await calm(); p.play(act); await wait(1600); } S.start(); await wait(act ? 2500 : 4000); const r = S.stop(); line(act || "rest", { without: c || "nothing", fps: r.fps, p95: r.p95, js: r.js }); } } S.cut(""); return say("DONE"); }
+  if (g("probe", 0)) { for (const act of ["", "cry", "wave", g("probe", "")]) { for (const c of ["", "aura", "bg", "face", "css", "pet", "aura bg face css"]) { S.cut(c); await wait(500); if (act) { await calm(); p.play(act); await wait(1600); } S.start(); await wait(act ? 2500 : 4000); const r = S.stop(); line(act || "rest", { without: c || "nothing", fps: r.fps, p95: r.p95, js: r.js }); } } S.cut(""); return f.remove(); }
   const acts = only ? only.split(",") : (await (await fetch(v + "/pet/pets.json")).json())[CFG.pet].acts.map(a => a[0]).filter(a => a !== "sleep").concat("sleep");
   for (const a of acts) { await calm(); S.start(); const t = performance.now(); p.play(a); for (;;) { await wait(100); const d = p.debug(), s = performance.now() - t; if (s > 15000 || (s > 4000 && a === "sleep" && s > 9000) || (s > 4000 && a !== "sleep" && d.state !== a && !d.win.n)) break; } const r = S.stop(); r.off = (p.debug().win.off ? 1 : 0) + (p.debug().fx.off ? 2 : 0); line(a, r); await wait(300); }
-  line("memory", S.mem()); say("DONE");
-})().catch(e => say("ERR " + e.stack));
+  line("memory", S.mem()); f.remove();
+}
+(async () => { o.textContent = JSON.stringify(CFG); for (const r of g("runs", "a:baby").split(",")) { const [v, pet, fx = 1, snd = 1] = r.split(":"); Object.assign(CFG, { pet, fx: +fx, snd: +snd }); await one(v).catch(e => say("ERR " + e.stack)); await wait(1500); } say("DONE"); })().catch(e => say("ERR " + e.stack));
 </script>
