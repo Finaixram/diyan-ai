@@ -2097,7 +2097,7 @@ function warpMouth(jaw, wide, press) {
   return warpCv;
 }
 // Around the face: a ring of light bars that breathe when idle and dance with the voice, orbiting sparks, turning arcs.
-// 4.42 (Ram: "I felt some slow in the apps while trying for diyan pets action"): the ring art and the moving background took nearly all
+// 4.43 (Ram: "I felt some slow in the apps while trying for diyan pets action"): the ring art and the moving background took nearly all
 // the time of a frame. They move slowly, so they are drawn 30 times a second at most, and only where a phone still falls behind they
 // get fewer pixels (drop 1), then 20 pictures a second (drop 2), then only one of face, rings and background in any one picture (drop 3).
 // The pet and all his effects keep every frame. What a phone needed last time is remembered: it starts one step above that.
@@ -2373,7 +2373,7 @@ function faceLoop(t) {
   if (BLINK_HOLD >= 0) { face.blinkIdx = BLINK_HOLD * last; face.blinkAlpha = 1; } }
   face.blink = 0;
   idleTick(t); moTick(t); gazeTick(t); speakTick(t);
-  // 4.42: the face (a 24 picture film) and the rings take turns, so no screen picture has to carry both; while he talks the face keeps every one
+  // 4.43: the face (a 24 picture film) and the rings take turns, so no screen picture has to carry both; while he talks the face keeps every one
   paceTick(t); faceFit(); const say = talking(), late = pace.gap > 27, turn = pace.drop > 2 ? pace.n = (pace.n + 1) % 4 : -1, now = say || (turn < 0 || turn % 2 === 0) && due("face", t);
   if (now) drawFace(face.open, face.blink, t);
   if (turn < 0 ? !now || late || say : turn === 1) drawAura(t);
@@ -2467,7 +2467,7 @@ try {
     if (linkTry) history.replaceState(null, "", location.pathname + (inApp() ? "?app=1" : "")); });
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.42";
+const VERSION = "4.43";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 <script src="lock.js"></script>
