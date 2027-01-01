@@ -1,0 +1,8 @@
+<!doctype html><meta charset=utf-8><title>look</title><style>body{margin:0;background:#000;display:flex;gap:10px}iframe{width:412px;height:740px;border:0}</style>
+<script>
+const q = new URLSearchParams(location.search), g = (k, d) => q.has(k) ? q.get(k) : d;
+window.CFG = { pet: g("pet", "baby"), dpr: 2, pace: +g("pace", 0), min: 60, top: 1, js: 12, msgs: +g("msgs", 6) };
+const fs = ["a", "b"].map(v => { const f = document.createElement("iframe"); f.allow = "autoplay"; f.src = v + "/index.html" + (q.has("hold") ? "?introhold=" + g("hold") : "?nointro"); document.body.append(f); return f; });
+if (q.has("talk")) setTimeout(() => fs.forEach(f => { const w = f.contentWindow; setInterval(() => w.eval("lipStart('Once upon a time the moon wanted to come down and play with the children', 1, () => true); lipWord('Onceuponatimethemoonwantedtocomedownandplaywiththechildren', .6)"), 5000); w.eval("lipStart('Once upon a time', 1, () => true); lipWord('Onceuponatimethemoon', .6)"); w.document.getElementById("face").classList.add("talking"); }), 6000);
+if (q.has("warp")) setTimeout(() => fs.forEach(f => f.contentWindow.eval("speakTick=()=>{hd.w=1;hd.brow=1;hd.cheek=1;hd.env=0;hd.nod=0}")), 5000);
+</script>
