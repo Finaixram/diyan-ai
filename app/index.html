@@ -1504,6 +1504,7 @@ function actionCard(a, auto) {
   const c = $("chat"), card = document.createElement("div"); card.className = "act";
   if (auto === true && NATIVE.includes(a.type)) {                       // 4.42 (Ram, Dec 20: "no need to bring buttons to click")
     const j = nativeJSON(Object.assign({}, a)), who = a.name && a.name !== "Me" ? a.name : (a.name === "Me" ? "yourself" : (j.phone || ""));
+    if ((["call", "sms", "whatsapp"].includes(j.type) && !j.name && !j.phone) || (["sms", "whatsapp"].includes(j.type) && !j.text)) return;   // the chat asks instead
     const b = document.createElement("b"); b.textContent = spec.titleOf ? spec.titleOf(a) : spec.title; card.appendChild(b);
     const d = document.createElement("small"); d.className = "doing";
     d.textContent = ["sms", "whatsapp"].includes(a.type) ? (j.text ? "\u201c" + j.text + "\u201d to " + (who || "the chat you pick") + ". DIYAN sends it after the countdown; Stop is on the phone." : "")
