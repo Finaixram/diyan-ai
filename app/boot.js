@@ -17,13 +17,16 @@
   let off = null, tint = null, mk = null;
   function canv(w, h) { if (mk) return mk(w, h); const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
 
-  function draw(c, W, H, t, face, k) {
+  // 4.44 (Ram: "need more free from hang", "And opening also"): soft light is drawn as wide faint lines, not as a blur, and the particles go out in a few
+  // bundles. lite = the page itself shows the night sky and the dark edge
+  function glow(c, col, w, r, path) { const a = c.globalAlpha; c.strokeStyle = col; for (const [z, q] of [[2.0, .07], [1.25, .10], [.6, .16]]) { c.globalAlpha = a * q; c.lineWidth = w + r * z; path(); } c.globalAlpha = a; c.lineWidth = w; path(); }
+  function draw(c, W, H, t, face, k, lite) {
     k = k || 1; const cx = W / 2, cy = H * 0.44, R = Math.min(W, H) * 0.24, now = t;
     // background: deep space with a faint perspective grid
     c.save(); c.globalCompositeOperation = "source-over"; c.globalAlpha = 1;
     const bg = c.createRadialGradient(cx, cy, 0, cx, cy, Math.max(W, H) * 0.75);
     bg.addColorStop(0, "#071a33"); bg.addColorStop(0.45, "#030b1a"); bg.addColorStop(1, "#010207");
-    c.fillStyle = bg; c.fillRect(0, 0, W, H);
+    if (lite) c.clearRect(0, 0, W, H); else { c.fillStyle = bg; c.fillRect(0, 0, W, H); }
     const gA = seg(t, 250, 1100) * (1 - seg(t, 3300, 3600)) * 0.55;
     if (gA > 0) { c.strokeStyle = `rgba(34,211,238,${0.22 * gA})`; c.lineWidth = 1 * k; const hz = cy + R * 1.25, sc = (t * 0.00006) % 1;
       for (let i = 0; i < 14; i++) { const z = (i + sc) / 14, y = hz + (H - hz) * z * z; c.globalAlpha = z; c.beginPath(); c.moveTo(0, y); c.lineTo(W, y); c.stroke(); }
@@ -41,13 +44,18 @@
     // 2. energy particles spiral in from the edges onto the ring
     c.globalCompositeOperation = "lighter";
     const pA = 1 - seg(t, 2300, 3000);
-    if (pA > 0 && t > 150) for (const p of PARTS) {
-      const q = eo(seg(t, 150 + p.delay, 1500 + p.delay));
-      const rr = R * (p.d * 2.2 * (1 - q) + 1.02 * q), a = p.a + (1 - q) * 2.4 * p.sp + t * 0.0004 * p.sp;
-      const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr * 0.98, al = pA * (0.35 + 0.65 * Math.abs(Math.sin(p.tw + t * 0.006))) * cl(q * 4);
-      c.fillStyle = `hsla(${p.h},100%,${p.h === 42 ? 62 : 70}%,${al})`; c.beginPath(); c.arc(x, y, p.s * k * (1 + (1 - q) * 0.8), 0, 7); c.fill();
-      if (q < 0.97) { c.strokeStyle = `hsla(${p.h},100%,70%,${al * 0.35})`; c.lineWidth = p.s * 0.8 * k; c.beginPath(); c.moveTo(x, y);
-        c.lineTo(cx + Math.cos(a - 0.12 * p.sp) * (rr + R * 0.12), cy + Math.sin(a - 0.12 * p.sp) * (rr + R * 0.12)); c.stroke(); }
+    if (pA > 0 && t > 150) { const B = {};   // one bundle for each colour and step of brightness
+      for (const p of PARTS) {
+        const q = eo(seg(t, 150 + p.delay, 1500 + p.delay));
+        const rr = R * (p.d * 2.2 * (1 - q) + 1.02 * q), a = p.a + (1 - q) * 2.4 * p.sp + t * 0.0004 * p.sp;
+        const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr * 0.98, al = pA * (0.35 + 0.65 * Math.abs(Math.sin(p.tw + t * 0.006))) * cl(q * 4);
+        if (al < 0.02 || x < -9 || y < -9 || x > W + 9 || y > H + 9) continue; const n = Math.ceil(al * 6), b = B[p.h * 10 + n] || (B[p.h * 10 + n] = { h: p.h, a: n / 6, dots: [], tails: [] });
+        b.dots.push(x, y, p.s * k * (1 + (1 - q) * 0.8));
+        if (q < 0.97) b.tails.push(x, y, cx + Math.cos(a - 0.12 * p.sp) * (rr + R * 0.12), cy + Math.sin(a - 0.12 * p.sp) * (rr + R * 0.12));
+      }
+      for (const b of Object.values(B)) { const col = `hsla(${b.h},100%,${b.h === 42 ? 62 : 70}%,`;
+        c.fillStyle = col + b.a + ")"; c.beginPath(); for (let i = 0; i < b.dots.length; i += 3) { c.moveTo(b.dots[i] + b.dots[i + 2], b.dots[i + 1]); c.arc(b.dots[i], b.dots[i + 1], b.dots[i + 2], 0, 7); } c.fill();
+        if (b.tails.length) { c.strokeStyle = col + b.a * 0.35 + ")"; c.lineWidth = 1.1 * k; c.beginPath(); for (let i = 0; i < b.tails.length; i += 4) { c.moveTo(b.tails[i], b.tails[i + 1]); c.lineTo(b.tails[i + 2], b.tails[i + 3]); } c.stroke(); } }
     }
 
     // 3. HUD: segmented rings draw on and rotate, ticks, orbiting shards
@@ -55,13 +63,12 @@
     if (hu > 0) {
       c.lineCap = "round";
       const rings = [[1.12, 1.6, 0.00035, 42, 0.8], [1.28, 1.0, -0.00022, 190, 0.55], [1.46, 0.6, 0.00014, 190, 0.4], [1.62, 0.35, -0.0001, 268, 0.35]];
-      for (const [rr, lw, sp, h, al] of rings) { c.strokeStyle = `hsla(${h},100%,68%,${al * hu})`; c.lineWidth = lw * 2 * k; c.shadowColor = `hsl(${h},100%,60%)`; c.shadowBlur = 10 * k;
-        const n = 6, a0 = t * sp; for (let i = 0; i < n; i++) { const a = a0 + i * 6.283 / n; c.beginPath(); c.arc(cx, cy, R * rr, a, a + (6.283 / n) * 0.72 * hu); c.stroke(); } }
-      c.shadowBlur = 0; c.strokeStyle = `rgba(103,232,249,${0.5 * hu})`; c.lineWidth = 1 * k;
-      for (let i = 0; i < 72; i++) { if (i / 72 > hu) break; const a = i * 6.283 / 72 - t * 0.00005, r1 = R * 1.36, r2 = r1 + (i % 6 ? 4 : 10) * k;
-        c.beginPath(); c.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); c.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2); c.stroke(); }
-      for (const s of SHARDS) { const a = s.a + t * 0.0003 * s.sp, rr = R * (s.r + 0.05 * Math.sin(t * 0.002 + s.a));
-        c.strokeStyle = `rgba(150,240,255,${0.45 * hu})`; c.lineWidth = 1.2 * k; c.beginPath(); c.arc(cx, cy, rr, a, a + s.l); c.stroke(); }
+      for (const [rr, lw, sp, h, al] of rings) { const n = 6, a0 = t * sp; glow(c, `hsla(${h},100%,68%,${al * hu})`, lw * 2 * k, 10 * k, () => { c.beginPath(); for (let i = 0; i < n; i++) { const a = a0 + i * 6.283 / n; c.moveTo(cx + Math.cos(a) * R * rr, cy + Math.sin(a) * R * rr); c.arc(cx, cy, R * rr, a, a + (6.283 / n) * 0.72 * hu); } c.stroke(); }); }
+      c.strokeStyle = `rgba(103,232,249,${0.5 * hu})`; c.lineWidth = 1 * k;
+      c.beginPath(); for (let i = 0; i < 72; i++) { if (i / 72 > hu) break; const a = i * 6.283 / 72 - t * 0.00005, r1 = R * 1.36, r2 = r1 + (i % 6 ? 4 : 10) * k;
+        c.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1); c.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2); } c.stroke();
+      c.strokeStyle = `rgba(150,240,255,${0.45 * hu})`; c.lineWidth = 1.2 * k; c.beginPath(); for (const s of SHARDS) { const a = s.a + t * 0.0003 * s.sp, rr = R * (s.r + 0.05 * Math.sin(t * 0.002 + s.a));
+        c.moveTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); c.arc(cx, cy, rr, a, a + s.l); } c.stroke();
       // brackets
       const bA = hu, bs = R * 1.85, bl = R * 0.22; c.strokeStyle = `rgba(245,185,66,${0.75 * bA})`; c.lineWidth = 2 * k;
       for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { const x = cx + sx * bs, y = cy + sy * bs * 0.82; c.beginPath(); c.moveTo(x, y - sy * bl); c.lineTo(x, y); c.lineTo(x - sx * bl, y); c.stroke(); }
@@ -112,8 +119,7 @@
         c.fillStyle = g; c.fillRect(cx - hw, yy - 18 * k, hw * 2, 21 * k);
         c.fillStyle = "rgba(255,255,255,.9)"; c.fillRect(cx - hw - 30 * k, yy, hw * 2 + 60 * k, 1.5 * k); }
       // rim light around the circle
-      c.globalCompositeOperation = "lighter"; c.strokeStyle = `rgba(34,211,238,${0.85 * fA})`; c.lineWidth = 2.5 * k; c.shadowColor = "#22d3ee"; c.shadowBlur = 24 * k;
-      c.beginPath(); c.arc(cx, cy, R + 2 * k, 0, 7); c.stroke(); c.shadowBlur = 0;
+      c.globalCompositeOperation = "lighter"; glow(c, `rgba(34,211,238,${0.85 * fA})`, 2.5 * k, 24 * k, () => { c.beginPath(); c.arc(cx, cy, R + 2 * k, 0, 7); c.stroke(); });
     }
 
     // 5. lock-in: shockwave ring + bloom flash
@@ -129,22 +135,21 @@
     // 6. plasma halo breathing around the locked face
     const ha = seg(t, 2450, 2900) * (1 - seg(t, 3400, 3600));
     if (ha > 0) { c.globalCompositeOperation = "lighter"; for (let i = 0; i < 3; i++) { const rr = R * (1.06 + i * 0.05 + 0.012 * Math.sin(t * 0.004 + i));
-      c.strokeStyle = `hsla(${[190, 268, 190][i]},100%,65%,${(0.5 - i * 0.12) * ha})`; c.lineWidth = (3 - i) * k; c.shadowColor = `hsl(${[190, 268, 190][i]},100%,60%)`; c.shadowBlur = 18 * k;
-      c.beginPath(); c.arc(cx, cy, rr, 0, 7); c.stroke(); } c.shadowBlur = 0; }
+      glow(c, `hsla(${[190, 268, 190][i]},100%,65%,${(0.5 - i * 0.12) * ha})`, (3 - i) * k, 18 * k, () => { c.beginPath(); c.arc(cx, cy, rr, 0, 7); c.stroke(); }); } }
 
     // 7. name decodes, then the status line
     const dn = seg(t, 2500, 3200) * (1 - seg(t, 3400, 3600));
     if (dn > 0) { c.globalCompositeOperation = "source-over"; const ny = cy + R * 1.95, fs = Math.round(Math.min(34 * k, W / 11));
-      c.font = `800 ${fs}px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`; c.textAlign = "center"; c.shadowColor = "#22d3ee"; c.shadowBlur = 20 * k;
+      c.font = `800 ${fs}px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`; c.textAlign = "center"; c.lineJoin = "round";
       const txt = NAME.split("").map((ch, i) => dn * 7 > i + 2 ? ch : GL[((t / 45) | 0) % GL.length + i * 7 >= GL.length ? ((t / 45 | 0) + i * 7) % GL.length : (t / 45 | 0) % GL.length]).join(" ");
-      c.fillStyle = `rgba(224,247,255,${cl(dn * 3)})`; c.fillText(txt, cx, ny); c.shadowBlur = 0;
+      for (const [w, a] of [[18, .07], [10, .10], [5, .16]]) { c.strokeStyle = `rgba(34,211,238,${a * cl(dn * 3)})`; c.lineWidth = w * k; c.strokeText(txt, cx, ny); } c.fillStyle = `rgba(224,247,255,${cl(dn * 3)})`; c.fillText(txt, cx, ny);
       c.font = `600 ${Math.round(11 * k)}px ui-monospace,Menlo,monospace`; c.fillStyle = `rgba(103,232,249,${cl((dn - 0.5) * 3)})`;
       c.fillText("YOUR PERSONAL AI  ·  ONLINE", cx, ny + 22 * k); c.textAlign = "left"; }
 
     // vignette + final fade to the app
     c.globalCompositeOperation = "source-over";
     const vg = c.createRadialGradient(cx, cy, Math.min(W, H) * 0.35, cx, cy, Math.max(W, H) * 0.75); vg.addColorStop(0, "rgba(0,0,0,0)"); vg.addColorStop(1, "rgba(0,0,0,.55)");
-    c.fillStyle = vg; c.fillRect(0, 0, W, H);
+    if (!lite) { c.fillStyle = vg; c.fillRect(0, 0, W, H); }
     c.restore();
   }
   // ── v2: nano-particle assembly + liquid-glass ripple (gold / violet) ──

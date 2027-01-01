@@ -10,13 +10,16 @@
   const NAP_AFTER = 90000;               // no touch for this long: he falls asleep (this also rests the phone)
   const STAY = 180000;                   // put down by hand: he stays there this long before he walks off on his own
   const pick = () => { const p = localStorage.getItem("diyan_pet"); return p === "off" || PETS[p] ? p : Object.keys(PETS)[0]; };
+  const slowPhone = () => typeof pace === "object" && pace.drop > 1;   // the page measures how this phone keeps up
   const hero = document.getElementById("hero"), wide = matchMedia("(min-width:900px)");
-  let on = null;
+  let on = null, turn = 0;
 
   // the pet chooser: one card per pet, one tap to switch, remembered on this device
   const petName = () => PETS[pick()] ? PETS[pick()].name : "No pet";
   window.diyanPetHTML = () => `<div class="opt"><span>Pet on the DIYAN screen</span><button class="acct" id="pet-open" onclick="diyanPetChoose()">${petName()}</button></div>`;
-  window.diyanPetSet = v => { localStorage.setItem("diyan_pet", v); if (on) on.stop(); on = null; start(); const b = document.getElementById("pet-open"); if (b) b.textContent = petName(); };
+  window.diyanPetSet = v => { localStorage.setItem("diyan_pet", v); const b = document.getElementById("pet-open"); if (b) b.textContent = petName();
+    const my = ++turn, swap = () => { if (my !== turn) return; if (on) on.stop(); on = null; start(); };   // 4.44: the old pet plays on until the first films of the new one are here
+    if (on && PETS[v]) Promise.race([Promise.all(["idle", PETS[v].hello].map(n => fetch(`pet/${v}/${n}.webm`).then(r => r.blob()))), new Promise(r => setTimeout(r, 2500))]).then(swap, swap); else swap(); };
   window.diyanPetChoose = () => {
     document.querySelector(".petpick")?.remove();
     const box = document.createElement("div"); box.className = "petpick"; box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Choose your pet");
@@ -181,6 +184,7 @@
     return f;
   }
   // ── the glass of the screen: he comes up to it. A track goes with the clip: how far away he is in every picture, so he grows as in real life ──
+  let BREATH = null;
   function Glass(tr, W, H, x, y, s, touch, holes = []) {   // x, y = where his feet are now, s = his size there, touch = his own prints: rows = palm, knuckles, nose and cheeks; columns = five steps of drying, holes = the message box and its buttons [x, y, w, h, r]: they shine through him, so they are always found
     const F = tr.fps || 30, U0 = .342857, D0 = tr.d[0], N = tr.d.length, dm = Math.min(...tr.d), k0 = s / U0, kn = Math.max(1, Math.min(tr.fit[0] * W / tr.fit[1], tr.fit[2] * H / tr.fit[3]) / k0), X0 = x, Y0 = y - s * .442, Cx = W / 2, Cy = i => tr.look[1] * H + (tr.top ? tr.top[i] : tr.look[0]) * k0 * kn, rnd = (a, b) => a + Math.random() * (b - a);
     const P = tr.p && (() => {   // filmed running up from far away. First he is small and covers the floor at a steady pace: his size goes with 1 / distance, feet come down the window. From picture J the film simply stands in the window as it was shot; in a window wider than the film he comes nearer still (tr.wide), so its sides stay out of sight
@@ -197,9 +201,10 @@
     const Z = P ? .16 : 1;   // rings, prints and breath are measured by his face, not by his whole height
     const near = i => P ? P(Math.max(0, Math.min(N - 1, i))).q * (tr.show ? tr.show[i] : 1) : Math.max(0, (1 / tr.d[i] - 1 / D0) / (1 / dm - 1 / D0)) * (tr.show ? tr.show[i] : 1), at = i => { i = Math.max(0, Math.min(N - 1, i)); if (P) return P(i); const q = (D0 - tr.d[i]) / (D0 - dm), k = k0 * kn ** q, g = D0 / tr.d[i] * (1 - q); return { k, x: Cx + (X0 - Cx) * g, y: Cy(i) + (Y0 - Cy(i)) * g }; }, on = (i, u) => { const a = at(i); return [a.x + u[0] * a.k, a.y - u[1] * a.k, a.k]; };
     let fogC = null, blob = null, wiped = 0; const soft = (g, x, y, a, b, r, c) => { g.save(); g.translate(x, y); g.rotate(r); g.scale(a, b); const q = g.createRadialGradient(0, 0, 0, 0, 0, 1); q.addColorStop(0, `rgba(${c},1)`); q.addColorStop(.62, `rgba(${c},.75)`); q.addColorStop(1, `rgba(${c},0)`); g.fillStyle = q; g.fillRect(-1, -1, 2, 2); g.restore(); };
-    const breath = () => canvas(384, 384, g => { g.scale(1.5, 1.5);   // thin haze with a ragged edge and tiny beads of water, brightest at the rim, clearest in the middle
-      for (let i = 0; i < 210; i++) { const q = rnd(0, 6.283), r = Math.sqrt(Math.random()) * 86, z = rnd(14, 40) * (1 - r / 190); g.globalAlpha = .055 + .03 * r / 86; soft(g, 128 + Math.cos(q) * r, 128 + Math.sin(q) * r * .92, z, z, 0, "232,241,250"); }
-      for (let i = 0; i < 620; i++) { const q = rnd(0, 6.283), r = 30 + Math.sqrt(Math.random()) * 74, z = rnd(.35, 1.0); g.globalAlpha = rnd(.15, .5); soft(g, 128 + Math.cos(q) * r, 128 + Math.sin(q) * r * .95, z, z, 0, "255,255,255"); } });
+    const breath = () => BREATH || (BREATH = canvas(384, 384, g => { g.scale(1.5, 1.5); const dot = c => canvas(48, 48, x => soft(x, 24, 24, 24, 24, 0, c)), haze = dot("232,241,250"), bead = dot("255,255,255"), spot = (im, x, y, z) => g.drawImage(im, x - z, y - z, z * 2, z * 2);   // made once, 4.44: it used to be painted anew in the middle of every run
+        // thin haze with a ragged edge and tiny beads of water, brightest at the rim, clearest in the middle
+      for (let i = 0; i < 210; i++) { const q = rnd(0, 6.283), r = Math.sqrt(Math.random()) * 86, z = rnd(14, 40) * (1 - r / 190); g.globalAlpha = .055 + .03 * r / 86; spot(haze, 128 + Math.cos(q) * r, 128 + Math.sin(q) * r * .92, z); }
+      for (let i = 0; i < 620; i++) { const q = rnd(0, 6.283), r = 30 + Math.sqrt(Math.random()) * 74, z = rnd(.35, 1.0); g.globalAlpha = rnd(.15, .5); spot(bead, 128 + Math.cos(q) * r, 128 + Math.sin(q) * r * .95, z); } }));
     const LIFE = [8.5, 5, 6], print = (g, [x, y, k], q, row, span, m, v) => {   // a greasy print on the pane: there from the first touch, then it dries unevenly, finger tips last
       const L = LIFE[row] * (P ? .4 : 1), c = touch.width / 5, r = touch.height / 3, u = Math.max(0, (q - 1.4) / (L - 1)) * 4, n = Math.min(4, u | 0), z = span * k * Z, a = row === 1 ? Math.min(1, Math.max(0, q - .1) * 7) : Math.min(1, .25 + q * .9); g.save(); g.translate(x, y); g.scale(m, 1);
       for (const [i, w] of [[n, 1 - (u - n)], [n + 1, u - n]]) if (i < 5 && w > .01) { g.globalAlpha = a * w * v; g.drawImage(touch, i * c, row * r, c, r, -z / 2, -z / 2, z, z); } g.restore(); };
@@ -226,6 +231,8 @@
   // the whole window answers a knock like a pane in its frame: pushed in, springs back out, settles. L = [[when (ms), how hard 0..15], ...]; z = in (-) and out (+), as a share of its size
   const quake = (L, now, tau, hz) => { let x = 0, y = 0, z = 0; for (const [at, a] of L) { const q = (now - at) / 1000; if (q < 0 || q > tau * 6) continue; const e = a * Math.exp(-q / tau) * Math.min(1, .35 + q / .022), c = Math.cos(6.283 * hz * q); x += e * .28 * Math.sin(6.283 * hz * .83 * q); y += e * .35 * Math.sin(6.283 * hz * q); z -= e * c * .0021; } return { x, y, z, still: L.every(([at]) => now - at > tau * 6000) }; };
 
+  // a picture, unpacked beside the page: the first balloon no longer stops everything while its sheet is opened
+  const picture = src => window.createImageBitmap ? fetch(src).then(r => { if (!r.ok) throw new Error(src); return r.blob(); }).then(b => createImageBitmap(b)) : new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = src; });
   // ── effects over the whole DIYAN window: only when he is tapped, a few seconds long, and never in the way of typing or taps ──
   const canvas = (w, h, f) => { const c = document.createElement("canvas"); c.width = w; c.height = h; f(c.getContext("2d"), w, h); return c; };
   const ART = {   // small things drawn once
@@ -241,11 +248,11 @@
     const FAR = cv.getContext("2d"), NEAR = nv.getContext("2d"); let g = FAR, fore = false; const L = lv.getContext("2d"), P = [], rnd = (a, b) => a + Math.random() * (b - a), A = {}, glowC = puff(255, 214, 130), whiteC = puff(255, 250, 235), dropC = puff(214, 232, 255), S = {};
     const art = k => (A[k] || (A[k] = (k === "blot" ? [[190], [42], [335], [265], [145]] : [[]]).map(t => ART[k](t)))); let raf = 0, last = 0, slow = 0, off = false, W = 0, H = 0, D = 1;
     // a sheet is ready with two extra copies: out of focus (for things close to you) and black (for soft shadows)
-    const ready = k => S[k] || (S[k] = new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = `pet/fx/${k}.webp`; }).then(im => { const [c, r] = SHEET[k], w = im.width / c, h = im.height / r, copy = (z, b, dark) => canvas(Math.round(im.width * z), Math.round(im.height * z), (x, a, d) => { x.filter = `blur(${b}px)`; x.drawImage(im, 0, 0, a, d); if (dark) { x.filter = "none"; x.globalCompositeOperation = "source-in"; x.fillStyle = "#03071a"; x.fillRect(0, 0, a, d); } });
+    const ready = k => S[k] || (S[k] = picture(`pet/fx/${k}.webp`).then(im => { const [c, r] = SHEET[k], w = im.width / c, h = im.height / r, copy = (z, b, dark) => canvas(Math.round(im.width * z), Math.round(im.height * z), (x, a, d) => { x.filter = `blur(${b}px)`; x.drawImage(im, 0, 0, a, d); if (dark) { x.filter = "none"; x.globalCompositeOperation = "source-in"; x.fillStyle = "#03071a"; x.fillRect(0, 0, a, d); } });
       return S[k] = { im, w, h, near: k === "balloon" || k === "butterfly" ? copy(.6, 1.1) : null, dark: k === "rays" || k === "print" || k === "tear" ? null : copy(.25, 1.6, 1) }; }));
     const pic = (k, c, r, x, y, w, v) => { const s = S[k], im = v ? s[v] : s.im, z = im.width / s.im.width, h = w * s.h / s.w; g.drawImage(im, (c * s.w + .5) * z, (r * s.h + .5) * z, (s.w - 1) * z, (s.h - 1) * z, x - w / 2, y - h / 2, w, h); };
     const NEED = { hearts: ["balloon", "tear"], kisses: ["lips", "print"], flock: ["butterfly"], laddus: ["laddu"], burst: ["rays"], sun: ["rays"] };
-    const size = () => { D = Math.min(devicePixelRatio || 1, 1.5); const w = Math.round(cv.clientWidth * D), h = Math.round(cv.clientHeight * D); for (const c of [cv, nv]) if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } W = w / D; H = h / D; if (lv.width !== Math.ceil(W / 2) || lv.height !== Math.ceil(H / 2)) { lv.width = Math.ceil(W / 2); lv.height = Math.ceil(H / 2); L.setTransform(.5, 0, 0, .5, 0, 0); } };
+    const size = () => { D = Math.min(devicePixelRatio || 1, slowPhone() ? 1.2 : 1.5); const w = Math.round(cv.clientWidth * D), h = Math.round(cv.clientHeight * D); for (const c of [cv, nv]) if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } W = w / D; H = h / D; if (lv.width !== Math.ceil(W / 2) || lv.height !== Math.ceil(H / 2)) { lv.width = Math.ceil(W / 2); lv.height = Math.ceil(H / 2); L.setTransform(.5, 0, 0, .5, 0, 0); } };
     const add = (n, f) => { for (let i = 0; i < n && P.length < 720; i++) P.push(Object.assign({ t: 0, d: 0, vx: 0, vy: 0, g: 0, rot: 0, vr: 0, a: 1 }, f(i, n))); };
     const burst = (x, y, n, s, fore) => add(n, () => { const q = rnd(0, 6.283), v = rnd(40, 190) * s; return { k: "star", fore, x, y, vx: Math.cos(q) * v, vy: Math.sin(q) * v, g: 160, r: rnd(3, 9) * s, life: rnd(.5, 1), tw: rnd(8, 16), rot: rnd(0, 1.5) }; });
     const clearOf = (x, y, r) => [still.keep()[0]].every(b => x + r < b.left - 14 || x - r > b.right + 14 || y + r < b.top - 14 || y - r > b.bottom + 14);   // never over the pet
@@ -327,7 +334,7 @@
       lv.style.display = lit ? "block" : "none"; nv.style.display = fore ? "block" : "none"; raf = P.length ? requestAnimationFrame(tick) : 0; if (!raf) for (const c of [cv, lv, nv]) c.style.display = "none";
     }
     const run = () => { if (!raf) { cv.style.display = "block"; last = performance.now(); raf = requestAnimationFrame(tick); } };
-    return { ready: () => Promise.all(Object.keys(SHEET).map(ready)).catch(e => console.warn("Pet effects:", e)),
+    return { async ready(rest) { for (const k of Object.keys(SHEET)) { await ready(k)?.catch?.(e => { delete S[k]; console.warn("Pet effects:", e); }); await rest(); } },
       calm() { for (const p of P) if (!p.bye && p.k !== "bunch") { p.bye = 1; if (p.d > 0) p.life = 0; else if (p.k === "balloon" || p.k === "fly") { p.vx *= 2.2; p.vy *= 2.2; } else if (p.k === "paper") p.vy *= 1.7; else if (p.k === "laddu") p.life = Math.min(p.life, p.t + .94); else if (p.k === "kiss") p.life = Math.min(p.life, p.t + .9); else p.life = Math.min(p.life, p.t + .35); } },
       go(k, ...a) { if ((off && k !== "free") || document.hidden || (NEED[k] || []).concat(k === "free" || k === "carry" ? ["balloon"] : []).some(s => !S[s] || !S[s].im)) return false; cv.style.display = "block"; size(); show[k](...a); run(); if (hear) hear(k); return true; },
       pop(x, y) { for (let i = P.length; i--;) { const p = P[i]; if (p.k === "balloon" && !(p.d > 0) && Math.hypot((p.px || p.x) - x, p.y - y) < p.r * 1.15) { P.splice(i, 1); const X = p.px || p.x; add(1, () => ({ k: "flash", fore: p.fore, x: X, y: p.y, r: p.r * 1.3, life: .16 })); add(9, i => { const q = rnd(0, 6.283), v = rnd(150, 480); return { k: "tear", fore: p.fore, i: i % 4, c: p.c, x: X + Math.cos(q) * p.r * .5, y: p.y + Math.sin(q) * p.r * .5, vx: Math.cos(q) * v, vy: Math.sin(q) * v - 90, g: 900, drag: 1.6, r: p.r * rnd(.22, .5), rot: rnd(0, 6), vr: rnd(-12, 12), f: rnd(5, 14), life: rnd(.7, 1.2) }; }); burst(X, p.y, 8, .8, p.fore); if (hear) hear("pop"); return true; } } return false; },
@@ -335,7 +342,7 @@
   }
   // ── sounds: nothing before the first tap, what he does on his own is softer, off with one button, and never over DIYAN's voice or the open mic ──
   const Sounds = (() => {
-    const mic = document.getElementById("mic"), face = document.getElementById("face"), buf = {}, on = new Set(), lastAt = {}; let ac = null, out = null, voice = 1, tapAt = 0;
+    const mic = document.getElementById("mic"), face = document.getElementById("face"), buf = {}, on = new Set(), lastAt = {}; let ac = null, out = null, voice = 1, tapAt = 0, woken = false;
     const muted = () => localStorage.getItem("diyan_pet_sound") === "off";
     const busy = () => (mic && mic.classList.contains("live")) || (face && face.classList.contains("talking")) || !!(window.speechSynthesis && speechSynthesis.speaking);
     const load = n => buf[n] || (buf[n] = fetch(`pet/snd/${n}.mp3`).then(r => r.arrayBuffer()).then(b => ac.decodeAudioData(b)).catch(() => { delete buf[n]; }));
@@ -371,7 +378,7 @@
     // exact: starts after `ahead` seconds by the sound card's own clock, a little earlier by what the speaker lags behind
     function at(n, ahead, vol = .5, rate = 1) { if (!ac || muted() || busy() || document.hidden) return; load(n).then(b => { if (!b || muted()) return; const s = ac.createBufferSource(), v = ac.createGain(); s.buffer = b; s.playbackRate.value = rate * (MINE.includes(n) ? voice : 1); v.gain.value = vol; s.connect(v).connect(out); on.add(s); s.onended = () => on.delete(s); tell(n); s.start(Math.max(ac.currentTime, asked + ahead - (ac.outputLatency || ac.baseLatency || 0))); }); const asked = ac.currentTime; }
     return { muted, busy, play, at, effect, who(v) { voice = v || 1; },
-      wake() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (!out) { out = ac.createGain(); out.gain.value = .8; out.connect(ac.destination); } if (ac.state !== "running") ac.resume(); "step step2 pop kiss lift land giggle clap knock knock2 knock3 thump pat rush swish breath squeak peel laugh puff air whiff tap1 tap2 tap3 hearts rain sun wings glitter confetti mist tune munch yum cry achoo peek hero chime ooh flutter yawn night snore".split(" ").forEach(load); } catch (e) { ac = null; } },
+      wake() { try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); if (!out) { out = ac.createGain(); out.gain.value = .8; out.connect(ac.destination); } if (ac.state !== "running") ac.resume(); if (woken) return; woken = true; "knock knock2 knock3 thump step step2 pop kiss lift land giggle clap pat rush swish breath squeak peel laugh puff air whiff tap1 tap2 tap3 hearts rain sun wings glitter confetti mist tune munch yum cry achoo peek hero chime ooh flutter yawn night snore".split(" ").reduce((q, n) => q.then(() => load(n)).then(() => new Promise(r => setTimeout(r, 15))), Promise.resolve()); } catch (e) { ac = null; } },
       move(n, q, at, k = 1) { if (!MOVE[n] || !(q.length || n.startsWith("sleep"))) return; if (n !== "sleep") hush(); if (k) MOVE[n](q).forEach(([s, t, v, r, d]) => at(Math.max(0, t), () => play(s, v * k, r, d))); },   // his night tune plays on while he falls asleep
       awake() { if (ac && ac.state !== "running") ac.resume().catch(() => {}); },   // back from another app
       toggle() { localStorage.setItem("diyan_pet_sound", muted() ? "on" : "off"); if (muted()) hush(); return muted(); }, hush };
@@ -391,9 +398,9 @@
     const sheet = document.createElement("canvas"); sheet.className = "petwin"; const night = document.createElement("div"); night.className = "petnight"; const skyF = document.createElement("div"); skyF.className = "petsky"; skyF.innerHTML = "<i class=moon></i><i class=cloud></i><i class=shoot></i>"; let sky = false; const beam = document.createElement("canvas"); beam.className = "petlight"; document.body.append(night, skyF, beam, sheet); const near = document.createElement("canvas"); near.className = "petnear"; room.append(near);
     const dface = hero.querySelector(".face") || hero, bar = document.querySelector(".bar"), chat = document.getElementById("chat"), barTop = () => bar ? bar.getBoundingClientRect().top : innerHeight;
     const box = (px, py) => { const s = size() * deep(py); return { left: px - s * .19, right: px + s * .19, top: py - s * .82, bottom: py + 4 }; };
-    const win = Win(sheet, { x: () => x, y: () => y - size() * deep(y) * .46, floor: barTop, keep: () => [box(x, y), dface.getBoundingClientRect()] }, Sounds.effect, beam, near); win.ready(); Sounds.who(me.voice);
+    const win = Win(sheet, { x: () => x, y: () => y - size() * deep(y) * .46, floor: barTop, keep: () => [box(x, y), dface.getBoundingClientRect()] }, Sounds.effect, beam, near); Sounds.who(me.voice);
     const tap = e => win.pop(e.clientX, e.clientY);
-    let pose = "", front = 0, x = 0, y = 0, state = "", lastTouch = performance.now(), queue = null, seq = 0, bag = [], trayTimer = 0, lastBaby = "", moving = false, held = null, putAt = -1e9, rested = false, films = false, touch1; const touched = new Promise(ok => { touch1 = ok; });
+    let pose = "", front = 0, x = 0, y = 0, state = "", lastTouch = performance.now(), queue = null, seq = 0, bag = [], trayTimer = 0, lastBaby = "", moving = false, held = null, putAt = -1e9, rested = false, films = false, afoot = false, trip = 0, touch1; const touched = new Promise(ok => { touch1 = ok; });
     const clip = n => HAS.includes(n) ? n : "idle", rest = () => pose === "sit" && HAS.includes("sit") ? "sit" : "idle";
     const load = n => blobs[n] || (blobs[n] = fetch(`pet/${id}/${n}.webm`).then(r => { if (!r.ok) throw new Error(n); return r.blob(); }).then(b => URL.createObjectURL(b)).catch(e => { delete blobs[n]; throw e; }));
     // where he stands: x, y = the point between his feet on the screen. Lower on the screen is nearer to you, so he is a little bigger there.
@@ -434,24 +441,28 @@
       if (n === "hero") { hue("gold", q[0], q[1]); every(q[0], q[1], .22, () => fx.go("mote", .5, .55, 5)); }
       if (n === "butterfly") every(q[0], q[1], .3, () => fx.go("mote", .56, .2, 2));
     }
+    // 4.44: while one move plays, the film that most likely comes next waits in the other player with its first picture ready, so there is no stop in between
+    const AFTER = { run_in: "run", run: "run_out", walk_in: "walk", walk: "walk_out", reach: "carry", carry: "let_go", sleep_in: "sleep", sleep: "sleep_out" }; let armTimer = 0, ahead = "";
+    const arm = n => { const my = seq, v = vids[1 - front]; n = clip(n); load(n).then(url => { if (my === seq && t.alive && v === vids[1 - front] && v.was !== url) { v.was = url; v.src = url; v.preload = "auto"; } }).catch(() => 0); };
     // show a move; resolves when it ends (loops never end by themselves)
     async function show(n, loop, rate = 1) {
       n = clip(n); const my = ++seq, url = await load(n); if (my !== seq || !t.alive) return false;
-      const v = vids[1 - front], old = vids[front]; v.loop = !!loop; v.src = url; v.playbackRate = rate;
-      await new Promise(r => { v.onloadeddata = r; v.onerror = r; }); if (my !== seq || !t.alive) return false;
+      const v = vids[1 - front], old = vids[front]; v.loop = !!loop; if (v.was !== url) { v.was = url; v.src = url; } else if (v.currentTime) v.currentTime = 0; v.playbackRate = rate; clearTimeout(armTimer);
+      if (v.readyState < 2) await new Promise(r => { v.onloadeddata = v.onseeked = v.onerror = r; setTimeout(r, 4000); }); if (my !== seq || !t.alive) return false;
       await v.play().catch(() => {});
       if (v.requestVideoFrameCallback) await new Promise(r => { v.requestVideoFrameCallback(r); setTimeout(r, 500); });
       if (my !== seq || !t.alive) return false;
       const now = sits(n) ? "sit" : "stand"; const hop = pose && pose !== now; if (hop) { Sounds.play("puff", .45 * alone()); fx.go("cloud", .5, .56, 18); fx.go("ring", .5, .46, 20); await wait(90); el.classList.add("gone"); await wait(150); if (my !== seq || !t.alive) { el.classList.remove("gone"); return false; } v.currentTime = 0; } pose = now; el.classList.toggle("sit", now === "sit"); el.classList.toggle("calm", n === "idle" || n === "sit" || n === "sleep"); light(n); tread(n, loop, rate, v);
       v.classList.add("on"); old.classList.remove("on"); if (hop) el.classList.remove("gone"); front = 1 - front; setTimeout(() => { if (vids[front] !== old) old.pause(); }, 60);
+      const then = ahead || AFTER[n] || rest(); ahead = ""; armTimer = setTimeout(() => arm(then), 350);
       if (loop) return true;
       return new Promise(r => { v.onended = () => r(my === seq); if (v.ended) v.onended(); });   // a very short clip can be over before we listen, on a slow phone
     }
     const wait = ms => new Promise(r => setTimeout(r, ms));
     async function go(px, py) {   // his way there: side run if he has one, steps towards you if it is mostly downwards, else three balloons carry him
-      const dx = px - x, dy = py - y, s = size(); moving = true; let ok;
-      if (runs(dx, dy)) ok = await runTo(px, py); else if (HAS.includes("walk") && dy > s * .3 && Math.abs(dx) < dy * .6) ok = await walkTo(px, py); else ok = await flyTo(px, py);
-      moving = false; el.classList.remove("running", "fly"); return ok;
+      const dx = px - x, dy = py - y, s = size(), walks = HAS.includes("walk") && dy > s * .3 && Math.abs(dx) < dy * .6, my = ++trip; moving = true; afoot = runs(dx, dy) || walks; let ok;
+      if (runs(dx, dy)) ok = await runTo(px, py); else if (walks) ok = await walkTo(px, py); else ok = await flyTo(px, py);
+      if (my !== trip || !moving) return false; moving = afoot = false; el.classList.remove("running", "fly"); return ok;
     }
     async function runTo(px, py) {   // turn and first step, whole cycles, last steps and turn back
       const d = px - x, y0 = y, x0 = x, s = size() * deep(y), dir = Math.sign(d), at = q => y0 + (py - y0) * Math.abs((q - x0) / d);
@@ -483,7 +494,7 @@
     const isGlass = n => (me.glass || []).includes(n), tracks = me.glass ? fetch(`pet/${id}/glass.json`).then(r => r.json()).catch(() => ({})) : null; const touch = tracks && new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = `pet/${id}/touch.webp`; }); let leave = null, quakes = [], shaking = 0, lift = 0;
     // while he is near, the window stands 3% larger, so that it can be pushed in without its edges showing
     function sway() {
-      if (shaking) return; const go = now => { const q = quake(quakes, now, .19, 5.2), c = document.querySelector(".petglass:last-of-type"); if (!leave) lift *= .9; if (!t.alive || (q.still && !leave && lift < .01)) { quakes = []; shaking = lift = 0; document.body.style.transform = ""; if (c) c.style.transform = ""; return; }
+      if (shaking) return; document.body.style.willChange = "transform"; const go = now => { const q = quake(quakes, now, .19, 5.2), c = document.querySelector(".petglass:last-of-type"); if (!leave) lift *= .9; if (!t.alive || (q.still && !leave && lift < .01)) { quakes = []; shaking = lift = 0; document.body.style.transform = document.body.style.willChange = ""; if (c) c.style.transform = ""; return; }
         document.body.style.transform = `translate(${q.x.toFixed(2)}px,${q.y.toFixed(2)}px) scale(${(1 + .032 * lift + q.z).toFixed(4)})`; if (c) c.style.transform = `scale(${(1 + q.z * .4).toFixed(4)})`; shaking = requestAnimationFrame(go); }; shaking = requestAnimationFrame(go);
     }
     async function toGlass(n) {
@@ -536,19 +547,21 @@
     async function wake() { el.classList.remove("asleep"); state = "waking"; return show("sleep_out"); }
     async function sleep() { state = "sleep"; if (!await show("sleep_in")) return false; el.classList.add("asleep"); return show("sleep", true); }
     async function act(n) {   // one of the tap actions
+      ahead = plan = "";
       if (state === "sleep") { if (!await wake()) return; if (n === "sleep") return next(); }
       if (isGlass(n)) { state = n; big = false; if (n === "bump") bumpAt = performance.now(); if (await toGlass(n)) { rested = false; await show(rest()).catch(() => 0); next(); } return; }
       if (n === "sleep") { if (await sleep()) setTimeout(() => { if (state === "sleep" && performance.now() - lastTouch < NAP_AFTER) act("sleep"); }, 12000); return; }
       state = n; if (await show(n)) { rested = false; next(); }
     }
+    const choose = () => { let b, k = 0; do b = me.play[Math.random() * me.play.length | 0]; while (b === lastBaby || (k++ < 2 && sits(b) !== (pose === "sit"))); return b; }; let plan = "";
     async function next() {   // on his own: a calm while after everything he does, then a little play or a walk
       if (!t.alive || held) return;
       if (queue) { const q = queue; queue = null; return act(q); }
       const now = performance.now(), come = visit(); if (come) return act(come); if (now - Math.max(lastTouch, knockAt) > NAP_AFTER) return sleep();
-      if (!rested) { rested = true; state = "idle"; for (let i = pose === "sit" ? 4 : 1 + (Math.random() * 1.6 | 0); i--;) if (!await show(rest())) return; return next(); }
+      if (!rested) { rested = true; state = "idle"; for (let i = pose === "sit" ? 4 : 1 + (Math.random() * 1.6 | 0); i--;) { if (!i) ahead = plan = choose(); if (!await show(rest())) return; } return next(); }
       rested = false; const stay = now - putAt < STAY || tray.classList.contains("open"), to = !stay && Math.random() < .55 && wander(true);
       if (to) { state = "walk"; if (await (to[2] ? puffTo(...to) : go(...to))) next(); return; }
-      let b, k = 0; do b = me.play[Math.random() * me.play.length | 0]; while (b === lastBaby || (k++ < 2 && sits(b) !== (pose === "sit"))); lastBaby = b; state = b; if (await show(b).catch(() => show(rest()))) next();
+      const b = plan && plan !== lastBaby ? plan : choose(); plan = ""; lastBaby = b; state = b; if (await show(b).catch(() => show(rest()))) next();
     }
     function tapped(n) {
       touch1();
@@ -556,7 +569,9 @@
       if (!n) { if (!bag.length) bag = ACTIONS.map(a => a[0]).sort(() => Math.random() - 0.5); n = bag.pop(); if (n === state) n = bag.pop() || ACTIONS[0][0]; }
       const b = box(x, y), h = tray.offsetHeight, left = b.right + 100 > innerWidth; tray.style.left = (left ? Math.max(4, b.left - 92) : b.right + 10) + "px"; tray.style.top = Math.max(50, Math.min(barTop() - h - 8, (b.top + b.bottom - h) / 2)) + "px"; tray.style.transformOrigin = left ? "right" : "left";
       tray.classList.add("open"); clearTimeout(trayTimer); trayTimer = setTimeout(() => tray.classList.remove("open"), 8000);
-      if (moving) queue = n; else act(n);   // on his way he first arrives
+      if (moving && afoot && !el.classList.contains("gone")) {   // 4.44: on foot he stops where he is and does it at once (it felt like a hang when he first walked on); in the air he first lands
+        const r = el.getBoundingClientRect(); place(r.left + r.width / 2, r.top + r.height * .942, 0); moving = afoot = false; queue = null; el.classList.remove("running"); flip.style.transform = ""; }
+      if (moving) queue = n; else act(n);
     }
     const key = (txt, label, cls, f) => { const b = document.createElement("button"); b.textContent = txt; b.title = label; b.setAttribute("aria-label", label); if (cls) b.className = cls; b.onclick = e => { e.stopPropagation(); Sounds.wake(); f(b); }; tray.appendChild(b); return b; };
     for (const [n, icon, label] of ACTIONS) key(icon, label, "", () => tapped(n));
@@ -565,11 +580,12 @@
     const fit = () => { hero.parentElement.classList.toggle("haspet", wide.matches); if (!moving && !held) place(...inside(...(state === "" ? saved() || home() : [x, y])), 0); };
     let wordTimer = 0; const words = new MutationObserver(() => { clearTimeout(wordTimer); wordTimer = setTimeout(() => { if (!t.alive || moving || held || performance.now() - putAt < STAY || state === "sleep" || free(x, y, blocks())) return; const to = wander(true) || [...home(), "puff"]; state = "walk"; (to[2] ? show(rest()).then(() => 1, () => 1) && puffTo(to[0], to[1]) : go(...to)).then(ok => { if (ok) { rested = false; next(); } }); }, 500); }); if (chat) words.observe(chat, { childList: true, subtree: true, characterData: true });   // new words where he stands: he makes room
     document.addEventListener("visibilitychange", vis); addEventListener("resize", fit); addEventListener("pointerdown", tap, { capture: true, passive: true }); INPUTS.forEach(k => addEventListener(k, input, { capture: true, passive: true })); LIFTS.forEach(k => addEventListener(k, first, { capture: true, passive: true }));   // phones let sound start only when a finger is lifted
-    t.stop = () => { t.alive = false; seq++; cues.forEach(clearTimeout); fx.stop(); win.clear(); Sounds.hush(); words.disconnect(); INPUTS.forEach(k => removeEventListener(k, input, { capture: true })); LIFTS.forEach(k => removeEventListener(k, first, { capture: true })); document.querySelectorAll(".petglass").forEach(c => c.remove()); document.body.style.transform = ""; removeEventListener("pointerdown", tap, { capture: true }); sheet.remove(); beam.remove(); night.remove(); skyF.remove(); hero.classList.remove("petdim"); document.removeEventListener("visibilitychange", vis); removeEventListener("resize", fit); hero.parentElement.classList.remove("haspet"); room.remove(); Object.values(blobs).forEach(p => p.then(u => URL.revokeObjectURL(u), () => {})); };
+    t.stop = () => { t.alive = false; seq++; cues.forEach(clearTimeout); fx.stop(); win.clear(); Sounds.hush(); words.disconnect(); INPUTS.forEach(k => removeEventListener(k, input, { capture: true })); LIFTS.forEach(k => removeEventListener(k, first, { capture: true })); document.querySelectorAll(".petglass").forEach(c => c.remove()); document.body.style.transform = document.body.style.willChange = ""; removeEventListener("pointerdown", tap, { capture: true }); sheet.remove(); beam.remove(); night.remove(); skyF.remove(); hero.classList.remove("petdim"); document.removeEventListener("visibilitychange", vis); removeEventListener("resize", fit); hero.parentElement.classList.remove("haspet"); room.remove(); Object.values(blobs).forEach(p => p.then(u => URL.revokeObjectURL(u), () => {})); };
     t.play = tapped; t.go = go; t.debug = () => ({ state, x, y, size: size(), clip: vids[front].currentTime, pose, moving, fx: fx.info(), win: win.info() });
     place(...(saved() || home()), 0); el.classList.add("gone");
     load("idle").then(async () => { state = me.hello; const p = show(me.hello).catch(() => show("idle")); setTimeout(() => { el.classList.remove("gone"); fx.go("spark", .5, .5, 18); }, 350); if (await p) next();
-      for (const n of HAS) await load(n).catch(() => {});
+      await wait(600); win.ready(() => wait(80));
+      for (const n of HAS) await load(n).catch(() => {}).then(() => wait(40));
       await Promise.race([touched, wait(25000)]); if (!t.alive || !me.glass) return; const tr = await tracks;   // the three big films (up to 13 MB) come after his first tap, or when the opening rush is over
       for (const n of me.glass.concat(me.glass.some(g => tr[g] && tr[g].home) ? "home" : [])) { if (!t.alive) return; await load(n).catch(() => {}); } films = true; }).catch(e => { console.warn("Pet off:", e.message); t.stop(); });
     return t;
@@ -580,5 +596,6 @@
     if (/^((?!chrome|android|firefox).)*safari/i.test(navigator.userAgent)) return;   // Safari plays VP9 without the see-through part
     on = new Pet(id); window.diyanPet = on;
   }
-  const intro = document.getElementById("intro"), listed = fetch("pet/pets.json").then(r => r.json()).then(l => { PETS = l; }).catch(e => console.warn("Pets off:", e.message)); setTimeout(() => listed.then(start), intro ? 4200 : 300);   // after the opening animation
+  const listed = fetch("pet/pets.json").then(r => r.json()).then(l => { PETS = l; }).catch(e => console.warn("Pets off:", e.message));
+  (window.diyanOpened || (f => f()))(() => setTimeout(() => listed.then(start), 1100));   // once DIYAN himself is there
 })();
