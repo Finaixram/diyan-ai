@@ -2,7 +2,7 @@
 (() => {
   const C = parent.CFG; if (!C) return; const S = window.__F = { phase: "open", hits: [], film: [], t0: performance.now(), marks: {} };
   Object.defineProperty(window, "devicePixelRatio", { get: () => C.dpr });
-  localStorage.setItem("diyan_pet", C.pet); localStorage.setItem("diyan_pet_sound", "on"); localStorage.removeItem("diyan_pet_at"); localStorage.setItem("diyan_pace", C.pace); localStorage.setItem("diyan_lock_skip", "1"); S.kinds = (PerformanceObserver.supportedEntryTypes || []).join(" ");
+  localStorage.setItem("diyan_pet", C.pet); localStorage.setItem("diyan_pet_sound", "on"); localStorage.removeItem("diyan_pet_at"); localStorage.setItem("diyan_pace", C.pace); localStorage.setItem("diyan_lock_skip", "1"); const M = []; for (let i = 0; i < C.msgs; i++) M.push({ role: i % 2 ? "assistant" : "user", content: i % 2 ? "Here is what I found for you today. The market closed a little higher and the weather in the evening stays clear, so a walk is a good idea." : "What is the news today" }); localStorage.setItem("diyan_chats_v3_guest", JSON.stringify(M)); S.kinds = (PerformanceObserver.supportedEntryTypes || []).join(" ");
   const note = (kind, start, ms, who) => S.hits.push({ p: S.phase, kind, at: Math.round(start), ms: Math.round(ms), who });
   // 1. the page's own clock: gaps between screen pictures
   let last = performance.now(); const raf = window.requestAnimationFrame.bind(window); S.gaps = [];

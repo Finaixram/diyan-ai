@@ -1,7 +1,7 @@
 <!doctype html><meta charset=utf-8><title>freezes</title><style>body{font:11px monospace;margin:6px;background:#fff;color:#000}iframe{width:412px;height:740px;border:0;float:left;margin-right:8px}pre{white-space:pre-wrap}</style>
 <button id=go style="font-size:20px">GO</button><pre id=o>waiting</pre><script>
 const q = new URLSearchParams(location.search), g = (k, d) => q.has(k) ? q.get(k) : d, o = document.getElementById("o"), say = s => { o.textContent += "\n" + s; }, wait = ms => new Promise(r => setTimeout(r, ms));
-window.CFG = { pet: "baby", dpr: +g("dpr", 2), pace: +g("pace", 0), min: +g("min", 60), top: +g("top", 5), js: +g("js", 12) };
+window.CFG = { pet: "baby", dpr: +g("dpr", 2), pace: +g("pace", 0), min: +g("min", 60), top: +g("top", 5), js: +g("js", 12), msgs: +g("msgs", 30) };
 // a slow phone: busy neighbours take most of every processor core, so scripts, film decoding and drawing all get slower together
 const burn = n => { const w = []; for (let i = 0; i < n; i++) w.push(new Worker(URL.createObjectURL(new Blob(["for(;;){let e=performance.now()+20;while(performance.now()<e);}"])))); return () => w.forEach(x => x.terminate()); };
 const bench = () => { const t = performance.now(); let x = 0; for (let i = 0; i < 3e7; i++) x += Math.sqrt(i); return Math.round(performance.now() - t); };
