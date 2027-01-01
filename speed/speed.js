@@ -15,6 +15,7 @@
   // switch parts of the page off while it runs, to see what each one costs
   const keep = {}, css = make("style"); css.textContent = "*,*::before,*::after{animation:none!important;backdrop-filter:none!important}";
   S.cut = (c = "") => { for (const [k, f, id] of [["aura", "drawAura", "aura"], ["bg", "drawBG", "bgfx"], ["face", "drawFace", "facecv"]]) { keep[f] = keep[f] || window[f]; const x = c.includes(k); window[f] = x ? () => {} : keep[f]; if (k !== "face") document.getElementById(id).style.display = x ? "none" : ""; } const r = document.querySelector(".petroom"); if (r) r.style.display = c.includes("pet") ? "none" : ""; if (c.includes("css")) document.head.appendChild(css); else css.remove(); };
+  addEventListener("load", () => { for (const k of ["drawFace", "drawAura", "drawBG"]) { const f = window[k]; if (f) window[k] = function (...a) { const t = performance.now(), r = f.apply(this, a), d = performance.now() - t; if (S.on && d > .05) { S.js[k] = (S.js[k] || 0) + d; S.n[k] = (S.n[k] || 0) + 1; } return r; }; } });
   window.__keep = 1; addEventListener("load", () => { if (C.cut) S.cut(C.cut); });
   let last = 0; const beat = now => { if (S.on) { S.gap.push(now - last); } last = now; raf(beat); }; raf(beat);
   const q = () => { const all = new Set([...vids, ...document.querySelectorAll("video")]); let t = 0, d = 0; for (const v of all) { const x = v.getVideoPlaybackQuality && v.getVideoPlaybackQuality(); if (x) { t += x.totalVideoFrames; d += x.droppedVideoFrames; } } return [t, d]; };

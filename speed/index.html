@@ -12,7 +12,7 @@ async function one(v) {
   for (let i = 0; i < 200 && !w.diyanPet; i++) await wait(100); const p = w.diyanPet; S.start(); await wait(5000); line("opening", S.stop()); line("net5s", S.net());
   await wait(+g("warm", 12000)); line("net", S.net()); line("memory", S.mem());
   const calm = async () => { for (let i = 0; i < 300; i++) { const d = p.debug(); if (d.state === "idle" && !d.moving && !d.win.n) return; await wait(100); } };
-  await calm(); S.start(); await wait(6000); line("rest", S.stop());
+  await calm(); S.start(); await wait(6000); line("rest", S.stop()); say("drop " + (w.eval("typeof pace") === "object" ? w.eval("pace.drop") : "-"));
   if (g("probe", 0)) { for (const act of ["", "cry", "wave", g("probe", "")]) { for (const c of ["", "aura", "bg", "face", "css", "pet", "aura bg face css"]) { S.cut(c); await wait(500); if (act) { await calm(); p.play(act); await wait(1600); } S.start(); await wait(act ? 2500 : 4000); const r = S.stop(); line(act || "rest", { without: c || "nothing", fps: r.fps, p95: r.p95, js: r.js }); } } S.cut(""); return f.remove(); }
   const acts = only ? only.split(",") : (await (await fetch(v + "/pet/pets.json")).json())[CFG.pet].acts.map(a => a[0]).filter(a => a !== "sleep").concat("sleep");
   for (const a of acts) { await calm(); S.start(); const t = performance.now(); p.play(a); for (;;) { await wait(100); const d = p.debug(), s = performance.now() - t; if (s > 15000 || (s > 4000 && a === "sleep" && s > 9000) || (s > 4000 && a !== "sleep" && d.state !== a && !d.win.n)) break; } const r = S.stop(); r.off = (p.debug().win.off ? 1 : 0) + (p.debug().fx.off ? 2 : 0); line(a, r); await wait(300); }
