@@ -19,7 +19,8 @@
 
   // 4.44 (Ram: "need more free from hang", "And opening also"): soft light is drawn as wide faint lines, not as a blur, and the particles go out in a few
   // bundles. lite = the page itself shows the night sky and the dark edge
-  function glow(c, col, w, r, path) { const a = c.globalAlpha; c.strokeStyle = col; for (const [z, q] of [[2.0, .07], [1.25, .10], [.6, .16]]) { c.globalAlpha = a * q; c.lineWidth = w + r * z; path(); } c.globalAlpha = a; c.lineWidth = w; path(); }
+  const SOFT = [[2, .14], [1.5, .18], [1, .29], [.5, .27]];   // a blur of r, in four steps: how wide each line is and what it adds
+  function glow(c, col, w, r, path) { const a = c.globalAlpha, p = Math.min(1, w / r / 1.25); c.strokeStyle = col; for (const [z, q] of SOFT) { c.globalAlpha = a * q * p; c.lineWidth = w + r * z; path(); } c.globalAlpha = a; c.lineWidth = w; path(); }
   function draw(c, W, H, t, face, k, lite) {
     k = k || 1; const cx = W / 2, cy = H * 0.44, R = Math.min(W, H) * 0.24, now = t;
     // background: deep space with a faint perspective grid
@@ -96,7 +97,7 @@
       // hologram layer (cyan, scanlines, flicker) everywhere the beam has passed
       q.clearRect(0, 0, S, S); q.globalCompositeOperation = "source-over"; q.drawImage(off, 0, 0);
       q.globalCompositeOperation = "color"; q.fillStyle = "#2ad8ff"; q.fillRect(0, 0, S, S); q.globalCompositeOperation = "screen"; q.fillStyle = "rgba(20,90,140,0.55)"; q.fillRect(0, 0, S, S); q.globalCompositeOperation = "destination-in"; q.drawImage(off, 0, 0);
-      q.globalCompositeOperation = "destination-out"; q.fillStyle = "rgba(0,0,0,0.55)"; for (let y = (t / 30 | 0) % 3; y < S; y += 3 * Math.max(1, k | 0)) q.fillRect(0, y, S, Math.max(1, k | 0));
+      q.globalCompositeOperation = "destination-out"; q.fillStyle = "rgba(0,0,0,0.55)"; for (let y = (t / 30 | 0) % 3; y < S; y += 3 * Math.max(1, k)) q.fillRect(0, y, S, Math.max(1, k));
       q.fillStyle = "#000"; q.fillRect(0, Math.min(S, by), S, S);           // nothing below the beam yet
       const hAl = (1 - solid) * (0.75 + 0.25 * Math.sin(t * 0.05)) * fA;
       c.globalCompositeOperation = "lighter"; c.globalAlpha = hAl;
@@ -142,7 +143,7 @@
     if (dn > 0) { c.globalCompositeOperation = "source-over"; const ny = cy + R * 1.95, fs = Math.round(Math.min(34 * k, W / 11));
       c.font = `800 ${fs}px system-ui,-apple-system,"Segoe UI",Roboto,sans-serif`; c.textAlign = "center"; c.lineJoin = "round";
       const txt = NAME.split("").map((ch, i) => dn * 7 > i + 2 ? ch : GL[((t / 45) | 0) % GL.length + i * 7 >= GL.length ? ((t / 45 | 0) + i * 7) % GL.length : (t / 45 | 0) % GL.length]).join(" ");
-      for (const [w, a] of [[18, .07], [10, .10], [5, .16]]) { c.strokeStyle = `rgba(34,211,238,${a * cl(dn * 3)})`; c.lineWidth = w * k; c.strokeText(txt, cx, ny); } c.fillStyle = `rgba(224,247,255,${cl(dn * 3)})`; c.fillText(txt, cx, ny);
+      for (const [w, a] of [[30, .03], [22, .05], [14, .08], [7, .08]]) { c.strokeStyle = `rgba(34,211,238,${a * cl(dn * 3)})`; c.lineWidth = w * k; c.strokeText(txt, cx, ny); } c.fillStyle = `rgba(224,247,255,${cl(dn * 3)})`; c.fillText(txt, cx, ny);
       c.font = `600 ${Math.round(11 * k)}px ui-monospace,Menlo,monospace`; c.fillStyle = `rgba(103,232,249,${cl((dn - 0.5) * 3)})`;
       c.fillText("YOUR PERSONAL AI  ·  ONLINE", cx, ny + 22 * k); c.textAlign = "left"; }
 
