@@ -1,0 +1,22 @@
+// test only, never merged: finds every freeze. Runs in front of the app inside an iframe the size of his phone.
+(() => {
+  const C = parent.CFG; if (!C) return; const S = window.__F = { phase: "open", hits: [], film: [], t0: performance.now(), marks: {} };
+  Object.defineProperty(window, "devicePixelRatio", { get: () => C.dpr });
+  localStorage.setItem("diyan_pet", C.pet); localStorage.setItem("diyan_pet_sound", "on"); localStorage.removeItem("diyan_pet_at"); localStorage.setItem("diyan_pace", C.pace);
+  const note = (kind, start, ms, who) => S.hits.push({ p: S.phase, kind, at: Math.round(start), ms: Math.round(ms), who });
+  // 1. the page's own clock: gaps between screen pictures
+  let last = performance.now(); const raf = window.requestAnimationFrame.bind(window); S.gaps = [];
+  const beat = now => { const d = now - last; if (d > 0) S.gaps.push([S.phase, Math.round(last), Math.round(d)]); last = now; raf(beat); }; raf(beat);
+  // 2. which script or drawing held a picture up
+  try { new PerformanceObserver(l => { for (const e of l.getEntries()) { const top = (e.scripts || []).slice().sort((a, b) => b.duration - a.duration).slice(0, 3).map(s => `${(s.sourceURL || "").split("/").pop().split("?")[0]}:${s.sourceFunctionName || s.invoker}@${s.sourceCharPosition} ${Math.round(s.duration)}${s.forcedStyleAndLayoutDuration > 3 ? " layout " + Math.round(s.forcedStyleAndLayoutDuration) : ""}`); const rs = e.renderStart || 0, st = e.styleAndLayoutStart || 0, end = e.startTime + e.duration; note("long", e.startTime, e.duration, top.join(" | ") + (rs ? ` ; draw ${Math.round(end - rs)} paint ${Math.round(end - (st || end))}` : "")); } }).observe({ type: "long-animation-frame", buffered: true }); } catch (e) { S.noLoaf = String(e); }
+  // 3. the pet's film as the eye sees it: time between new pictures of the film on the screen
+  const make = document.createElement.bind(document), rv = HTMLVideoElement.prototype.requestVideoFrameCallback; S.vids = []; let seen = 0, seenBy = "";
+  document.createElement = (t, ...a) => { const e = make(t, ...a); if (t === "video") follow(e); return e; };
+  const shown = v => v.classList.contains("on") ? "pet" : !v.isConnected && v.videoWidth >= 700 ? "glass" : "";
+  function follow(v) { if (v.__f) return; v.__f = 1; S.vids.push(new WeakRef(v)); const f = now => { const k = shown(v); if (k) { if (seen && now - seen > 1) S.film.push([S.phase, Math.round(seen), Math.round(now - seen), k]); seen = now; } rv.call(v, f); }; rv.call(v, f); }
+  new MutationObserver(() => document.querySelectorAll(".pet video").forEach(follow)).observe(document, { childList: true, subtree: true });
+  // 4. from the tap to the new move on the screen
+  S.tap = n => { const p = window.diyanPet, t0 = performance.now(), old = document.querySelector(".pet video.on"); p.play(n); S.taps = S.taps || []; const look = () => { const v = document.querySelector(".pet video.on"), g = document.querySelector(".petglass"); if (v !== old || g) S.taps.push([n, Math.round(performance.now() - t0)]); else if (performance.now() - t0 < 15000) raf(look); else S.taps.push([n, 15000]); }; raf(look); };
+  const io = new MutationObserver(() => { const i = document.getElementById("intro"); if (i && !S.marks.first) S.marks.first = Math.round(performance.now()); if (S.marks.first && !i && !S.marks.introGone) S.marks.introGone = Math.round(performance.now()); if (i && i.classList.contains("done") && !S.marks.introDone) S.marks.introDone = Math.round(performance.now()); if (!S.marks.app && document.getElementById("text")) S.marks.app = Math.round(performance.now()); if (!S.marks.pet && document.querySelector(".pet video.on")) S.marks.pet = Math.round(performance.now()); }); io.observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
+  S.report = ph => { const g = S.gaps.filter(x => x[0] === ph), sum = g.reduce((a, b) => a + b[2], 0), big = g.filter(x => x[2] >= 100), fl = S.film.filter(x => x[0] === ph), fb = fl.filter(x => x[2] >= 150); return { s: +(sum / 1000).toFixed(1), fps: +(g.length / sum * 1000).toFixed(1), longest: Math.max(0, ...g.map(x => x[2])), over100: big.length, over250: g.filter(x => x[2] >= 250).length, film: Math.max(0, ...fl.map(x => x[2])), filmOver150: fb.length, why: S.hits.filter(h => h.p === ph && h.ms >= C.min).sort((a, b) => b.ms - a.ms).slice(0, C.top).map(h => `${h.ms}@${h.at} ${h.who}`) }; };
+})();

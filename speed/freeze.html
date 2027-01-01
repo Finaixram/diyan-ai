@@ -1,0 +1,26 @@
+<!doctype html><meta charset=utf-8><title>freezes</title><style>body{font:11px monospace;margin:6px;background:#fff;color:#000}iframe{width:412px;height:740px;border:0;float:left;margin-right:8px}pre{white-space:pre-wrap}</style>
+<button id=go style="font-size:20px">GO</button><pre id=o>waiting</pre><script>
+const q = new URLSearchParams(location.search), g = (k, d) => q.has(k) ? q.get(k) : d, o = document.getElementById("o"), say = s => { o.textContent += "\n" + s; }, wait = ms => new Promise(r => setTimeout(r, ms));
+window.CFG = { pet: "baby", dpr: +g("dpr", 2), pace: +g("pace", 0), min: +g("min", 60), top: +g("top", 5) };
+// a slow phone: busy neighbours take most of every processor core, so scripts, film decoding and drawing all get slower together
+const burn = n => { const w = []; for (let i = 0; i < n; i++) w.push(new Worker(URL.createObjectURL(new Blob(["for(;;){let e=performance.now()+20;while(performance.now()<e);}"])))); return () => w.forEach(x => x.terminate()); };
+const bench = () => { const t = performance.now(); let x = 0; for (let i = 0; i < 3e7; i++) x += Math.sqrt(i); return Math.round(performance.now() - t); };
+const out = {}; window.OUT = out;
+async function one(v, pet) {
+  CFG.pet = pet; const f = document.createElement("iframe"); f.allow = "autoplay"; f.src = v + "/index.html"; const t0 = performance.now(); document.body.prepend(f);
+  let w; for (let i = 0; i < 600; i++) { w = f.contentWindow; try { if (w.__F && w.document.readyState !== "loading") break; } catch (e) {} await wait(50); } const S = w.__F; for (let i = 0; i < 300 && !(S.marks.introGone && S.marks.pet); i++) await wait(100); await wait(1500);
+  const R = out[v + " " + pet] = {}; const put = (n, r, extra = "") => { R[n] = r; say(n.padEnd(10) + `fps ${r.fps} longest ${r.longest} over100 ${r.over100} over250 ${r.over250} | film ${r.film} stops ${r.filmOver150} ${extra}`); r.why.forEach(x => say("      " + x)); };
+  say("== " + v + " " + pet); say("marks " + JSON.stringify(S.marks)); put("open", S.report("open"));
+  const p = w.diyanPet, calm = async () => { for (let i = 0; i < 300; i++) { const d = p.debug(); if (!d.moving && !d.win.n) return; await wait(100); } }, ph = async (n, fn) => { S.phase = n; await fn(); const r = S.report(n); S.phase = "-"; put(n, r, (S.taps || []).filter(t => t[0] === n).map(t => "tap " + t[1]).join()); };
+  await ph("rest1", () => wait(3000));
+  const acts = g("acts", "") ? g("acts").split(",") : (await (await fetch(v + "/pet/pets.json")).json())[pet].acts.map(a => a[0]).filter(a => a !== "sleep").concat("sleep");
+  let firstTap = true; for (const a of acts) { await calm(); await ph(a, async () => { if (firstTap) { w.diyanPetSounds.wake(); firstTap = false; } const t = performance.now(); S.tap(a); for (;;) { await wait(100); const d = p.debug(), s = performance.now() - t; if (s > (/knock|bump/.test(a) ? 20000 : 8000) || (s > 4000 && a !== "sleep" && d.state !== a && !d.win.n)) break; } }); }
+  if (g("more", 1) != 0) {
+    await calm(); await ph("walks", async () => { for (let i = 0; i < 2; i++) { const d = p.debug(); await p.go(d.x > 206 ? 90 : 320, d.y); await wait(300); } });
+    await ph("chat", async () => { w.addBubble("user", "Tell me a story about the moon"); await wait(600); w.addBubble("ai", "Once upon a time the moon wanted to come down and play with the children. ".repeat(4)); w.document.getElementById("face").classList.add("talking"); w.eval("lipStart('Once upon a time the moon wanted to come down and play with the children', 1, () => true); lipWord('Onceuponatimethemoonwantedtocomedownandplaywiththechildren', .6)"); await wait(4000); w.eval("lipStop()"); w.document.getElementById("face").classList.remove("talking"); await wait(500); });
+    await ph("change", async () => { w.diyanPetSet(pet === "little" ? "orange" : "little"); await wait(6000); });
+  }
+  const m = w.performance.memory; say("heapMB " + Math.round(m ? m.usedJSHeapSize / 1e6 : 0)); R.taps = S.taps; f.remove();
+}
+document.getElementById("go").onclick = async () => { document.getElementById("go").remove(); try { const b0 = bench(), n = navigator.hardwareConcurrency, k = +g("burn", 3), stop = burn(Math.round(n * k)); await wait(1500); say(`cores ${n}, speed test ${b0} ms, with load ${bench()} ms, ${bench()} ms`); for (const r of g("runs", "a:baby").split(",")) { const [v, pet] = r.split(":"); await one(v, pet).catch(e => say("ERR " + e.stack)); await wait(1500); } stop(); } catch (e) { say("ERR " + e.stack); } say("DONE"); document.title = "DONE"; };
+</script>

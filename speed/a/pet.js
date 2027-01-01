@@ -113,7 +113,7 @@
       mote(x, y, n) { for (let i = 0; i < n; i++) add({ k: "spark", x: x + rnd(-.3, .3), y: y + rnd(-.3, .3), vx: rnd(-.03, .03), vy: rnd(-.16, -.05), r: rnd(.010, .024), life: rnd(.9, 1.7), tw: rnd(4, 9), rot: 0, c: "gold" }); }
     };
     function tick(now) {
-      const dt = Math.max(.004, Math.min(.05, (now - last) / 1000 || .016)); if (now - last > 45) { if (++slow > 25 && !window.__keep) off = true; } else slow = Math.max(0, slow - 1); last = now;   // a struggling phone gets the pet without the extras
+      const dt = Math.max(.004, Math.min(.05, (now - last) / 1000 || .016)); if (now - last > 45) { if (++slow > 25) off = true; } else slow = Math.max(0, slow - 1); last = now;   // a struggling phone gets the pet without the extras
       size(); g.clearRect(0, 0, W, H); const u = U();
       for (let i = P.length; i--;) {
         const p = P[i]; p.t += dt; if (p.t >= p.life) { P.splice(i, 1); continue; }
@@ -314,7 +314,7 @@
     };
     // a slow phone loses the extras for good, but never the balloons that carry him: he would hang in the air
     function tick(now) {
-      const dt = Math.max(.004, Math.min(.05, (now - last) / 1000 || .016)); if (now - last > 90) { if (++slow > 25 && !window.__keep) { off = true; for (let i = P.length; i--;) if (P[i].k !== "bunch") P.splice(i, 1); } } else slow = Math.max(0, slow - 1); last = now;
+      const dt = Math.max(.004, Math.min(.05, (now - last) / 1000 || .016)); if (now - last > 90) { if (++slow > 25) { off = true; for (let i = P.length; i--;) if (P[i].k !== "bunch") P.splice(i, 1); } } else slow = Math.max(0, slow - 1); last = now;
       size(); for (const c of fore ? [FAR, NEAR] : [FAR]) c.setTransform(D, 0, 0, D, 0, 0), c.clearRect(0, 0, W, H); NEAR.setTransform(D, 0, 0, D, 0, 0); fore = false; L.setTransform(.5, 0, 0, .5, 0, 0); if (lit) { L.globalCompositeOperation = "source-over"; L.clearRect(0, 0, W, H); lit = false; }
       // both layers pass in front of DIYAN's face
       for (let pass = 0, i = 0; pass < 2; pass++, i = 0) for (; i < P.length; i++) {
@@ -329,7 +329,7 @@
     const run = () => { if (!raf) { cv.style.display = "block"; last = performance.now(); raf = requestAnimationFrame(tick); } };
     return { ready: () => Promise.all(Object.keys(SHEET).map(ready)).catch(e => console.warn("Pet effects:", e)),
       calm() { for (const p of P) if (!p.bye && p.k !== "bunch") { p.bye = 1; if (p.d > 0) p.life = 0; else if (p.k === "balloon" || p.k === "fly") { p.vx *= 2.2; p.vy *= 2.2; } else if (p.k === "paper") p.vy *= 1.7; else if (p.k === "laddu") p.life = Math.min(p.life, p.t + .94); else if (p.k === "kiss") p.life = Math.min(p.life, p.t + .9); else p.life = Math.min(p.life, p.t + .35); } },
-      go(k, ...a) { if (window.__nofx && k !== 'carry' && k !== 'free') return false; if ((off && k !== "free") || document.hidden || (NEED[k] || []).concat(k === "free" || k === "carry" ? ["balloon"] : []).some(s => !S[s] || !S[s].im)) return false; cv.style.display = "block"; size(); show[k](...a); run(); if (hear) hear(k); return true; },
+      go(k, ...a) { if ((off && k !== "free") || document.hidden || (NEED[k] || []).concat(k === "free" || k === "carry" ? ["balloon"] : []).some(s => !S[s] || !S[s].im)) return false; cv.style.display = "block"; size(); show[k](...a); run(); if (hear) hear(k); return true; },
       pop(x, y) { for (let i = P.length; i--;) { const p = P[i]; if (p.k === "balloon" && !(p.d > 0) && Math.hypot((p.px || p.x) - x, p.y - y) < p.r * 1.15) { P.splice(i, 1); const X = p.px || p.x; add(1, () => ({ k: "flash", fore: p.fore, x: X, y: p.y, r: p.r * 1.3, life: .16 })); add(9, i => { const q = rnd(0, 6.283), v = rnd(150, 480); return { k: "tear", fore: p.fore, i: i % 4, c: p.c, x: X + Math.cos(q) * p.r * .5, y: p.y + Math.sin(q) * p.r * .5, vx: Math.cos(q) * v, vy: Math.sin(q) * v - 90, g: 900, drag: 1.6, r: p.r * rnd(.22, .5), rot: rnd(0, 6), vr: rnd(-12, 12), f: rnd(5, 14), life: rnd(.7, 1.2) }; }); burst(X, p.y, 8, .8, p.fore); if (hear) hear("pop"); return true; } } return false; },
       clear() { P.length = 0; }, info: () => ({ n: P.length, off }) };
   }
@@ -393,7 +393,7 @@
     const box = (px, py) => { const s = size() * deep(py); return { left: px - s * .19, right: px + s * .19, top: py - s * .82, bottom: py + 4 }; };
     const win = Win(sheet, { x: () => x, y: () => y - size() * deep(y) * .46, floor: barTop, keep: () => [box(x, y), dface.getBoundingClientRect()] }, Sounds.effect, beam, near); win.ready(); Sounds.who(me.voice);
     const tap = e => win.pop(e.clientX, e.clientY);
-    let pose = "", front = 0, x = 0, y = 0, state = "", lastTouch = performance.now(), queue = null, seq = 0, bag = [], trayTimer = 0, lastBaby = "", moving = false, held = null, putAt = -1e9, rested = false;
+    let pose = "", front = 0, x = 0, y = 0, state = "", lastTouch = performance.now(), queue = null, seq = 0, bag = [], trayTimer = 0, lastBaby = "", moving = false, held = null, putAt = -1e9, rested = false, films = false, touch1; const touched = new Promise(ok => { touch1 = ok; });
     const clip = n => HAS.includes(n) ? n : "idle", rest = () => pose === "sit" && HAS.includes("sit") ? "sit" : "idle";
     const load = n => blobs[n] || (blobs[n] = fetch(`pet/${id}/${n}.webm`).then(r => { if (!r.ok) throw new Error(n); return r.blob(); }).then(b => URL.createObjectURL(b)).catch(e => { delete blobs[n]; throw e; }));
     // where he stands: x, y = the point between his feet on the screen. Lower on the screen is nearer to you, so he is a little bigger there.
@@ -496,7 +496,7 @@
       const done = await new Promise(end => {
         const picture = (now, m) => {
           if (left || my !== seq || !t.alive || Sounds.busy() || typed()) return end(false);
-          const at = base / G.F + (m ? m.mediaTime : clip.currentTime), i = Math.min(G.N - 1, Math.round(at * G.F)), due = m && m.expectedDisplayTime || performance.now(); if (!begun) { begun = 1; el.classList.add("gone", "still"); }
+          const at = base / G.F + (m ? m.mediaTime : clip.currentTime), i = Math.min(G.N - 1, Math.round(at * G.F)), due = m && m.expectedDisplayTime || performance.now(); if (!begun) { begun = 1; el.classList.add("gone", "still"); vids[front].pause(); }   // the small film behind him rests meanwhile
           if (i !== last) { last = i; lift = G.near(i); G.draw(g, clip, i, at); }
           tr.snd.forEach(([s, f, vol, rate], j) => { const ahead = f / G.F - at; if (!told.has(j) && ahead < .16 && ahead > -.2) { told.add(j); Sounds.at(s, (due - performance.now()) / 1000 + ahead, vol, rate); } });
           tr.hit.forEach((f, j) => { const ahead = f / G.F - at; if (!told.has("h" + j) && ahead < .16 && ahead > -.2) { told.add("h" + j); quakes.push([due + ahead * 1000, tr.px[j]]); } });
@@ -513,7 +513,7 @@
     const box1 = document.getElementById("text"), typed = () => !!(box1 && box1.value.trim()); let lastInput = performance.now(), knockAt = -1e9, knocks = 0, bumpAt = performance.now() - 90000, bumps = 0;
     const input = e => { lastInput = performance.now(); if (leave && e.type !== "pointermove") leave(); if (e.type !== "pointermove") Sounds.wake(); }, LIFTS = ["pointerup", "touchend", "click"], INPUTS = ["pointerdown", "keydown", "wheel", "input"], first = () => Sounds.wake();
     const quiet = ms => performance.now() - lastInput > ms && !document.hidden && !Sounds.busy() && !typed() && !document.querySelector(".sheet.open,.petpick,.typing,#dlock,body.langs-open");
-    const visit = () => { const now = performance.now(); if (isGlass("knock") && knocks < 3 && now - knockAt > 240000 && quiet(45000)) { knocks++; knockAt = now; return "knock"; } if (isGlass("bump") && bumps < 3 && now - bumpAt > 150000 && now - knockAt > 25000 && quiet(20000)) { bumps++; bumpAt = now; return "bump"; } return null; };
+    const visit = () => { const now = performance.now(); if (!films) return null; if (isGlass("knock") && knocks < 3 && now - knockAt > 240000 && quiet(45000)) { knocks++; knockAt = now; return "knock"; } if (isGlass("bump") && bumps < 3 && now - bumpAt > 150000 && now - knockAt > 25000 && quiet(20000)) { bumps++; bumpAt = now; return "bump"; } return null; };
     function land(soft) { fx.go("dust", .5, .935, 7); flip.animate([{ transform: "none" }, { transform: `scale(${1 + .07 * soft},${1 - .08 * soft})`, offset: .3 }, { transform: `scale(${1 - .02 * soft},${1 + .03 * soft})`, offset: .62 }, { transform: "none" }], { duration: 380, easing: "ease-out" }); flip.style.transformOrigin = "50% 94%"; setTimeout(() => { flip.style.transformOrigin = ""; }, 390); }
 
     // picked up with a finger or the mouse: he swings from the shoulders, laughs, and stays where he is put
@@ -551,6 +551,7 @@
       let b, k = 0; do b = me.play[Math.random() * me.play.length | 0]; while (b === lastBaby || (k++ < 2 && sits(b) !== (pose === "sit"))); lastBaby = b; state = b; if (await show(b).catch(() => show(rest()))) next();
     }
     function tapped(n) {
+      touch1();
       if (state === "sleep" && !n) n = ACTIONS[0][0]; lastTouch = performance.now(); big = true;
       if (!n) { if (!bag.length) bag = ACTIONS.map(a => a[0]).sort(() => Math.random() - 0.5); n = bag.pop(); if (n === state) n = bag.pop() || ACTIONS[0][0]; }
       const b = box(x, y), h = tray.offsetHeight, left = b.right + 100 > innerWidth; tray.style.left = (left ? Math.max(4, b.left - 92) : b.right + 10) + "px"; tray.style.top = Math.max(50, Math.min(barTop() - h - 8, (b.top + b.bottom - h) / 2)) + "px"; tray.style.transformOrigin = left ? "right" : "left";
@@ -568,7 +569,9 @@
     t.play = tapped; t.go = go; t.debug = () => ({ state, x, y, size: size(), clip: vids[front].currentTime, pose, moving, fx: fx.info(), win: win.info() });
     place(...(saved() || home()), 0); el.classList.add("gone");
     load("idle").then(async () => { state = me.hello; const p = show(me.hello).catch(() => show("idle")); setTimeout(() => { el.classList.remove("gone"); fx.go("spark", .5, .5, 18); }, 350); if (await p) next();
-      for (const n of HAS.concat(me.glass || [])) await load(n).catch(() => {}); }).catch(e => { console.warn("Pet off:", e.message); t.stop(); });
+      for (const n of HAS) await load(n).catch(() => {});
+      await Promise.race([touched, wait(25000)]); if (!t.alive || !me.glass) return; const tr = await tracks;   // the three big films (up to 13 MB) come after his first tap, or when the opening rush is over
+      for (const n of me.glass.concat(me.glass.some(g => tr[g] && tr[g].home) ? "home" : [])) { if (!t.alive) return; await load(n).catch(() => {}); } films = true; }).catch(e => { console.warn("Pet off:", e.message); t.stop(); });
     return t;
   }
   function start() {
