@@ -2111,8 +2111,6 @@ const pace = { last: 0, gap: 16, since: 0, drop: Math.max(0, Math.min(3, +localS
 const artScale = (w, h) => Math.max(1, Math.min(2, window.devicePixelRatio || 1, Math.sqrt(3.6e6 / (w * h))) * (pace.drop ? 0.66 : 1));
 const paceSet = n => { const was = pace.drop; pace.drop = n; localStorage.setItem("diyan_pace", n); document.body.classList.toggle("light", n > 0); if (!was && n) { auraKey = ""; bgSize(); faceFit(); } };
 if (pace.drop) document.body.classList.add("light");
-// 4.44: a slow phone starts light at once (the opening has shown how quick it is) in place of hanging through its first seconds each time
-window.diyanOpened(() => { const g = window.__introGap || 0; pace.last = 0; if (g > 40 && pace.drop < 2) paceSet(2); else if (g > 26 && pace.drop < 1) paceSet(1); });
 function paceTick(t) {
   const d = pace.last ? t - pace.last : 0; pace.last = t; if (d > 1500 || d <= 0 || $("intro")) { pace.since = pace.easy = t; return; }   // back from another app, or the opening film still runs: that says nothing
   pace.gap += (d - pace.gap) * 0.05; if (pace.gap < 27) pace.since = t;                          // about 37 pictures a second or better is fine
@@ -2120,6 +2118,8 @@ function paceTick(t) {
   if (pace.gap > 19) pace.easy = t; else if (pace.drop && t - pace.easy > 40000) { pace.easy = t; localStorage.setItem("diyan_pace", pace.drop - 1); }   // it copes with ease: one step up, from the next opening on
 }
 const faceFit = () => { const f = $("facecv"); if (pace.drop && f.width !== 640) f.width = f.height = 640; };   // on a phone the face is about 600 pixels wide, so nothing is lost
+// 4.44: a slow phone starts light at once (the opening has shown how quick it is) in place of hanging through its first seconds each time
+window.diyanOpened(() => { const g = window.__introGap || 0; pace.last = 0; if (g > 40 && pace.drop < 2) paceSet(2); else if (g > 26 && pace.drop < 1) paceSet(1); });
 const due = (k, t, g = pace.drop > 1 ? 48 : 31) => { if (t - pace[k] < g) return false; pace.f = Math.min(6, (t - pace[k]) / 16.7); pace[k] = t; return true; };
 const aura = { level: 0, sparks: Array.from({ length: 26 }, (_, i) => ({ a: Math.random() * 6.283, r: 0.80 + Math.random() * 0.17,
   v: (0.18 + Math.random() * 0.35) * (i % 2 ? 1 : -1), s: 0.6 + Math.random() * 1.6, h: [190, 265, 175, 40][i % 4] })) };
