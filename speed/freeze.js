@@ -2,11 +2,13 @@
 (() => {
   const C = parent.CFG; if (!C) return; const S = window.__F = { phase: "open", hits: [], film: [], t0: performance.now(), marks: {} };
   Object.defineProperty(window, "devicePixelRatio", { get: () => C.dpr });
-  localStorage.setItem("diyan_pet", C.pet); localStorage.setItem("diyan_pet_sound", "on"); localStorage.removeItem("diyan_pet_at"); localStorage.setItem("diyan_pace", C.pace);
+  localStorage.setItem("diyan_pet", C.pet); localStorage.setItem("diyan_pet_sound", "on"); localStorage.removeItem("diyan_pet_at"); localStorage.setItem("diyan_pace", C.pace); localStorage.setItem("diyan_lock_skip", "1"); S.kinds = (PerformanceObserver.supportedEntryTypes || []).join(" ");
   const note = (kind, start, ms, who) => S.hits.push({ p: S.phase, kind, at: Math.round(start), ms: Math.round(ms), who });
   // 1. the page's own clock: gaps between screen pictures
   let last = performance.now(); const raf = window.requestAnimationFrame.bind(window); S.gaps = [];
   const beat = now => { const d = now - last; if (d > 0) S.gaps.push([S.phase, Math.round(last), Math.round(d)]); last = now; raf(beat); }; raf(beat);
+  const wrap = (f, k) => typeof f !== "function" ? f : function (...a) { const t = performance.now(), r = f.apply(this, a), d = performance.now() - t; if (d >= C.js) note("js", t, d, k + " " + (f.name || f.toString().slice(0, 90).replace(/\s+/g, " "))); return r; };
+  window.requestAnimationFrame = f => raf(wrap(f, "frame")); const st = window.setTimeout; window.setTimeout = (f, ...a) => st(wrap(f, "timer"), ...a); const th = Promise.prototype.then; Promise.prototype.then = function (a, b) { return th.call(this, wrap(a, "then"), b); };
   // 2. which script or drawing held a picture up
   try { new PerformanceObserver(l => { for (const e of l.getEntries()) { const top = (e.scripts || []).slice().sort((a, b) => b.duration - a.duration).slice(0, 3).map(s => `${(s.sourceURL || "").split("/").pop().split("?")[0]}:${s.sourceFunctionName || s.invoker}@${s.sourceCharPosition} ${Math.round(s.duration)}${s.forcedStyleAndLayoutDuration > 3 ? " layout " + Math.round(s.forcedStyleAndLayoutDuration) : ""}`); const rs = e.renderStart || 0, st = e.styleAndLayoutStart || 0, end = e.startTime + e.duration; note("long", e.startTime, e.duration, top.join(" | ") + (rs ? ` ; draw ${Math.round(end - rs)} paint ${Math.round(end - (st || end))}` : "")); } }).observe({ type: "long-animation-frame", buffered: true }); } catch (e) { S.noLoaf = String(e); }
   // 3. the pet's film as the eye sees it: time between new pictures of the film on the screen

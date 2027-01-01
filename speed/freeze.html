@@ -1,7 +1,7 @@
 <!doctype html><meta charset=utf-8><title>freezes</title><style>body{font:11px monospace;margin:6px;background:#fff;color:#000}iframe{width:412px;height:740px;border:0;float:left;margin-right:8px}pre{white-space:pre-wrap}</style>
 <button id=go style="font-size:20px">GO</button><pre id=o>waiting</pre><script>
 const q = new URLSearchParams(location.search), g = (k, d) => q.has(k) ? q.get(k) : d, o = document.getElementById("o"), say = s => { o.textContent += "\n" + s; }, wait = ms => new Promise(r => setTimeout(r, ms));
-window.CFG = { pet: "baby", dpr: +g("dpr", 2), pace: +g("pace", 0), min: +g("min", 60), top: +g("top", 5) };
+window.CFG = { pet: "baby", dpr: +g("dpr", 2), pace: +g("pace", 0), min: +g("min", 60), top: +g("top", 5), js: +g("js", 12) };
 // a slow phone: busy neighbours take most of every processor core, so scripts, film decoding and drawing all get slower together
 const burn = n => { const w = []; for (let i = 0; i < n; i++) w.push(new Worker(URL.createObjectURL(new Blob(["for(;;){let e=performance.now()+20;while(performance.now()<e);}"])))); return () => w.forEach(x => x.terminate()); };
 const bench = () => { const t = performance.now(); let x = 0; for (let i = 0; i < 3e7; i++) x += Math.sqrt(i); return Math.round(performance.now() - t); };
@@ -10,7 +10,7 @@ async function one(v, pet) {
   CFG.pet = pet; const f = document.createElement("iframe"); f.allow = "autoplay"; f.src = v + "/index.html"; const t0 = performance.now(); document.body.prepend(f);
   let w; for (let i = 0; i < 600; i++) { w = f.contentWindow; try { if (w.__F && w.document.readyState !== "loading") break; } catch (e) {} await wait(50); } const S = w.__F; for (let i = 0; i < 300 && !(S.marks.introGone && S.marks.pet); i++) await wait(100); await wait(1500);
   const R = out[v + " " + pet] = {}; const put = (n, r, extra = "") => { R[n] = r; say(n.padEnd(10) + `fps ${r.fps} longest ${r.longest} over100 ${r.over100} over250 ${r.over250} | film ${r.film} stops ${r.filmOver150} ${extra}`); r.why.forEach(x => say("      " + x)); };
-  say("== " + v + " " + pet); say("marks " + JSON.stringify(S.marks)); put("open", S.report("open"));
+  say("== " + v + " " + pet); say(S.kinds + " " + (S.noLoaf || "")); say("marks " + JSON.stringify(S.marks)); put("open", S.report("open"));
   const p = w.diyanPet, calm = async () => { for (let i = 0; i < 300; i++) { const d = p.debug(); if (!d.moving && !d.win.n) return; await wait(100); } }, ph = async (n, fn) => { S.phase = n; await fn(); const r = S.report(n); S.phase = "-"; put(n, r, (S.taps || []).filter(t => t[0] === n).map(t => "tap " + t[1]).join()); };
   await ph("rest1", () => wait(3000));
   const acts = g("acts", "") ? g("acts").split(",") : (await (await fetch(v + "/pet/pets.json")).json())[pet].acts.map(a => a[0]).filter(a => a !== "sleep").concat("sleep");
