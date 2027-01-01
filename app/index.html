@@ -2097,6 +2097,20 @@ function warpMouth(jaw, wide, press) {
   return warpCv;
 }
 // Around the face: a ring of light bars that breathe when idle and dance with the voice, orbiting sparks, turning arcs.
+// 4.43 (Ram: "I felt some slow in the apps while trying for diyan pets action"): the ring art and the moving background took nearly all
+// the time of a frame. They move slowly, so they are drawn 30 times a second at most, and only where a phone still falls behind they
+// get fewer pixels (drop 1), then 20 pictures a second (drop 2), then only one of face, rings and background in any one picture (drop 3).
+// The pet and all his effects keep every frame. What a phone needed last time is remembered: it starts one step above that.
+const pace = { last: 0, gap: 16, since: 0, drop: Math.max(0, (+localStorage.getItem("diyan_pace") || 0) - 1), aura: 0, face: 0, f: 1, n: 0 };
+const artScale = (w, h) => Math.max(1, Math.min(2, window.devicePixelRatio || 1, Math.sqrt(3.6e6 / (w * h))) * (pace.drop ? 0.66 : 1));
+localStorage.setItem("diyan_pace", pace.drop);   // a phone that copes now climbs back a step each time it opens
+function paceTick(t) {
+  const d = t - pace.last; pace.last = t; if (d > 400 || d <= 0 || $("intro")) { pace.since = t; return; }   // back from another app, or the opening film still runs: that says nothing
+  pace.gap += (d - pace.gap) * 0.05; if (pace.gap < 27) pace.since = t;                          // about 37 pictures a second or better is fine
+  if (pace.drop < 3 && t - pace.since > 2500) { pace.since = t; localStorage.setItem("diyan_pace", ++pace.drop); if (pace.drop === 1) { auraKey = ""; bgSize(); faceFit(); } }
+}
+const faceFit = () => { const f = $("facecv"); if (pace.drop && f.width !== 640) f.width = f.height = 640; };   // on a phone the face is about 600 pixels wide, so nothing is lost
+const due = (k, t) => { const g = pace.drop > 1 ? 48 : 31; if (t - pace[k] < g) return false; pace.f = Math.min(6, (t - pace[k]) / 16.7); pace[k] = t; return true; };
 const aura = { level: 0, sparks: Array.from({ length: 26 }, (_, i) => ({ a: Math.random() * 6.283, r: 0.80 + Math.random() * 0.17,
   v: (0.18 + Math.random() * 0.35) * (i % 2 ? 1 : -1), s: 0.6 + Math.random() * 1.6, h: [190, 265, 175, 40][i % 4] })) };
 // v4.9 round 4 (Ram: "round graphics ... reach every corner and side of the diyan window"): the aura canvas is sized to the
@@ -2104,7 +2118,7 @@ const aura = { level: 0, sparks: Array.from({ length: 26 }, (_, i) => ({ a: Math
 let auraKey = "";
 function auraFit() {          // v4.11: the canvas is exactly the screen (sharp, high-DPI); the ring art is drawn round the face's centre
   const cv = $("aura"), f = $("face"); if (!cv || !f) return; const b = f.getBoundingClientRect(); if (!b.width) return;
-  const vw = innerWidth, vh = innerHeight, k = Math.max(1, Math.min(2, devicePixelRatio || 1, Math.sqrt(3.6e6 / (vw * vh))));
+  const vw = innerWidth, vh = innerHeight, k = artScale(vw, vh);
   const cx = b.left + b.width / 2, cy = b.top + b.height / 2;
   const r = Math.max(Math.hypot(cx, cy), Math.hypot(vw - cx, cy), Math.hypot(cx, vh - cy), Math.hypot(vw - cx, vh - cy));
   aura.css = 2 * r; aura.vfull = Math.ceil(2 * r * k); aura.ox = cx * k - aura.vfull / 2; aura.oy = cy * k - aura.vfull / 2;
@@ -2113,13 +2127,13 @@ function auraFit() {          // v4.11: the canvas is exactly the screen (sharp,
 addEventListener("resize", () => { auraKey = ""; auraFit(); });
 addEventListener("orientationchange", () => setTimeout(() => { auraKey = ""; auraFit(); bgSize(); }, 250));
 function drawAura(t) {
-  auraFit();
+  if (!due("aura", t)) return; auraFit(); const f = pace.f;   // f = screen pictures since the last one, so everything keeps its speed
   const cv = $("aura"); if (!cv || !aura.vfull) return; const c = cv.getContext("2d"), full = aura.vfull, C = full / 2;
   // the ring art is laid out in a frame just round the face (W); the canvas is bigger (Ram: "spread to entire screen"),
   // so rays, sparks and particles travel outward and fade away like light (aura.out = edge of the canvas)
   const W = full * (($("face").offsetWidth || 170) + 110) / aura.css; aura.out = full / 2;
   const talking = $("face").classList.contains("talking");
-  aura.level += ((talking ? 0.35 + face.open * 0.9 : 0) - aura.level) * 0.15;
+  aura.level += ((talking ? 0.35 + face.open * 0.9 : 0) - aura.level) * (1 - 0.85 ** f);
   const breath = 0.5 + 0.5 * Math.sin(t / 670);                          // same 4.2 s rhythm as the glow
   const R = W * 0.355;                                                 // just outside the face circle
   c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); c.setTransform(1, 0, 0, 1, aura.ox, aura.oy);
@@ -2139,7 +2153,7 @@ function drawAura(t) {
   }
   drawCGI(c, W, C, R, t, breath); drawCGI2(c, W, C, R, t, breath);                                       // v4.8 film-style layers
   for (const p of aura.sparks) {                                       // orbiting sparks with a short tail
-    p.a += p.v * 0.016 * (1 + aura.level * 1.5); const rr = W * 0.5 * p.r;
+    p.a += p.v * 0.016 * f * (1 + aura.level * 1.5); const rr = W * 0.5 * p.r;
     for (let j = 0; j < 6; j++) { const a = p.a - p.v * j * 0.05, x = C + Math.cos(a) * rr, y = C + Math.sin(a) * rr;
       c.fillStyle = `hsla(${p.h},100%,70%,${(0.7 - j * 0.11) * (0.6 + 0.4 * breath)})`; c.beginPath(); c.arc(x, y, W * 0.0045 * p.s * (1 - j * 0.13), 0, 6.283); c.fill(); }
   }
@@ -2156,6 +2170,9 @@ const cgi = { embers: Array.from({ length: 90 }, () => ({ a: Math.random() * 6.2
 function boltPts(C, R, a, b) { const pts = [];
   for (let i = 0; i <= 12; i++) { const u = a + (b - a) * i / 12, jr = R * (1.1 + (i % 12 ? (Math.random() - 0.5) * 0.2 : 0)); pts.push([C + Math.cos(u) * jr, C + Math.sin(u) * jr]); }
   return pts; }
+let rimCv = null; function rimArt(W, R) {   // the glowing line on the face edge, blurred once and kept: blurring it in every picture was the dearest single step
+  const key = W + "|" + R; if (rimCv && rimCv.key === key) return rimCv; const S = Math.ceil(R * 1.91 + W * 0.32), v = document.createElement("canvas"); v.width = v.height = S; v.key = key;
+  const c = v.getContext("2d"); c.strokeStyle = "rgb(236,254,255)"; c.lineWidth = W * 0.006; c.shadowColor = "#22d3ee"; c.shadowBlur = W * 0.05; c.beginPath(); c.arc(S / 2, S / 2, R * 0.955, 0, 6.283); c.stroke(); return rimCv = v; }
 function drawCGI(c, W, C, R, t, breath) {
   const lv = aura.level, pulse = 0.85 + 0.45 * breath + lv * 0.7;
   // 1. light: a full soft glow from the face out to the edges, with fine rays woven through it (no separate spokes)
@@ -2176,8 +2193,7 @@ function drawCGI(c, W, C, R, t, breath) {
     [[0, "rgba(34,211,238,.0)"], [0.15, "rgba(34,211,238,.9)"], [0.3, "rgba(168,85,247,.0)"], [0.5, "rgba(245,158,11,.85)"], [0.65, "rgba(236,72,153,.0)"], [0.85, "rgba(168,85,247,.9)"], [1, "rgba(34,211,238,.0)"]].forEach(([o, col]) => cg.addColorStop(o, col));
     c.strokeStyle = cg; c.lineWidth = W * 0.014 * (0.8 + 0.3 * breath + lv * 0.5); c.beginPath(); c.arc(C, C, R * 1.13, 0, 6.283); c.stroke(); }
   // 3. energy rim: a bright line right on the face edge, shimmering
-  c.strokeStyle = `rgba(236,254,255,${0.75 + 0.25 * breath})`; c.lineWidth = W * 0.006; c.shadowColor = "#22d3ee"; c.shadowBlur = W * 0.05;
-  c.beginPath(); c.arc(C, C, R * 0.955, 0, 6.283); c.stroke(); c.shadowBlur = 0;
+  const rim = rimArt(W, R); c.globalAlpha = 0.75 + 0.25 * breath; c.drawImage(rim, C - rim.width / 2, C - rim.height / 2); c.globalAlpha = 1;
   // 4. twin comets: cyan and gold heads racing round in opposite directions with long glowing tails
   for (const [dir, h0, speed, rad] of [[1, 190, 900, 0.985], [-1, 40, 1400, 1.06], [1, 280, 1900, 1.2]]) {
     const head = dir * t / speed * (1 + lv * 1.5);
@@ -2200,7 +2216,7 @@ function drawCGI(c, W, C, R, t, breath) {
     c.strokeStyle = `rgba(207,250,254,${(1 - k)})`; c.lineWidth = W * 0.012 * (1 - k) + 0.5;
     c.beginPath(); c.arc(C, C, R * 0.98 + k * ((aura.out || R * 2) - R), 0, 6.283); c.stroke(); }
   // 7. embers: many sparks flying outward from the face, gold to cyan, faster when DIYAN speaks
-  for (const e of cgi.embers) { e.d += e.v * 0.007 * (1 + lv * 3); if (e.d > 1) { e.d = 0; e.a = Math.random() * 6.283; }
+  for (const e of cgi.embers) { e.d += e.v * 0.007 * pace.f * (1 + lv * 3); if (e.d > 1) { e.d = 0; e.a = Math.random() * 6.283; }
     const r = R + e.d * ((aura.out || R * 2) - R), x = C + Math.cos(e.a + e.d * 0.7) * r, y = C + Math.sin(e.a + e.d * 0.7) * r;
     c.fillStyle = `hsla(${e.h < 0.5 ? 40 : 190},100%,${70 + 20 * (1 - e.d)}%,${(1 - e.d) * 0.95})`;
     c.beginPath(); c.arc(x, y, W * 0.0065 * e.s * (1 - e.d * 0.5), 0, 6.283); c.fill(); }
@@ -2234,7 +2250,7 @@ function drawCGI2(c, W, C, R, t, breath) {
     const r = R * (1.27 + w); i ? c.lineTo(C + Math.cos(a) * r, C + Math.sin(a) * r) : c.moveTo(C + Math.cos(a) * r, C + Math.sin(a) * r); }
   c.stroke();
   // b. particle swirl: a galaxy of dots spiralling inward towards the face
-  for (const p of cgi2.swirl) { p.r -= 0.0025 * (1 + lv * 2); if (p.r < 0) p.r = 1;
+  for (const p of cgi2.swirl) { p.r -= 0.0025 * pace.f * (1 + lv * 2); if (p.r < 0) p.r = 1;
     const a = p.a + t / 2500 + (1 - p.r) * 2.2, r = R * 1.02 + p.r * ((aura.out || R * 2) * 0.85 - R);
     c.fillStyle = `hsla(${200 + p.r * 80},100%,75%,${(1 - p.r) * 0.9 * (0.6 + 0.4 * breath)})`;
     c.beginPath(); c.arc(C + Math.cos(a) * r, C + Math.sin(a) * r, W * 0.003 * p.s, 0, 6.283); c.fill(); }
@@ -2270,12 +2286,12 @@ function drawCGI2(c, W, C, R, t, breath) {
 // with depth, flowing energy streams, light beams from DIYAN's face, HUD circles and data lines, shooting streaks.
 // Drawn behind the glass at most 30 frames a second, at modest resolution, and paused when the app is hidden.
 const bg = { last: 0, stars: [], streaks: [], W: 0, H: 0 };
-function bgSize() { const cv = $("bgfx"); if (!cv) return; const k = Math.max(1, Math.min(2, window.devicePixelRatio || 1, Math.sqrt(3.6e6 / (innerWidth * innerHeight))));
+function bgSize() { const cv = $("bgfx"); if (!cv) return; const k = artScale(innerWidth, innerHeight);
   bg.W = cv.width = Math.round(innerWidth * k); bg.H = cv.height = Math.round(innerHeight * k); bg.k = k;
   bg.stars = Array.from({ length: Math.round(innerWidth * innerHeight / 5000) }, () => ({ x: Math.random(), y: Math.random(), z: 0.2 + Math.random() * 0.8, h: Math.random() })); }
 addEventListener("resize", bgSize); bgSize();
 function drawBG(t) {
-  const cv = $("bgfx"); if (!cv || document.hidden || t - bg.last < 33) return; bg.last = t;
+  const cv = $("bgfx"); if (!cv || document.hidden || t - bg.last < (pace.drop > 1 ? 48 : 31)) return; const f = Math.min(6, (t - bg.last) / 33.4); bg.last = t;
   const c = cv.getContext("2d"), W = bg.W, H = bg.H, k = bg.k, lv = aura.level, br = 0.5 + 0.5 * Math.sin(t / 670);
   c.clearRect(0, 0, W, H); c.globalCompositeOperation = "lighter";
   const fr = $("face").getBoundingClientRect(), fx = (fr.left + fr.width / 2) * k, fy = (fr.top + fr.height / 2) * k;
@@ -2303,7 +2319,7 @@ function drawBG(t) {
       c.beginPath(); c.moveTo(x, y + dy * bl); c.lineTo(x, y); c.lineTo(x + dx * bl, y); c.stroke(); });
     c.restore(); }
   // star / particle field drifting towards the viewer, faster when DIYAN talks
-  for (const p of bg.stars) { p.z -= 0.0025 * (1 + lv * 4); if (p.z < 0.05) { p.z = 1; p.x = Math.random(); p.y = Math.random(); }
+  for (const p of bg.stars) { p.z -= 0.0025 * f * (1 + lv * 4); if (p.z < 0.05) { p.z = 1; p.x = Math.random(); p.y = Math.random(); }
     const sx = fx + (p.x - 0.5) * W / p.z * 0.5, sy = fy + (p.y - 0.5) * H / p.z * 0.5; if (sx < 0 || sx > W || sy < 0 || sy > H) { p.z = 1; continue; }
     c.fillStyle = `hsla(${p.h < 0.7 ? 190 : p.h < 0.9 ? 270 : 40},100%,${70 + 25 * (1 - p.z)}%,${(1 - p.z) * 0.9})`;
     c.beginPath(); c.arc(sx, sy, (1.6 - p.z) * 1.6 * k, 0, 6.283); c.fill(); }
@@ -2328,6 +2344,7 @@ function drawBG(t) {
     c.strokeStyle = g; c.lineWidth = 2 * k; c.beginPath(); c.moveTo(x - 120 * k, y - 70 * k); c.lineTo(x, y); c.stroke(); }
   c.globalCompositeOperation = "source-over";
 }
+const talking = () => !!face.sourceVis || face.jaw > 0.03 || lipQueue.length > 0;
 function faceLoop(t) {
   const tv = face.sourceVis ? face.sourceVis() : face.tv;
   // jaw: a soft spring (slight overshoot feels alive); width and press ease more slowly, like real lips
@@ -2356,8 +2373,11 @@ function faceLoop(t) {
   if (BLINK_HOLD >= 0) { face.blinkIdx = BLINK_HOLD * last; face.blinkAlpha = 1; } }
   face.blink = 0;
   idleTick(t); moTick(t); gazeTick(t); speakTick(t);
-  drawFace(face.open, face.blink, t);
-  drawAura(t); drawBG(t);
+  // 4.43: the face (a 24 picture film) and the rings take turns, so no screen picture has to carry both; while he talks the face keeps every one
+  paceTick(t); faceFit(); const say = talking(), late = pace.gap > 27, turn = pace.drop > 2 ? pace.n = (pace.n + 1) % 4 : -1, now = say || (turn < 0 || turn % 2 === 0) && due("face", t);
+  if (now) drawFace(face.open, face.blink, t);
+  if (turn < 0 ? !now || late || say : turn === 1) drawAura(t);
+  if (turn < 0 ? now || late : turn === 3) drawBG(t);
   requestAnimationFrame(faceLoop);
 }
 faceImg.onload = () => { try { buildFaceMask(); } catch (e) { console.warn("face mask off:", e); } try { warpInit(); } catch (e) { console.warn("lip warp off:", e); } requestAnimationFrame(faceLoop); if (/[?&]lipdemo\b/.test(location.search)) { const go = () => (!AV2 || idleOk() || !mo0ok()) ? setTimeout(lipDemo, 600) : setTimeout(go, 300); setTimeout(go, 300); }; };
@@ -2447,7 +2467,7 @@ try {
     if (linkTry) history.replaceState(null, "", location.pathname + (inApp() ? "?app=1" : "")); });
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.42";
+const VERSION = "4.43";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
 <script src="lock.js"></script>
