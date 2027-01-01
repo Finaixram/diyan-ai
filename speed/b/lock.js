@@ -337,7 +337,6 @@ body.dlock-reset .sheet{z-index:9500}
     if (localStorage.getItem(RESET)) document.body.classList.add("dlock-reset");
     if (cfg()) lockNow(); else if (!localStorage.getItem(SKIP)) chooser();
   }
-  const intro = document.getElementById("intro");
-  if (intro) setTimeout(start, 3000); else start();   // comes up under the opening's last moments, so the chat never shows first
+  if (window.diyanOpened) window.diyanOpened(start); else start();   // comes up under the opening's last moments, so the chat never shows first
   if (cfg()) { const a = appEl(); if (a) a.inert = true; }   // nothing in the app works before the lock screen is up
 })();
