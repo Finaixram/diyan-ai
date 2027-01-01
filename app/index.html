@@ -1388,6 +1388,7 @@ const go = url => { location.href = url; };
 // 4.42: Android can refuse to open the phone helper when the answer took a while (no recent tap). If DIYAN's page is still
 // in front after 2.5 s, say so in the chat and offer one tap, instead of leaving a form with a button.
 function handOff(path, params) {
+  if (!isAndroid) return viaApp(path, params);                        // a computer has no phone helper to hand over to
   let left = false; const gone = () => { left = true; };
   document.addEventListener("visibilitychange", gone, { once: true }); addEventListener("blur", gone, { once: true });
   viaApp(path, params);
