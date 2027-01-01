@@ -2,7 +2,8 @@
 <script>
 const q = new URLSearchParams(location.search), g = (k, d) => q.has(k) ? q.get(k) : d;
 window.CFG = { pet: g("pet", "baby"), dpr: 2, pace: +g("pace", 0), min: 60, top: 1, js: 12, msgs: +g("msgs", 6) };
-const fs = ["a", "b"].map(v => { const f = document.createElement("iframe"); f.allow = "autoplay"; f.src = v + "/index.html" + (q.has("hold") ? "?introhold=" + g("hold") : "?nointro"); document.body.append(f); return f; });
+const fs = ["a", "b"].map(v => { const f = document.createElement("iframe"); f.allow = "autoplay"; f.src = v + "/index.html" + (q.has("hold") ? "?introhold=" + g("hold") : q.has("tap") ? "" : "?nointro"); document.body.append(f); return f; });
 if (q.has("talk")) setTimeout(() => fs.forEach(f => { const w = f.contentWindow; setInterval(() => w.eval("lipStart('Once upon a time the moon wanted to come down and play with the children', 1, () => true); lipWord('Onceuponatimethemoonwantedtocomedownandplaywiththechildren', .6)"), 5000); w.eval("lipStart('Once upon a time', 1, () => true); lipWord('Onceuponatimethemoon', .6)"); w.document.getElementById("face").classList.add("talking"); }), 6000);
 if (q.has("warp")) setTimeout(() => fs.forEach(f => f.contentWindow.eval("speakTick=()=>{hd.w=1;hd.brow=1;hd.cheek=1;hd.env=0;hd.nod=0}")), 5000);
+if (q.has("tap")) { const w = fs[1].contentWindow, t0 = performance.now(); let at = 0; const iv = setInterval(() => { const d = w.document, b = d && d.getElementById("intro"); if (b && !at && performance.now() - t0 > 1200) { at = performance.now(); const m = d.elementFromPoint(200, 300); m.dispatchEvent(new w.PointerEvent("pointerdown", { bubbles: true, cancelable: true })); } if (at && !b) { clearInterval(iv); document.title = "tapped " + Math.round(at - t0) + " gone after " + Math.round(performance.now() - at); } }, 16); }
 </script>
