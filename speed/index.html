@@ -1,11 +1,11 @@
 <!doctype html><meta charset=utf-8><title>speed</title><style>body{font:11px monospace;margin:6px;background:#fff;color:#000}iframe{width:412px;height:740px;border:0;float:left;margin-right:8px}pre{white-space:pre-wrap}</style>
 <pre id=o>starting</pre><script>
 const q = new URLSearchParams(location.search), g = (k, d) => q.has(k) ? q.get(k) : d;
-window.CFG = { pet: g("pet", "baby"), slow: +g("slow", 1), fx: +g("fx", 1), snd: +g("snd", 1), nobase: +g("nobase", 0), count: +g("count", 0), dpr: +g("dpr", 2.625), cut: g("cut", "") };
+window.CFG = { pet: g("pet", "baby"), slow: +g("slow", 1), fx: +g("fx", 1), snd: +g("snd", 1), nobase: +g("nobase", 0), count: +g("count", 0), dpr: +g("dpr", 2.625), cut: g("cut", ""), fresh: +g("fresh", 0), pace: +g("pace", 3) };
 const o = document.getElementById("o"), say = s => { o.textContent += "\n" + s; }, wait = ms => new Promise(r => setTimeout(r, ms)), only = g("acts", "");
 const line = (n, r) => say(n.padEnd(9) + JSON.stringify(r).replace(/"/g, ""));
 async function one(v) {
-  const f = document.createElement("iframe"); f.allow = "autoplay"; f.src = v + "/index.html"; document.body.prepend(f);
+  const f = document.createElement("iframe"); f.allow = "autoplay"; f.src = v + "/index.html"; document.body.prepend(f); if (+g("zoom", 0)) f.style.cssText = "position:fixed;left:0;top:0;z-index:9;transform-origin:0 0;transform:scale(" + g("zoom") + ")";
   say("== " + v + " " + CFG.pet + (CFG.fx ? "" : " no effects") + (CFG.snd ? "" : " no sound") + (CFG.count ? " count" : "")); let w; for (let i = 0; i < 200 && !(w = f.contentWindow, w.__S); i++) await wait(50); const S = w.__S;
   await wait(1000);
   if (CFG.pet === "off") { await wait(9000); S.start(); await wait(8000); line("no pet", S.stop()); line("memory", S.mem()); return f.remove(); }

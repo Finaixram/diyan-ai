@@ -2,7 +2,7 @@
 (() => {
   const C = parent.CFG; if (!C) return; const S = window.__S = { on: false };
   Object.defineProperty(window, "devicePixelRatio", { get: () => C.dpr });
-  localStorage.setItem("diyan_pet", C.pet); localStorage.setItem("diyan_pet_sound", C.snd ? "on" : "off"); localStorage.removeItem("diyan_pet_at"); window.__nofx = !C.fx; localStorage.setItem("diyan_lock_skip", C.skip || "1");
+  localStorage.setItem("diyan_pet", C.pet); localStorage.setItem("diyan_pet_sound", C.snd ? "on" : "off"); localStorage.removeItem("diyan_pet_at"); if (C.fresh) localStorage.removeItem("diyan_pace"); else localStorage.setItem("diyan_pace", C.pace); window.__nofx = !C.fx; localStorage.setItem("diyan_lock_skip", C.skip || "1");
   const vids = [], cvs = [], make = document.createElement.bind(document);
   document.createElement = (t, ...a) => { const e = make(t, ...a); if (t === "video") vids.push(e); if (t === "canvas") cvs.push(new WeakRef(e)); return e; };
   const names = new WeakMap(), nameOf = f => { let n = names.get(f); if (!n) { const s = f.toString(); n = s.includes("FAR") ? "effects" : s.includes("splice") && f.name === "tick" ? "sparkles" : s.includes("picture(") ? "glass" : f.name || "other"; names.set(f, n); } return n; };

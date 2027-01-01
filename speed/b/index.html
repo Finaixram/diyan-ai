@@ -2050,14 +2050,15 @@ function warpMouth(jaw, wide, press) {
 // 4.42 (Ram: "I felt some slow in the apps while trying for diyan pets action"): the ring art and the moving background took nearly all
 // the time of a frame. They move slowly, so they are drawn 30 times a second at most, and only where a phone still falls behind they
 // get fewer pixels (drop 1), then 20 pictures a second (drop 2), then only one of face, rings and background in any one picture (drop 3).
-// The pet and all his effects keep every frame.
-const pace = { last: 0, gap: 16, since: 0, drop: 0, aura: 0, face: 0, f: 1, n: 0 };
+// The pet and all his effects keep every frame. What a phone needed last time is remembered: it starts one step above that.
+const pace = { last: 0, gap: 16, since: 0, drop: Math.max(0, (+localStorage.getItem("diyan_pace") || 0) - 1), aura: 0, face: 0, f: 1, n: 0 };
 const artScale = (w, h) => Math.max(1, Math.min(2, window.devicePixelRatio || 1, Math.sqrt(3.6e6 / (w * h))) * (pace.drop ? 0.66 : 1));
 function paceTick(t) {
   const d = t - pace.last; pace.last = t; if (d > 400 || d <= 0 || $("intro")) { pace.since = t; return; }   // back from another app, or the opening film still runs: that says nothing
   pace.gap += (d - pace.gap) * 0.05; if (pace.gap < 27) pace.since = t;                          // about 37 pictures a second or better is fine
-  if (pace.drop < 3 && t - pace.since > 2500) { pace.since = t; if (++pace.drop === 1) { auraKey = ""; bgSize(); const f = $("facecv"); f.width = f.height = 640; } }   // 640: still a pixel of its own for each one the phone shows
+  if (pace.drop < 3 && t - pace.since > 2500) { pace.since = t; localStorage.setItem("diyan_pace", ++pace.drop); if (pace.drop === 1) { auraKey = ""; bgSize(); faceFit(); } }
 }
+const faceFit = () => { const f = $("facecv"); if (pace.drop && f.width !== 640) f.width = f.height = 640; };   // on a phone the face is about 600 pixels wide, so nothing is lost
 const due = (k, t) => { const g = pace.drop > 1 ? 48 : 31; if (t - pace[k] < g) return false; pace.f = Math.min(6, (t - pace[k]) / 16.7); pace[k] = t; return true; };
 const aura = { level: 0, sparks: Array.from({ length: 26 }, (_, i) => ({ a: Math.random() * 6.283, r: 0.80 + Math.random() * 0.17,
   v: (0.18 + Math.random() * 0.35) * (i % 2 ? 1 : -1), s: 0.6 + Math.random() * 1.6, h: [190, 265, 175, 40][i % 4] })) };
@@ -2322,7 +2323,7 @@ function faceLoop(t) {
   face.blink = 0;
   idleTick(t); moTick(t); gazeTick(t); speakTick(t);
   // 4.42: the face (a 24 picture film) and the rings take turns, so no screen picture has to carry both; while he talks the face keeps every one
-  paceTick(t); const say = talking(), late = pace.gap > 27, turn = pace.drop > 2 ? pace.n = (pace.n + 1) % 4 : -1, now = say || (turn < 0 || turn % 2 === 0) && due("face", t);
+  paceTick(t); faceFit(); const say = talking(), late = pace.gap > 27, turn = pace.drop > 2 ? pace.n = (pace.n + 1) % 4 : -1, now = say || (turn < 0 || turn % 2 === 0) && due("face", t);
   if (now) drawFace(face.open, face.blink, t);
   if (turn < 0 ? !now || late || say : turn === 1) drawAura(t);
   if (turn < 0 ? now || late : turn === 3) drawBG(t);
