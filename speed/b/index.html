@@ -2053,6 +2053,7 @@ function warpMouth(jaw, wide, press) {
 // The pet and all his effects keep every frame. What a phone needed last time is remembered: it starts one step above that.
 const pace = { last: 0, gap: 16, since: 0, drop: Math.max(0, (+localStorage.getItem("diyan_pace") || 0) - 1), aura: 0, face: 0, f: 1, n: 0 };
 const artScale = (w, h) => Math.max(1, Math.min(2, window.devicePixelRatio || 1, Math.sqrt(3.6e6 / (w * h))) * (pace.drop ? 0.66 : 1));
+localStorage.setItem("diyan_pace", pace.drop);   // a phone that copes now climbs back a step each time it opens
 function paceTick(t) {
   const d = t - pace.last; pace.last = t; if (d > 400 || d <= 0 || $("intro")) { pace.since = t; return; }   // back from another app, or the opening film still runs: that says nothing
   pace.gap += (d - pace.gap) * 0.05; if (pace.gap < 27) pace.since = t;                          // about 37 pictures a second or better is fine

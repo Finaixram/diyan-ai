@@ -6,7 +6,7 @@ const o = document.getElementById("o"), say = s => { o.textContent += "\n" + s; 
 const line = (n, r) => say(n.padEnd(9) + JSON.stringify(r).replace(/"/g, ""));
 async function one(v) {
   const f = document.createElement("iframe"); f.allow = "autoplay"; f.src = v + "/index.html"; document.body.prepend(f); if (+g("zoom", 0)) f.style.cssText = "position:fixed;left:0;top:0;z-index:9;transform-origin:0 0;transform:scale(" + g("zoom") + ")";
-  say("== " + v + " " + CFG.pet + (CFG.fx ? "" : " no effects") + (CFG.snd ? "" : " no sound") + (CFG.count ? " count" : "")); let w; for (let i = 0; i < 200 && !(w = f.contentWindow, w.__S); i++) await wait(50); const S = w.__S;
+  say("== " + v + " " + CFG.pet + (CFG.fx ? "" : " no effects") + (CFG.snd ? "" : " no sound") + (CFG.count ? " count" : "")); let w; for (let i = 0; i < 1200; i++) { try { w = f.contentWindow; if (w.__S) break; } catch (e) { w = 0; if (i % 80 === 79) f.src = f.src; } await wait(50); } const S = w.__S;
   await wait(1000);
   if (CFG.pet === "off") { await wait(9000); S.start(); await wait(8000); line("no pet", S.stop()); line("memory", S.mem()); return f.remove(); }
   for (let i = 0; i < 200 && !w.diyanPet; i++) await wait(100); const p = w.diyanPet; S.start(); await wait(5000); line("opening", S.stop()); line("net5s", S.net());
