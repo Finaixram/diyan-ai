@@ -1,0 +1,6 @@
+# nothing on the site uses these; each release keeps a full copy of the site on Vercel's free 10 GB
+/tests
+/flow_ref
+/diyan_front.jpg
+/diyan_front_s.jpg
+/diyan_other_s.jpg

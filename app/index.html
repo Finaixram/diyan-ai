@@ -167,9 +167,10 @@ body::before{background:radial-gradient(38% 30% at 18% 12%,#06b6d4cc,transparent
 .hero .r3{display:none}
 @media (max-width:899px){.hero{height:calc(var(--fs) + 84px)}}
 .hero #aura{z-index:0}
-#intro{position:fixed;inset:0;z-index:9999;background:radial-gradient(70% 55% at 50% 44%,#0a1a35,#02040c);transition:opacity .6s ease;pointer-events:none}
+#intro{position:fixed;inset:0;z-index:9999;background:radial-gradient(circle 75vmax at 50% 44%,#071a33,#030b1a 45%,#010207);transition:opacity .35s ease}
+#intro::after{content:"";position:absolute;inset:0;background:radial-gradient(circle at 50% 44%,transparent 35vmin,rgba(0,0,0,.55) 75vmax)}   /* 4.44: the night sky and the dark edge are drawn once by the page, not in every picture */
 #intro canvas{width:100%;height:100%;display:block}
-#intro.done{opacity:0}
+#intro.done{opacity:0;pointer-events:none}
 /* v4.11 (Ram: "screen zoom out ... Fix the screen so portrait and landscape according to the orientation. Ensure fixed screen"):
    the effects canvas is the size of the screen itself, so the page can never be wider than the phone. */
 html{overflow:hidden;overscroll-behavior:none;-webkit-text-size-adjust:100%;text-size-adjust:100%}
@@ -194,7 +195,9 @@ body{overflow:hidden;overscroll-behavior:none;position:fixed;inset:0;width:100%;
 .msg::before{content:"";position:absolute;inset:-1px;border-radius:inherit;padding:1.5px;z-index:-1;pointer-events:none;
   background:conic-gradient(from var(--ang),rgba(34,211,238,.9),rgba(168,85,247,.7),rgba(245,158,11,.6),rgba(34,211,238,.9));
   -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;
-  animation:edge 6s linear infinite;opacity:.8}
+  animation:edge 6s steps(72) infinite paused;opacity:.8}
+.msg.seen::before{animation-play-state:running}.msg.old::after{content:none}   /* 4.44: only messages on the screen shimmer, 12 steps a second: 50 messages did it 60 times a second, seen or not */
+body.light .msg.ai{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background:linear-gradient(135deg,rgba(10,22,44,.70),rgba(21,32,62,.60))!important}body.light .msg:not(:nth-last-child(-n+2))::before{animation-play-state:paused}   /* a slow phone: a touch darker glass in place of the blur, and the two newest shimmer */
 .msg::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
   background:linear-gradient(110deg,transparent 30%,rgba(255,255,255,.16) 48%,transparent 66%);background-size:250% 100%;animation:sweep 1.6s ease-out 1}
 .msg.ai{box-shadow:0 0 18px rgba(34,211,238,.18),0 6px 22px rgba(0,0,0,.45)!important}
@@ -243,15 +246,20 @@ body.langs-open .langbtn{background:rgba(34,211,238,.25)}
 <body>
 <!-- v4.12 opening animation (Ram: "Add both" - an animated opening on Android 11 too): plays once each time DIYAN opens -->
 <div id="intro" aria-hidden="true"><canvas id="introcv"></canvas></div>
-<script src="boot.js"></script>
+<script src="boot.js?v=4.44"></script>
 <script>
+// 4.44 (Ram, Jan 2: "need more free from hang", "And opening also"): while the opening plays nothing else draws, films and effects wait, and
+// "diyanopen" tells the rest of the page that the screen is his. It is the same opening, played a little quicker (Q), and a tap ends it.
+window.__opening = true;
+window.diyanOpened = f => window.__opening ? addEventListener("diyanopen", f, { once: true }) : f();
+window.diyanReveal = () => { if (window.__opening) { window.__opening = false; dispatchEvent(new Event("diyanopen")); } };
 // v4.14 futuristic opening (Ram, Dec 18: "Opening animation make it futuristic style" + "Add CGI effects like same quality
 // inside"): a holographic boot. A light line powers on, a perspective grid and HUD frame come up, the same plasma ring and
 // voice ring as inside the app assemble, a scanner beam builds DIYAN's face as a hologram that settles into the real
 // photo, a shockwave and lens flare lock it in, and the name decodes. About 2.8 s, one canvas, phone friendly.
 (function () {
   const box = document.getElementById("intro");
-  if (/[?&]nointro\b/.test(location.search) || matchMedia("(prefers-reduced-motion: reduce)").matches) { box.remove(); return; }
+  if (/[?&]nointro\b/.test(location.search) || matchMedia("(prefers-reduced-motion: reduce)").matches) { box.remove(); addEventListener("DOMContentLoaded", diyanReveal, { once: true }); return; }
   const cv = document.getElementById("introcv"), c = cv.getContext("2d"), old = /[?&]oldface\b/.test(location.search);
   // 4.17.2 (Ram: "booting screen also photo came in some place sudden glitch"): the opening builds DIYAN from his live video
   // (the same idle clip the app shows next), fading in once it is ready instead of a photo popping in part way through.
@@ -261,12 +269,12 @@ body.langs-open .langbtn{background:rgba(34,211,238,.25)}
     vid.play().catch(() => {}); window.__diyanLoop = vid; img = null; }   // 4.19 (Ram: "same avatar movement need in the booting"): the opening shows DIYAN already moving, and the app carries on with the very same video
   else img.src = old ? "avatar-hd.jpg" : "avatar2w-hd.webp";
   const media = () => img ? (img.complete && img.naturalWidth ? img : null) : (vid.readyState >= 2 && vid.videoWidth ? vid : null);
-  const k = Math.min(2, devicePixelRatio || 1); let W, H;
+  const k = Math.min(1.5, devicePixelRatio || 1), Q = 0.72; let W, H;
   const fit = () => { W = cv.width = innerWidth * k; H = cv.height = innerHeight * k; }; fit(); addEventListener("resize", fit);
   const R1 = () => Math.random();
   const embers = Array.from({ length: 110 }, () => ({ a: R1() * 6.283, v: 0.4 + R1() * 1.2, s: 0.6 + R1() * 1.6, h: [188, 196, 265, 42][R1() * 4 | 0], d: R1() }));
   const hold = parseFloat((location.search.match(/[?&]introhold=([\d.]+)/) || [])[1]);   // preview only: freeze at that point (0-1)
-  const T = 3600, t0 = performance.now() - (hold >= 0 ? hold * T : 0);
+  const T = 3600; let t0 = 0;
   const cl = x => Math.min(1, Math.max(0, x)), ease = x => 1 - Math.pow(1 - cl(x), 3), seg = (p, a, b) => cl((p - a) / (b - a));
   const GL = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789#@%&", NAME = "DIYAN";
   const LINES = ["> NEURAL CORE ........ ONLINE", "> VOICE MATRIX ....... READY", "> LANG HI EN TA ML AR TG", "> BRAIN LINK ......... SECURE"];
@@ -290,26 +298,30 @@ body.langs-open .langbtn{background:rgba(34,211,238,.25)}
       s.buffer = b; f.type = type; f.frequency.setValueAtTime(f0, at); f.frequency.exponentialRampToValueAtTime(f1, at + dur); f.Q.value = 1.2;
       env(g, at, peak, dur * 0.3, dur * 0.7); s.connect(f); f.connect(g); g.connect(out); s.start(at); s.stop(at + dur); };
     tone("sine", 55, 440, now, 0.35, 0.12, 0.42); noise(now, 0.5, 0.12, "bandpass", 300, 3200);              // power on
-    for (let i = 0; i < 16; i++) tone("square", 1700 + (i * 137) % 900, 1700 + (i * 137) % 900, now + 0.7 + i * 0.075, 0.035, 0.004, 0.025);   // typing
+    for (let i = 0; i < 16; i++) tone("square", 1700 + (i * 137) % 900, 1700 + (i * 137) % 900, now + Q * (0.7 + i * 0.075), 0.035, 0.004, 0.025);   // typing
     const hum = ac.createOscillator(), hum2 = ac.createOscillator(), lp = ac.createBiquadFilter(), hg = ac.createGain(), trem = ac.createOscillator(), tg = ac.createGain();
     hum.type = hum2.type = "sawtooth"; hum.frequency.value = 110; hum2.frequency.value = 221.5; lp.type = "lowpass";
-    lp.frequency.setValueAtTime(300, now + 1.0); lp.frequency.exponentialRampToValueAtTime(2600, now + 2.1);
+    lp.frequency.setValueAtTime(300, now + Q * 1.0); lp.frequency.exponentialRampToValueAtTime(2600, now + Q * 2.1);
     trem.frequency.value = 14; tg.gain.value = 0.04; trem.connect(tg); tg.connect(hg.gain);
-    hg.gain.setValueAtTime(0.0001, now + 1.0); hg.gain.exponentialRampToValueAtTime(0.1, now + 1.15); hg.gain.setValueAtTime(0.1, now + 2.15); hg.gain.exponentialRampToValueAtTime(0.0001, now + 2.38);
-    hum.connect(lp); hum2.connect(lp); lp.connect(hg); hg.connect(out); [hum, hum2, trem].forEach(o => { o.start(now + 1.0); o.stop(now + 2.42); });   // scanner
-    tone("sine", 95, 38, now + 2.4, 0.7, 0.01, 0.75); noise(now + 2.4, 0.35, 0.25, "lowpass", 2400, 200);    // lock impact
-    [1320, 1760, 2640].forEach((f, i) => tone("sine", f, f * 1.01, now + 2.43 + i * 0.03, 0.07, 0.02, 1.1));   // shimmer
-    for (let i = 0; i < 5; i++) tone("triangle", 900 + i * 220, 1300 + i * 220, now + 2.6 + i * 0.12, 0.05, 0.005, 0.06);   // name decode
+    hg.gain.setValueAtTime(0.0001, now + Q * 1.0); hg.gain.exponentialRampToValueAtTime(0.1, now + Q * 1.15); hg.gain.setValueAtTime(0.1, now + Q * 2.15); hg.gain.exponentialRampToValueAtTime(0.0001, now + Q * 2.38);
+    hum.connect(lp); hum2.connect(lp); lp.connect(hg); hg.connect(out); [hum, hum2, trem].forEach(o => { o.start(now + Q * 1.0); o.stop(now + Q * 2.42); });   // scanner
+    tone("sine", 95, 38, now + Q * 2.4, 0.7, 0.01, 0.75); noise(now + Q * 2.4, 0.35, 0.25, "lowpass", 2400, 200);    // lock impact
+    [1320, 1760, 2640].forEach((f, i) => tone("sine", f, f * 1.01, now + Q * (2.43 + i * 0.03), 0.07, 0.02, 1.1));   // shimmer
+    for (let i = 0; i < 5; i++) tone("triangle", 900 + i * 220, 1300 + i * 220, now + Q * (2.6 + i * 0.12), 0.05, 0.005, 0.06);   // name decode
   }
   if (!(hold >= 0)) sfx();
   function frame(now) {   // 4.21 (Ram: "Booting animation look old class make futuristic diyan avatar need to come what inside same video"): boot.js draws it
-    const t = now - t0, B = window.DiyanBoot;
-    if (!B) { box.remove(); return; }
-    B.draw(c, W, H, Math.min(t, B.T), media(), k);
+    if (!t0) t0 = now - (hold >= 0 ? hold * T * Q : 0); const t = (now - t0) / Q, B = window.DiyanBoot;   // the clock starts with the first picture, so a slow start never eats the beginning
+    if (!B) return end();
+    B.draw(c, W, H, Math.min(t, B.T), media(), k, true);
     if (hold >= 0) { if (!media() || performance.now() - readyAt < 600) requestAnimationFrame(() => frame(now)); return; }
-    if (t < B.T) requestAnimationFrame(frame);
-    else { box.classList.add("done"); setTimeout(() => box.remove(), 650); }
+    if (over) return; if (t > 3000) diyanReveal();   // the app wakes up under the last moments
+    if (now - at > 1) { seen++; } at = now; window.__introGap = t > 900 ? (now - t0 - 900 * Q) / Math.max(1, seen - early) : (early = seen, 0);   // how quick this phone is, known before the app starts to draw
+    if (t < B.T) requestAnimationFrame(frame); else end();
   }
+  let over = false, at = 0, seen = 0, early = 0;
+  function end() { if (over) return; over = true; diyanReveal(); box.classList.add("done"); setTimeout(() => box.remove(), 380); }
+  box.addEventListener("pointerdown", e => { e.preventDefault(); if (!(hold >= 0)) end(); });
   requestAnimationFrame(frame);
 })();
 </script>
@@ -347,8 +359,7 @@ body.langs-open .langbtn{background:rgba(34,211,238,.25)}
   <div class="card" id="sheet-card"></div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="memory-guard.js"></script>
+<script src="memory-guard.js?v=4.44"></script>
 <script>
 "use strict";
 // Memory guard (memory-guard.js): only plain facts about the user reach memory and the AI. Fallback keeps the app working if the file is missing.
@@ -419,19 +430,20 @@ function drawLangs() {
 
 // ─── CHAT VIEW ─────────────────────────────────────────────────────────────
 function drawChat() {
-  const c = $("chat"); c.innerHTML = "";
+  const c = $("chat"); if (onScreen) onScreen.disconnect(); c.innerHTML = "";
   if (!history.length) {
     c.innerHTML = '<div class="empty"><b>Hi, I\'m DIYAN.</b><br>Talk or type in Hindi, English, Tamil, Malayalam, Arabic or Tanglish. Pick a language above, then tap the mic.</div>';
     return;
   }
-  for (const m of history) addBubble(m.role, m.content, false);
+  for (const m of history) addBubble(m.role, m.content, false).classList.add("old");   // 4.44: no light sweep over all the old messages at once
   c.scrollTop = c.scrollHeight;
 }
+const onScreen = window.IntersectionObserver ? new IntersectionObserver(l => l.forEach(e => e.target.classList.toggle("seen", e.isIntersecting))) : null;
 function addBubble(role, text, scroll = true, err = false) {
   const c = $("chat"); const e = c.querySelector(".empty"); if (e) e.remove();
   const d = document.createElement("div");
   d.className = "msg " + (role === "user" ? "me" : "ai") + (err ? " err" : "");
-  d.dir = "auto"; d.textContent = text; c.appendChild(d);
+  d.dir = "auto"; d.textContent = text; c.appendChild(d); if (onScreen) onScreen.observe(d); else d.classList.add("seen");
   if (scroll) c.scrollTop = c.scrollHeight;
   return d;
 }
@@ -1942,29 +1954,22 @@ function speakXf(c, t) {                       // head on the neck: sway, tilt, 
   const r = w * (0.016 * Math.sin(t / 2600 + 0.7) + 0.006 * Math.sin(t / 1150 + 2) + 0.008 * hd.nod * hd.dir), s = 1 + w * 0.008 * hd.env;
   c.translate(160 + x, 262 + y); c.rotate(r); c.scale(s, s); c.translate(-160, -262);
 }
-let rigBuf = null;
+let rigCv = null;
 function drawSpeakRig(cv, c) {                 // brows and cheeks: a smooth warp of the face canvas (positions from his 640 px video frame)
   const B = hd.w * hd.brow, C = hd.w * hd.cheek; if (B < 0.02 && C < 0.02) return;
   const sc = cv.width / 320, k = 328 / 640 * sc, f = v => (-4 + v * 328 / 640) * sc;
   const bx = Math.floor(f(130)), by = Math.floor(f(225)), bw = Math.ceil(f(500)) - bx, bh = Math.ceil(f(435)) - by;
-  let img; try { img = c.getImageData(bx, by, bw, bh); } catch (e) { return; }
-  const src = img.data; if (!rigBuf || rigBuf.length !== src.length) rigBuf = new Uint8ClampedArray(src.length);
-  const out = rigBuf; out.set(src);
-  const G = (n, c0, sg) => { const a = new Float32Array(n); for (let i = 0; i < n; i++) a[i] = Math.exp(-Math.pow((i - c0) / sg, 2)); return a; };
-  const bLx = G(bw, f(215) - bx, 55 * k), bRx = G(bw, f(395) - bx, 50 * k), bY = G(bh, f(272) - by, 22 * k);   // brows
-  const cLx = G(bw, f(225) - bx, 45 * k), cRx = G(bw, f(410) - bx, 45 * k), cY = G(bh, f(385) - by, 35 * k);   // cheeks
-  const lb = -4.5 * B * k, lc = -4 * C * k, oc = 1.4 * C * k;
-  for (let Y = 0; Y < bh; Y++) {
-    const yb = bY[Y], yc = cY[Y]; if (yb < 0.01 && yc < 0.01) continue;
-    for (let X = 0; X < bw; X++) {
-      const gb = (bLx[X] + bRx[X]) * yb, gl = cLx[X] * yc, gr = cRx[X] * yc;
-      const dy = lb * gb + lc * (gl + gr), dx = oc * (gr - gl); if (Math.abs(dx) + Math.abs(dy) < 0.05) continue;
-      let sx = X - dx, sy = Y - dy; sx = Math.max(0, Math.min(bw - 1.001, sx)); sy = Math.max(0, Math.min(bh - 1.001, sy));
-      const xi = sx | 0, yi = sy | 0, fx = sx - xi, fy = sy - yi, i = (yi * bw + xi) * 4, j = i + bw * 4, o = (Y * bw + X) * 4;
-      for (let q = 0; q < 4; q++) out[o + q] = (src[i + q] * (1 - fx) + src[i + 4 + q] * fx) * (1 - fy) + (src[j + q] * (1 - fx) + src[j + 4 + q] * fx) * fy;
-    }
+  // 4.44: in small tiles, each stretched to where its skin moves. Reading every point back from the graphics chip held the whole phone up in each picture while he talks
+  if (!rigCv) rigCv = document.createElement("canvas"); if (rigCv.width !== bw || rigCv.height !== bh) { rigCv.width = bw; rigCv.height = bh; }
+  const q = rigCv.getContext("2d"); q.globalCompositeOperation = "copy"; q.drawImage(cv, bx, by, bw, bh, 0, 0, bw, bh);
+  const lift = (x, y) => -4.5 * B * k * (bell((x - f(215)) / (55 * k)) + bell((x - f(395)) / (50 * k))) * bell((y - f(272)) / (22 * k)) - 4 * C * k * (bell((x - f(225)) / (45 * k)) + bell((x - f(410)) / (45 * k))) * bell((y - f(385)) / (35 * k));
+  const out = (x, y) => 1.4 * C * k * (bell((x - f(410)) / (45 * k)) - bell((x - f(225)) / (45 * k))) * bell((y - f(385)) / (35 * k));
+  const w = Math.max(4, Math.round(4 * sc)), h = Math.max(6, Math.round(6 * sc)); c.save(); c.globalAlpha = 1;
+  for (let Y = 0; Y < bh; Y += h) for (let X = 0; X < bw; X += w) {
+    const W = Math.min(w, bw - X), H = Math.min(h, bh - Y), x = bx + X + W / 2, t = lift(x, by + Y), b = lift(x, by + Y + H), dx = out(x, by + Y + H / 2); if (Math.abs(t) + Math.abs(b) + Math.abs(dx) < 0.16) continue;
+    const sx = Math.max(0, Math.min(bw - W, X - dx)), sy = Math.max(0, Y - t), sh = Math.min(bh, Y + H - b) - sy; if (sh > 0.5) c.drawImage(rigCv, sx, sy, W, sh, bx + X, by + Y, W, H);
   }
-  img.data.set(out); c.putImageData(img, bx, by);
+  c.restore();
 }
 if (AV2) { const box = document.getElementById("text"); if (box) box.addEventListener("input", () => { gz.typingAt = performance.now(); }); }
 // v4.9 lips that bend (Ram: "look like a line splited open"): every frame the area round the mouth is re-drawn pixel by
@@ -1997,7 +2002,7 @@ function warpBaseFrom() {                       // the mouth area of the HD phot
   warpCtx.imageSmoothingQuality = "high"; warpCtx.drawImage(src, 0, 0, 320 * WS, 320 * WS);
   warpBase = warpCtx.getImageData(x0 * WS, y0 * WS, w * WS, h * WS); warpOut = warpCtx.createImageData(w * WS, h * WS);
 }
-faceHi.onload = () => { if (warpReady) warpBaseFrom(); setTimeout(blinkPrep, 300); };
+faceHi.onload = () => { if (warpReady) warpBaseFrom(); window.diyanOpened(() => setTimeout(blinkPrep, 1500)); };
 // 4.17.3 (Ram: "Fix the last also"): while he talks, the lips move on the live video itself. Each frame the mouth area of the
 // current video frame is read (at the close-up scale the lip warp was built for), its lip line found again, and the same
 // warp opens, spreads and presses the lips. So the face keeps living while he speaks, with no switch to the photo.
@@ -2005,7 +2010,7 @@ let seamV = null;
 function warpBaseFromVideo() {
   const { x0, y0, w, h } = WARP, W2 = w * WS, H2 = h * WS;
   warpCtx.save(); warpCtx.setTransform(WS / (2 * WZ) * 1, 0, 0, WS / (2 * WZ), -WS * WO[0] / WZ, -WS * WO[1] / WZ);
-  warpCtx.imageSmoothingQuality = "high"; warpCtx.clearRect(0, 0, 1e4, 1e4); warpCtx.drawImage(idl, 0, 0, 640, 640); warpCtx.restore();
+  warpCtx.imageSmoothingQuality = "high"; warpCtx.clearRect(0, 0, 1e4, 1e4); { const q = 2 * WZ / WS; warpCtx.beginPath(); warpCtx.rect((x0 * WS + WS * WO[0] / WZ) * q - 2, (y0 * WS + WS * WO[1] / WZ) * q - 2, W2 * q + 4, H2 * q + 4); warpCtx.clip(); } warpCtx.drawImage(idl, 0, 0, 640, 640); warpCtx.restore();
   warpBase = warpCtx.getImageData(x0 * WS, y0 * WS, W2, H2); if (!warpOut || warpOut.width !== W2) warpOut = warpCtx.createImageData(W2, H2);
   const d = warpBase.data, raw = [];
   for (let x = 0; x < w; x++) { let best = 1e9, by = 248 - y0;            // the lip line of this frame: darkest row near the mouth
@@ -2021,6 +2026,7 @@ function warpPatch() {
   patchCtx.globalCompositeOperation = "destination-in"; patchCtx.drawImage(featherCv, 0, 0); return patchCv;
 }
 const seamAt = x => { const i = Math.max(0, Math.min(seam.length - 1.001, x)), a = i | 0; return seam[a] + (seam[Math.min(seam.length - 1, a + 1)] - seam[a]) * (i - a); };
+const BELL = new Float32Array(1601); for (let i = 0; i <= 1600; i++) BELL[i] = Math.exp(-Math.pow(i / 400, 2)); const bell = u => { u = (u < 0 ? -u : u) * 400; return u >= 1600 ? 0 : BELL[u + 0.5 | 0]; };   // 4.44: exp(-u * u) from a table, six times per point of the mouth
 function warpMouth(jaw, wide, press) {
   const { x0, y0, w, h } = WARP, src = warpBase.data, out = warpOut.data, cx = 162 - x0, W2 = w * WS, H2 = h * WS;
   const gap = (AV2 ? 14 : 22) * jaw,   /* 4.23 (Ram: "Lips need improvement natural lips move"): a smaller, softer opening */ ow = 56 * (wide >= 0 ? 0.8 + 0.15 * wide : 0.8 + 0.32 * wide), round = Math.max(0, -wide);
@@ -2031,17 +2037,17 @@ function warpMouth(jaw, wide, press) {
     out[o + 3] = 255; };
   for (let X = 0; X < W2; X++) {
     const x = (X + 0.5) / WS - 0.5, u = (x - cx) / ow, prof = Math.abs(u) < 1 ? Math.pow(1 - u * u, round > 0.3 ? 0.35 : AV2 ? 0.85 : 0.6) : 0;
-    const G = gap * prof, U = G * 0.36, jd = (AV2 ? 10 : 15) * jaw * Math.exp(-Math.pow((x - cx) / 72, 2)), L = G * 0.64 + jd * 0.5, ys = seamAt(x);
-    const top = ys - U, bot = ys + L;
+    const G = gap * prof, U = G * 0.36, jd = (AV2 ? 10 : 15) * jaw * bell((x - cx) / 72), L = G * 0.64 + jd * 0.5, ys = seamAt(x);
+    const top = ys - U, bot = ys + L, wc = 0.08 * wide * bell((x - cx) / 60);
     for (let Y = 0; Y < H2; Y++) {
-      const y = (Y + 0.5) / WS - 0.5, o = (Y * W2 + X) * 4, near = Math.exp(-Math.pow((y - ys) / 16, 2));
-      const wf = 1 + 0.08 * wide * near * Math.exp(-Math.pow((x - cx) / 60, 2)), sxx = cx + (x - cx) / wf;           // spread / pucker the lips sideways
+      const y = (Y + 0.5) / WS - 0.5, o = (Y * W2 + X) * 4, near = bell((y - ys) / 16);
+      const wf = 1 + wc * near, sxx = cx + (x - cx) / wf;           // spread / pucker the lips sideways
       if (y < top) {                                                       // above: upper lip lifts, fading out towards the nose
-        const dd = top - y; let sy = y + (U - Math.min(2.5, U)) * Math.exp(-Math.pow(dd / 14, 2));   // keep the lip's own colour at its edge, skin above stretches gently
+        const dd = top - y; let sy = y + (U - Math.min(2.5, U)) * bell(dd / 14);   // keep the lip's own colour at its edge, skin above stretches gently
         if (press > 0.02 && dd < 14) sy = ys + (sy - ys) * (1 + 0.15 * press);
         sample(sxx, sy, o);
       } else if (y > bot) {                                                // below: lower lip and chin drop, fading towards the neck
-        const dd = y - bot; const lo = G * 0.64; let sy = y - ((lo - Math.min(2.5, lo)) * Math.exp(-Math.pow(dd / 13, 2)) + jd * 0.5 * Math.exp(-Math.pow(dd / 48, 2)));
+        const dd = y - bot; const lo = G * 0.64; let sy = y - ((lo - Math.min(2.5, lo)) * bell(dd / 13) + jd * 0.5 * bell(dd / 48));
         if (press > 0.02 && dd < 14) sy = ys + (sy - ys) * (1 + 0.15 * press);
         sample(sxx, sy, o);
       } else if (bot - top < 1.6) {                                        // corners: lips still touch, keep the photo as it is
@@ -2101,16 +2107,20 @@ function warpMouth(jaw, wide, press) {
 // the time of a frame. They move slowly, so they are drawn 30 times a second at most, and only where a phone still falls behind they
 // get fewer pixels (drop 1), then 20 pictures a second (drop 2), then only one of face, rings and background in any one picture (drop 3).
 // The pet and all his effects keep every frame. What a phone needed last time is remembered: it starts one step above that.
-const pace = { last: 0, gap: 16, since: 0, drop: Math.max(0, (+localStorage.getItem("diyan_pace") || 0) - 1), aura: 0, face: 0, f: 1, n: 0 };
+const pace = { last: 0, gap: 16, since: 0, drop: Math.max(0, Math.min(3, +localStorage.getItem("diyan_pace") || 0)), easy: 0, shut: 0, aura: 0, face: 0, f: 1, n: 0 };
 const artScale = (w, h) => Math.max(1, Math.min(2, window.devicePixelRatio || 1, Math.sqrt(3.6e6 / (w * h))) * (pace.drop ? 0.66 : 1));
-localStorage.setItem("diyan_pace", pace.drop);   // a phone that copes now climbs back a step each time it opens
+const paceSet = n => { const was = pace.drop; pace.drop = n; localStorage.setItem("diyan_pace", n); document.body.classList.toggle("light", n > 0); if (!was && n) { auraKey = ""; bgSize(); faceFit(); } };
+if (pace.drop) document.body.classList.add("light");
 function paceTick(t) {
-  const d = t - pace.last; pace.last = t; if (d > 400 || d <= 0 || $("intro")) { pace.since = t; return; }   // back from another app, or the opening film still runs: that says nothing
+  const d = pace.last ? t - pace.last : 0; pace.last = t; if (d > 1500 || d <= 0 || $("intro")) { pace.since = pace.easy = t; return; }   // back from another app, or the opening film still runs: that says nothing
   pace.gap += (d - pace.gap) * 0.05; if (pace.gap < 27) pace.since = t;                          // about 37 pictures a second or better is fine
-  if (pace.drop < 3 && t - pace.since > 2500) { pace.since = t; localStorage.setItem("diyan_pace", ++pace.drop); if (pace.drop === 1) { auraKey = ""; bgSize(); faceFit(); } }
+  if (pace.drop < 3 && t - pace.since > 1500) { pace.since = t; paceSet(pace.drop + 1); }
+  if (pace.gap > 19) pace.easy = t; else if (pace.drop && t - pace.easy > 40000) { pace.easy = t; localStorage.setItem("diyan_pace", pace.drop - 1); }   // it copes with ease: one step up, from the next opening on
 }
 const faceFit = () => { const f = $("facecv"); if (pace.drop && f.width !== 640) f.width = f.height = 640; };   // on a phone the face is about 600 pixels wide, so nothing is lost
-const due = (k, t) => { const g = pace.drop > 1 ? 48 : 31; if (t - pace[k] < g) return false; pace.f = Math.min(6, (t - pace[k]) / 16.7); pace[k] = t; return true; };
+// 4.44: a slow phone starts light at once (the opening has shown how quick it is) in place of hanging through its first seconds each time
+window.diyanOpened(() => { const g = window.__introGap || 0; pace.last = 0; if (g > 40 && pace.drop < 2) paceSet(2); else if (g > 26 && pace.drop < 1) paceSet(1); });
+const due = (k, t, g = pace.drop > 1 ? 48 : 31) => { if (t - pace[k] < g) return false; pace.f = Math.min(6, (t - pace[k]) / 16.7); pace[k] = t; return true; };
 const aura = { level: 0, sparks: Array.from({ length: 26 }, (_, i) => ({ a: Math.random() * 6.283, r: 0.80 + Math.random() * 0.17,
   v: (0.18 + Math.random() * 0.35) * (i % 2 ? 1 : -1), s: 0.6 + Math.random() * 1.6, h: [190, 265, 175, 40][i % 4] })) };
 // v4.9 round 4 (Ram: "round graphics ... reach every corner and side of the diyan window"): the aura canvas is sized to the
@@ -2346,6 +2356,8 @@ function drawBG(t) {
 }
 const talking = () => !!face.sourceVis || face.jaw > 0.03 || lipQueue.length > 0;
 function faceLoop(t) {
+  if (window.__opening) return void requestAnimationFrame(faceLoop);   // 4.44: nobody sees this under the opening
+  if (pace.drop && document.querySelector("#dlock.on")) { if (t - pace.shut < 150) return void requestAnimationFrame(faceLoop); pace.shut = t; pace.last = 0; }   // under the lock screen a few pictures are enough
   const tv = face.sourceVis ? face.sourceVis() : face.tv;
   // jaw: a soft spring (slight overshoot feels alive); width and press ease more slowly, like real lips
   face.vj = face.vj * 0.55 + (tv[0] - face.jaw) * 0.38; face.jaw = Math.max(0, Math.min(1.05, face.jaw + face.vj));
@@ -2373,10 +2385,10 @@ function faceLoop(t) {
   if (BLINK_HOLD >= 0) { face.blinkIdx = BLINK_HOLD * last; face.blinkAlpha = 1; } }
   face.blink = 0;
   idleTick(t); moTick(t); gazeTick(t); speakTick(t);
-  // 4.43: the face (a 24 picture film) and the rings take turns, so no screen picture has to carry both; while he talks the face keeps every one
-  paceTick(t); faceFit(); const say = talking(), late = pace.gap > 27, turn = pace.drop > 2 ? pace.n = (pace.n + 1) % 4 : -1, now = say || (turn < 0 || turn % 2 === 0) && due("face", t);
+  // 4.43: the face (a 24 picture film) and the rings take turns, so no screen picture has to carry both; 4.44: while he talks too, his film has 24 pictures a second
+  paceTick(t); faceFit(); const say = talking(), late = pace.gap > 27, turn = pace.drop > 2 ? pace.n = (pace.n + 1) % 4 : -1, now = (say || turn < 0 || turn % 2 === 0) && due("face", t, say ? (pace.drop ? 41 : 31) : undefined);
   if (now) drawFace(face.open, face.blink, t);
-  if (turn < 0 ? !now || late || say : turn === 1) drawAura(t);
+  if (turn < 0 ? !now || late : turn === 1) drawAura(t);
   if (turn < 0 ? now || late : turn === 3) drawBG(t);
   requestAnimationFrame(faceLoop);
 }
@@ -2459,6 +2471,9 @@ async function toggleWhisper() {
 // ─── START ────────────────────────────────────────────────────────────────
 drawLangs(); loadLocal(); loadFacts(); memNote(); drawChat(); drawFace(0);
 if (ownerTok()) onAuth({ user: OWNER_USER });                       // Telegram sign-in needs no Supabase
+// 4.44: the sign-in library comes in beside the page; before, the whole chat waited for it
+(() => { const l = document.createElement("script"); l.src = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"; l.async = true; l.onload = signInReady; l.onerror = () => console.warn("Sign-in unavailable: library did not load"); document.head.appendChild(l); })();
+function signInReady() {
 try {
   sb = window.supabase.createClient(SB_URL, SB_KEY, { auth: { persistSession: true, detectSessionInUrl: true, flowType: "pkce", storageKey: "sb-ukxkjxucbpmcecomtmme-auth-token" } });
   const linkTry = /[?&#](code|error_description|error)=/.test(location.search + location.hash);
@@ -2467,10 +2482,11 @@ try {
     if (linkTry) history.replaceState(null, "", location.pathname + (inApp() ? "?app=1" : "")); });
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
-const VERSION = "4.43";
+}
+const VERSION = "4.44";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
-<script src="lock.js"></script>
-<script src="pet.js"></script>
+<script src="lock.js?v=4.44"></script>
+<script src="pet.js?v=4.44"></script>
 </body>
 </html>
