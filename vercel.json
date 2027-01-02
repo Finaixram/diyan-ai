@@ -1,0 +1,12 @@
+{
+ "rewrites": [
+  {
+   "source": "/speed/a/:path*",
+   "destination": "https://diyan-ai.vercel.app/app/:path*"
+  },
+  {
+   "source": "/speed/b/:path*",
+   "destination": "https://diyan-ai.vercel.app/app/:path*"
+  }
+ ]
+}
