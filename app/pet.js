@@ -228,6 +228,19 @@
         g.globalAlpha = 1; return live || t < N / F + (tr.after || 0);
       } };
   }
+  // 4.45 (Ram, Jan 2: "action stuck especially working towards screen"): the big films are plain ones now, colour on the left and his shape in grey on the right. A see-through film can only be unpacked by the
+  // processor, twice for every picture, while the phone's video chip plays a plain one by itself; the graphics chip then cuts him out. Gives a canvas with the film's present picture.
+  // Where a device can't do that, the see-through films stay (same pictures, same track)
+  const Cutout = () => {
+    const cv = document.createElement("canvas"), gl = cv.getContext("webgl", { antialias: false, depth: false, stencil: false, failIfMajorPerformanceCaveat: true });
+    if (!gl) return null;
+    const pr = gl.createProgram(); [[gl.VERTEX_SHADER, "attribute vec2 p;varying vec2 u;void main(){u=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}"], [gl.FRAGMENT_SHADER, "precision highp float;varying vec2 u;uniform sampler2D f;uniform float e;void main(){float x=clamp(u.x*.5,e,.5-e),a=texture2D(f,vec2(x+.5,u.y)).g;gl_FragColor=vec4(texture2D(f,vec2(x,u.y)).rgb*a,a);}"]].forEach(([k, c]) => { const h = gl.createShader(k); gl.shaderSource(h, c); gl.compileShader(h); gl.attachShader(pr, h); });
+    gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return null; gl.useProgram(pr);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); const at = gl.getAttribLocation(pr, "p"); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); const edge = gl.getUniformLocation(pr, "e");
+    return v => { const w = v.videoWidth / 2, h = v.videoHeight; if (!w || gl.isContextLost()) return null; if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; gl.viewport(0, 0, w, h); gl.uniform1f(edge, .25 / w); } gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, v); gl.drawArrays(gl.TRIANGLES, 0, 3); return cv; };
+  };
+  let cutout = null, plain = null; const canPlain = () => plain === null ? plain = !!document.createElement("video").canPlayType('video/mp4; codecs="avc1.640033"') && !!(cutout = Cutout()) : plain;   // asked at the first big film; one for all pets, because a phone allows only a few of these
   // the whole window answers a knock like a pane in its frame: pushed in, springs back out, settles. L = [[when (ms), how hard 0..15], ...]; z = in (-) and out (+), as a share of its size
   const quake = (L, now, tau, hz) => { let x = 0, y = 0, z = 0; for (const [at, a] of L) { const q = (now - at) / 1000; if (q < 0 || q > tau * 6) continue; const e = a * Math.exp(-q / tau) * Math.min(1, .35 + q / .022), c = Math.cos(6.283 * hz * q); x += e * .28 * Math.sin(6.283 * hz * .83 * q); y += e * .35 * Math.sin(6.283 * hz * q); z -= e * c * .0021; } return { x, y, z, still: L.every(([at]) => now - at > tau * 6000) }; };
 
@@ -402,7 +415,8 @@
     const tap = e => win.pop(e.clientX, e.clientY);
     let pose = "", front = 0, x = 0, y = 0, state = "", lastTouch = performance.now(), queue = null, seq = 0, bag = [], trayTimer = 0, lastBaby = "", moving = false, held = null, putAt = -1e9, rested = false, films = false, afoot = false, trip = 0, touch1; const touched = new Promise(ok => { touch1 = ok; });
     const clip = n => HAS.includes(n) ? n : "idle", rest = () => pose === "sit" && HAS.includes("sit") ? "sit" : "idle";
-    const load = n => blobs[n] || (blobs[n] = fetch(`pet/${id}/${n}.webm`).then(r => { if (!r.ok) throw new Error(n); return r.blob(); }).then(b => URL.createObjectURL(b)).catch(e => { delete blobs[n]; throw e; }));
+    const nearFilm = n => n === "home" || (me.glass || []).includes(n);   // these films and their track live in near/ since 4.45: new addresses, so a film kept on the phone from an older version never meets a new track
+    const load = n => blobs[n] || (blobs[n] = fetch(`pet/${id}/${!nearFilm(n) ? `${n}.webm` : `near/${n}.${canPlain() ? "mp4" : "webm"}`}`).then(r => { if (!r.ok) throw new Error(n); return r.blob(); }).then(b => URL.createObjectURL(b)).catch(e => { delete blobs[n]; throw e; }));
     // where he stands: x, y = the point between his feet on the screen. Lower on the screen is nearer to you, so he is a little bigger there.
     const size = () => el.offsetWidth, deep = py => .84 + .30 * Math.max(0, Math.min(1, py / innerHeight));
     const place = (px, py, ms, ease) => { x = px; y = py; const s = size(); el.style.transition = ms ? `transform ${ms}ms ${ease || "linear"}` : "none"; el.style.transform = `translate(${(px - s / 2).toFixed(1)}px,${(py - s * .942).toFixed(1)}px) scale(${deep(py).toFixed(3)})`; };
@@ -491,7 +505,7 @@
     }
     const tidy = () => { flip.style.transition = flip.style.transform = flip.style.transformOrigin = ""; };
     // up to the glass: the clip is drawn picture by picture on a canvas over the window; its own clock also times the sound and the shaking of the window
-    const isGlass = n => (me.glass || []).includes(n), tracks = me.glass ? fetch(`pet/${id}/glass.json`).then(r => r.json()).catch(() => ({})) : null; const touch = tracks && new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = `pet/${id}/touch.webp`; }); let leave = null, quakes = [], shaking = 0, lift = 0;
+    const isGlass = n => (me.glass || []).includes(n), tracks = me.glass ? fetch(`pet/${id}/near/glass.json`).then(r => r.json()).catch(() => ({})) : null; const touch = tracks && new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = `pet/${id}/touch.webp`; }); let leave = null, quakes = [], shaking = 0, lift = 0;
     // while he is near, the window stands 3% larger, so that it can be pushed in without its edges showing
     function sway() {
       if (shaking) return; document.body.style.willChange = "transform"; const go = now => { const q = quake(quakes, now, .19, 5.2), c = document.querySelector(".petglass:last-of-type"); if (!leave) lift *= .9; if (!t.alive || (q.still && !leave && lift < .01)) { quakes = []; shaking = lift = 0; document.body.style.transform = document.body.style.willChange = ""; if (c) c.style.transform = ""; return; }
@@ -508,7 +522,7 @@
         const picture = (now, m) => {
           if (left || my !== seq || !t.alive || Sounds.busy() || typed()) return end(false);
           const at = base / G.F + (m ? m.mediaTime : clip.currentTime), i = Math.min(G.N - 1, Math.round(at * G.F)), due = m && m.expectedDisplayTime || performance.now(); if (!begun) { begun = 1; el.classList.add("gone", "still"); vids[front].pause(); }   // the small film behind him rests meanwhile
-          if (i !== last) { last = i; lift = G.near(i); G.draw(g, clip, i, at); }
+          if (i !== last) { const im = plain ? cutout(clip) : clip; if (!im) { plain = false; delete blobs[n]; delete blobs.home; return end(false); } last = i; lift = G.near(i); G.draw(g, im, i, at); }
           tr.snd.forEach(([s, f, vol, rate], j) => { const ahead = f / G.F - at; if (!told.has(j) && ahead < .16 && ahead > -.2) { told.add(j); Sounds.at(s, (due - performance.now()) / 1000 + ahead, vol, rate); } });
           tr.hit.forEach((f, j) => { const ahead = f / G.F - at; if (!told.has("h" + j) && ahead < .16 && ahead > -.2) { told.add("h" + j); quakes.push([due + ahead * 1000, tr.px[j]]); } });
           const stop = base || !tr.home ? G.N : tr.home.from; if (clip.ended || at > stop / G.F - .02) { if (base || !way) return end(true); home(); } next();

@@ -246,7 +246,7 @@ body.langs-open .langbtn{background:rgba(34,211,238,.25)}
 <body>
 <!-- v4.12 opening animation (Ram: "Add both" - an animated opening on Android 11 too): plays once each time DIYAN opens -->
 <div id="intro" aria-hidden="true"><canvas id="introcv"></canvas></div>
-<script src="boot.js?v=4.44"></script>
+<script src="boot.js?v=4.45"></script>
 <script>
 // 4.44 (Ram, Jan 2: "need more free from hang", "And opening also"): while the opening plays nothing else draws, films and effects wait, and
 // "diyanopen" tells the rest of the page that the screen is his. It is the same opening, played a little quicker (Q), and a tap ends it.
@@ -359,7 +359,7 @@ window.diyanReveal = () => { if (window.__opening) { window.__opening = false; d
   <div class="card" id="sheet-card"></div>
 </div>
 
-<script src="memory-guard.js?v=4.44"></script>
+<script src="memory-guard.js?v=4.45"></script>
 <script>
 "use strict";
 // Memory guard (memory-guard.js): only plain facts about the user reach memory and the AI. Fallback keeps the app working if the file is missing.
@@ -2483,10 +2483,10 @@ try {
   sb.auth.onAuthStateChange((_e, session) => onAuth(session));
 } catch (e) { console.warn("Sign-in unavailable:", e); }
 }
-const VERSION = "4.44";
+const VERSION = "4.45";
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").then(r => r.update()).catch(() => {});
 </script>
-<script src="lock.js?v=4.44"></script>
-<script src="pet.js?v=4.44"></script>
+<script src="lock.js?v=4.45"></script>
+<script src="pet.js?v=4.45"></script>
 </body>
 </html>
