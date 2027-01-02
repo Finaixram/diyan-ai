@@ -4,7 +4,7 @@
 //   the page    the network may answer for 0.9 s, then the kept copy opens and the new one is stored for next time
 //   everything  from the phone at once. index.html names its scripts with the version (pet.js?v=...), so a page always gets its own scripts
 //   films, pictures, sounds: kept from version to version, and looked up again once after each new version, in the background
-const V = "4.44", CACHE = "diyan-app-v4-44", MEDIA = "diyan-media-1", MEDIA_FILE = /\.(webm|webp|jpg|png|mp3)$|\/pet\/.*\.json$/;
+const V = "4.45", CACHE = "diyan-app-v4-45", MEDIA = "diyan-media-1", MEDIA_FILE = /\.(webm|mp4|webp|jpg|png|mp3)$|\/pet\/.*\.json$/;
 const SHELL = ["./", "manifest.json", ...["boot.js", "memory-guard.js", "lock.js", "pet.js"].map(f => f + "?v=" + V)];
 const FIRST = ["avatar2.webp", "avatar2-hd.webp", "avatar2w-hd.webp", "blink6.jpg", "blink6-mask.png", "still_live.webm", "loop.webm", "loop_rev.webm", "icon-192.png"];
 self.addEventListener("install", e => e.waitUntil((async () => {
@@ -13,7 +13,7 @@ self.addEventListener("install", e => e.waitUntil((async () => {
   await self.skipWaiting();
 })()));
 self.addEventListener("activate", e => e.waitUntil(
-  caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== MEDIA).map(k => caches.delete(k)))).then(() => self.registration.navigationPreload && self.registration.navigationPreload.enable()).then(() => self.clients.claim())));
+  caches.open(MEDIA).then(m => m.keys().then(k => Promise.all(k.filter(q => /\/pet\/\w+\/(bump|knock|home|glass)\.\w+$/.test(q.url)).map(q => m.delete(q))))).catch(() => {}).then(() => caches.keys()).then(keys => Promise.all(keys.filter(k => k !== CACHE && k !== MEDIA).map(k => caches.delete(k)))).then(() => self.registration.navigationPreload && self.registration.navigationPreload.enable()).then(() => self.clients.claim())));
 
 const late = ms => new Promise(r => setTimeout(r, ms));
 function page(e) {

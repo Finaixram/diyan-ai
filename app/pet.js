@@ -215,7 +215,7 @@
           const n = near(i), { k, x, y, S } = at(i), w = (tr.w[i] || 0) * k, h = w * tr.r; g.globalAlpha = tr.dim * Math.min(1, n * 1.6); g.fillStyle = "#020614"; g.fillRect(0, 0, W, H);
           const [fx, fy] = on(i, [0, tr.g[i] || 0]), z = k * .21 / tr.d[i]; if (fy < H + z) { g.globalAlpha = .62 * (1 - .4 * n); soft(g, fx, fy, z, z * .20, 0, "0,0,0"); }
           g.globalAlpha = 1; g.imageSmoothingQuality = "high"; const q = tr.big ? T(tr.hit[0]) : -1, e = q >= 0 && q < .6 ? Math.exp(-q * 9) * Math.cos(q * 21) : 0;   // his face hits the glass: wide and flat for a moment, then it springs back
-          const sx = 1 + .13 * e, sy = 1 - .06 * e, [hx, hy] = tr.big ? on(tr.hit[0], tr.at[0]) : [x, y]; if (S) { const z = S / tr.home.body; g.drawImage(im, x - z / 2, y - z * tr.home.floor, z, z); } else g.drawImage(im, hx + (x - w / 2 + (tr.side ? tr.side[i] * k : 0) - hx) * sx, hy + (y - tr.v[i] * k - h / 2 - hy) * sy, w * sx, h * sy);
+          const sx = 1 + .13 * e, sy = 1 - .06 * e, [hx, hy] = tr.big ? on(tr.hit[0], tr.at[0]) : [x, y]; if (S) { const z = S / tr.home.body, u = z / tr.home.size, a = im.videoWidth || im.width, b = im.videoHeight || im.height; g.drawImage(im, x - a * u / 2, y - z * tr.home.floor, a * u, b * u); } else g.drawImage(im, hx + (x - w / 2 + (tr.side ? tr.side[i] * k : 0) - hx) * sx, hy + (y - tr.v[i] * k - h / 2 - hy) * sy, w * sx, h * sy);
         }
         tr.hit.forEach((h, n) => { const [x, y, k] = on(h, tr.at[n]); for (let j = 0; j < 3; j++) { const q = (T(h) - j * .075) / .75; if (q <= 0 || q >= 1) continue; const r = k * Z * (.03 + (tr.big ? .62 : .30) * (1 - (1 - q) ** 2)), m = (1 - q) ** 1.7 * (1 - j * .28) * Math.min(1, tr.px[n] / 9); for (const [d, c, a, w] of [[0, "255,255,255", .55, 2.6], [3, "8,20,60", .38, 3], [-4, "190,220,255", .22, 5]]) { g.globalAlpha = Math.min(1, a * m); g.strokeStyle = `rgb(${c})`; g.lineWidth = w; g.beginPath(); g.arc(x, y, Math.max(1, r + d), 0, 6.283); g.stroke(); } } });   // rings run out through the pane from the very spot
         if (touch) for (const [from, i, u, m, row, span] of tr.prints || []) { const q = T(from); if (q > 0 && q < LIFE[row] * (P ? .4 : 1)) print(g, on(i, u), q, row, span, m, ((row === 1 ? .7 : .92) - .40 * (live ? Math.min(1, near(i)) : 0)) * (row === 2 ? thin : 1)); }
@@ -228,6 +228,19 @@
         g.globalAlpha = 1; return live || t < N / F + (tr.after || 0);
       } };
   }
+  // 4.45 (Ram, Jan 2: "action stuck especially working towards screen"): the big films are plain ones now, colour on the left and his shape in grey on the right. A see-through film can only be unpacked by the
+  // processor, twice for every picture, while the phone's video chip plays a plain one by itself; the graphics chip then cuts him out. Gives a canvas with the film's present picture.
+  // Where a device can't do that, the see-through films stay (same pictures, same track)
+  const Cutout = () => {
+    const cv = document.createElement("canvas"), gl = cv.getContext("webgl", { antialias: false, depth: false, stencil: false, failIfMajorPerformanceCaveat: true });
+    if (!gl) return null;
+    const pr = gl.createProgram(); [[gl.VERTEX_SHADER, "attribute vec2 p;varying vec2 u;void main(){u=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}"], [gl.FRAGMENT_SHADER, "precision highp float;varying vec2 u;uniform sampler2D f;uniform float e;void main(){float x=clamp(u.x*.5,e,.5-e),a=texture2D(f,vec2(x+.5,u.y)).g;gl_FragColor=vec4(texture2D(f,vec2(x,u.y)).rgb*a,a);}"]].forEach(([k, c]) => { const h = gl.createShader(k); gl.shaderSource(h, c); gl.compileShader(h); gl.attachShader(pr, h); });
+    gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return null; gl.useProgram(pr);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); const at = gl.getAttribLocation(pr, "p"); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
+    gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v); const edge = gl.getUniformLocation(pr, "e");
+    return v => { const w = v.videoWidth / 2, h = v.videoHeight; if (!w || gl.isContextLost()) return null; if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; gl.viewport(0, 0, w, h); gl.uniform1f(edge, .25 / w); } gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, v); gl.drawArrays(gl.TRIANGLES, 0, 3); return cv; };
+  };
+  let cutout = null, plain = null; const canPlain = () => plain === null ? plain = !!document.createElement("video").canPlayType('video/mp4; codecs="avc1.640033"') && !!(cutout = Cutout()) : plain;   // asked at the first big film; one for all pets, because a phone allows only a few of these
   // the whole window answers a knock like a pane in its frame: pushed in, springs back out, settles. L = [[when (ms), how hard 0..15], ...]; z = in (-) and out (+), as a share of its size
   const quake = (L, now, tau, hz) => { let x = 0, y = 0, z = 0; for (const [at, a] of L) { const q = (now - at) / 1000; if (q < 0 || q > tau * 6) continue; const e = a * Math.exp(-q / tau) * Math.min(1, .35 + q / .022), c = Math.cos(6.283 * hz * q); x += e * .28 * Math.sin(6.283 * hz * .83 * q); y += e * .35 * Math.sin(6.283 * hz * q); z -= e * c * .0021; } return { x, y, z, still: L.every(([at]) => now - at > tau * 6000) }; };
 
@@ -402,7 +415,8 @@
     const tap = e => win.pop(e.clientX, e.clientY);
     let pose = "", front = 0, x = 0, y = 0, state = "", lastTouch = performance.now(), queue = null, seq = 0, bag = [], trayTimer = 0, lastBaby = "", moving = false, held = null, putAt = -1e9, rested = false, films = false, afoot = false, trip = 0, touch1; const touched = new Promise(ok => { touch1 = ok; });
     const clip = n => HAS.includes(n) ? n : "idle", rest = () => pose === "sit" && HAS.includes("sit") ? "sit" : "idle";
-    const load = n => blobs[n] || (blobs[n] = fetch(`pet/${id}/${n}.webm`).then(r => { if (!r.ok) throw new Error(n); return r.blob(); }).then(b => URL.createObjectURL(b)).catch(e => { delete blobs[n]; throw e; }));
+    const nearFilm = n => (me.glass || []).includes(n);   // these films and their track live in near/ since 4.45: new addresses, so a film kept on the phone from an older version never meets a new track
+    const load = n => blobs[n] || (blobs[n] = fetch(`pet/${id}/${!nearFilm(n) ? `${n}.webm` : `near/${n}.${canPlain() ? "mp4" : "webm"}`}`).then(r => { if (!r.ok) throw new Error(n); return r.blob(); }).then(b => URL.createObjectURL(b)).catch(e => { delete blobs[n]; throw e; }));
     // where he stands: x, y = the point between his feet on the screen. Lower on the screen is nearer to you, so he is a little bigger there.
     const size = () => el.offsetWidth, deep = py => .84 + .30 * Math.max(0, Math.min(1, py / innerHeight));
     const place = (px, py, ms, ease) => { x = px; y = py; const s = size(); el.style.transition = ms ? `transform ${ms}ms ${ease || "linear"}` : "none"; el.style.transform = `translate(${(px - s / 2).toFixed(1)}px,${(py - s * .942).toFixed(1)}px) scale(${deep(py).toFixed(3)})`; };
@@ -491,7 +505,7 @@
     }
     const tidy = () => { flip.style.transition = flip.style.transform = flip.style.transformOrigin = ""; };
     // up to the glass: the clip is drawn picture by picture on a canvas over the window; its own clock also times the sound and the shaking of the window
-    const isGlass = n => (me.glass || []).includes(n), tracks = me.glass ? fetch(`pet/${id}/glass.json`).then(r => r.json()).catch(() => ({})) : null; const touch = tracks && new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = `pet/${id}/touch.webp`; }); let leave = null, quakes = [], shaking = 0, lift = 0;
+    const isGlass = n => (me.glass || []).includes(n), tracks = me.glass ? fetch(`pet/${id}/near/glass.json`).then(r => r.json()).catch(() => ({})) : null; const touch = tracks && new Promise(ok => { const im = new Image(); im.onload = () => ok(im); im.onerror = () => ok(null); im.src = `pet/${id}/touch.webp`; }); let leave = null, quakes = [], shaking = 0, lift = 0;
     // while he is near, the window stands 3% larger, so that it can be pushed in without its edges showing
     function sway() {
       if (shaking) return; document.body.style.willChange = "transform"; const go = now => { const q = quake(quakes, now, .19, 5.2), c = document.querySelector(".petglass:last-of-type"); if (!leave) lift *= .9; if (!t.alive || (q.still && !leave && lift < .01)) { quakes = []; shaking = lift = 0; document.body.style.transform = document.body.style.willChange = ""; if (c) c.style.transform = ""; return; }
@@ -499,26 +513,26 @@
     }
     async function toGlass(n) {
       const tr = (await tracks)[n], im = await touch, url = await load(n).catch(() => null); if (!tr || !url || !t.alive || held) return true;
-      const my = ++seq, cv = document.createElement("canvas"), g = cv.getContext("2d"), v = document.createElement("video"), D = Math.min(devicePixelRatio || 1, 1.5), W = innerWidth, H = innerHeight, G = Glass(tr, W, H, x, y, size() * deep(y), im, ["text", "send", "mic"].map(k => document.getElementById(k)).filter(Boolean).map(e => { const q = e.getBoundingClientRect(); return [q.x, q.y, q.width, q.height, Math.min(q.width, q.height) / 2]; })), told = new Set(); cv.className = "petglass"; cv.width = Math.round(W * D); cv.height = Math.round(H * D); g.setTransform(D, 0, 0, D, 0, 0);
+      const my = ++seq, cv = document.createElement("canvas"), g = cv.getContext("2d"), v = document.createElement("video"), D = Math.min(devicePixelRatio || 1, 1.5), W = innerWidth, H = innerHeight, G = Glass(tr, W, H, x, y, size() * deep(y), im, ["text", "send", "mic"].map(k => document.getElementById(k)).filter(Boolean).map(e => { const q = e.getBoundingClientRect(); return [q.x, q.y, q.width, q.height, Math.min(q.width, q.height) / 2]; })), told = new Set(); let turned = 0; cv.className = "petglass"; cv.width = Math.round(W * D); cv.height = Math.round(H * D); g.setTransform(D, 0, 0, D, 0, 0);
       const ready = (v, url) => { v.muted = true; v.playsInline = true; v.src = url; return new Promise(r => { v.oncanplay = v.onerror = r; setTimeout(r, 1500); }); }; await ready(v, url); if (my !== seq || !t.alive) return false;
-      light(n); moving = true; tray.classList.remove("open"); document.documentElement.appendChild(cv); let left = "", begun = 0, last = -1, clip = v, base = 0, way = null; if (tr.home) load("home").then(u => { const h = document.createElement("video"); return ready(h, u).then(() => { way = h; }); }).catch(() => 0);   // the way home is its own film
+      light(n); moving = true; tray.classList.remove("open"); document.documentElement.appendChild(cv); let left = "", begun = 0, last = -1;   // the way there and the way home are one film (4.45): a second one starting at the turn stood still for 0.3 s on his phone
         // beside the page, not in it: when the page shakes he stands still behind the glass
       leave = () => { left = left || "early"; }; sway();
       const done = await new Promise(end => {
         const picture = (now, m) => {
           if (left || my !== seq || !t.alive || Sounds.busy() || typed()) return end(false);
-          const at = base / G.F + (m ? m.mediaTime : clip.currentTime), i = Math.min(G.N - 1, Math.round(at * G.F)), due = m && m.expectedDisplayTime || performance.now(); if (!begun) { begun = 1; el.classList.add("gone", "still"); vids[front].pause(); }   // the small film behind him rests meanwhile
-          if (i !== last) { last = i; lift = G.near(i); G.draw(g, clip, i, at); }
+          const at = m ? m.mediaTime : v.currentTime, i = Math.min(G.N - 1, Math.round(at * G.F)), due = m && m.expectedDisplayTime || performance.now(); if (!begun) { begun = 1; el.classList.add("gone", "still"); vids[front].pause(); }   // the small film behind him rests meanwhile
+          if (i !== last) { const im = plain ? cutout(v) : v; if (!im) { plain = false; delete blobs[n]; return end(false); } last = i; lift = G.near(i); G.draw(g, im, i, at); }
           tr.snd.forEach(([s, f, vol, rate], j) => { const ahead = f / G.F - at; if (!told.has(j) && ahead < .16 && ahead > -.2) { told.add(j); Sounds.at(s, (due - performance.now()) / 1000 + ahead, vol, rate); } });
           tr.hit.forEach((f, j) => { const ahead = f / G.F - at; if (!told.has("h" + j) && ahead < .16 && ahead > -.2) { told.add("h" + j); quakes.push([due + ahead * 1000, tr.px[j]]); } });
-          const stop = base || !tr.home ? G.N : tr.home.from; if (clip.ended || at > stop / G.F - .02) { if (base || !way) return end(true); home(); } next();
-        }, next = () => { const c = clip, go = (t, m) => c === clip && picture(t, m); c.requestVideoFrameCallback ? c.requestVideoFrameCallback(go) : requestAnimationFrame(t => go(t)); }, home = () => { base = tr.home.from; clip = way; clip.onended = () => end(true); vids[front].pause(); vids[front].currentTime = 0; clip.play().catch(() => end(false)); };
-        v.onended = () => { if (!base) { if (!way) return end(true); home(); next(); } }; setTimeout(() => end(false), G.N / G.F * 1000 + 4000);
+          if (!turned && tr.home && i >= tr.home.from) { turned = 1; vids[front].currentTime = 0; } if (v.ended || at > G.N / G.F - .02) return end(true); next();
+        }, next = () => v.requestVideoFrameCallback ? v.requestVideoFrameCallback(picture) : requestAnimationFrame(t => picture(t));
+        v.onended = () => end(true); setTimeout(() => end(false), G.N / G.F * 1000 + 4000);
         next(); v.play().catch(() => end(false));
       });
       leave = null; moving = false; if (!done) Sounds.hush(); el.classList.remove("gone"); if (!done) { cv.style.opacity = 0; fx.go("ring", .5, .46, 20); setTimeout(() => cv.remove(), 260); }
-      else { if (base) vids[front].play().catch(() => 0); else if (tr.show || tr.p) { fx.go("ring", .5, .46, 20); fx.go("spark", .5, .5, 14); } const t0 = performance.now(), fade = () => { if (!t.alive || !G.draw(g, null, 0, G.N / G.F + (performance.now() - t0) / 1000)) return cv.remove(); requestAnimationFrame(fade); }; fade(); }
-      setTimeout(() => el.classList.remove("still"), 60); for (const q of [v, way]) if (q) { q.pause(); q.removeAttribute("src"); } return my === seq && !held;
+      else { if (turned) vids[front].play().catch(() => 0); else if (tr.show || tr.p) { fx.go("ring", .5, .46, 20); fx.go("spark", .5, .5, 14); } const t0 = performance.now(), fade = () => { if (!t.alive || !G.draw(g, null, 0, G.N / G.F + (performance.now() - t0) / 1000)) return cv.remove(); requestAnimationFrame(fade); }; fade(); }
+      setTimeout(() => el.classList.remove("still"), 60); v.pause(); v.removeAttribute("src"); return my === seq && !held;
     }
     // coming to the glass on his own: only while nobody types, talks, listens or taps, with long gaps, a few times a visit
     const box1 = document.getElementById("text"), typed = () => !!(box1 && box1.value.trim()); let lastInput = performance.now(), knockAt = -1e9, knocks = 0, bumpAt = performance.now() - 90000, bumps = 0;
@@ -586,8 +600,8 @@
     load("idle").then(async () => { state = me.hello; const p = show(me.hello).catch(() => show("idle")); setTimeout(() => { el.classList.remove("gone"); fx.go("spark", .5, .5, 18); }, 350); if (await p) next();
       await wait(600); win.ready(() => wait(80));
       for (const n of HAS) await load(n).catch(() => {}).then(() => wait(40));
-      await Promise.race([touched, wait(25000)]); if (!t.alive || !me.glass) return; const tr = await tracks;   // the three big films (up to 13 MB) come after his first tap, or when the opening rush is over
-      for (const n of me.glass.concat(me.glass.some(g => tr[g] && tr[g].home) ? "home" : [])) { if (!t.alive) return; await load(n).catch(() => {}); } films = true; }).catch(e => { console.warn("Pet off:", e.message); t.stop(); });
+      await Promise.race([touched, wait(25000)]); if (!t.alive || !me.glass) return; // the big films (up to 13 MB) come after his first tap, or when the opening rush is over
+      for (const n of me.glass) { if (!t.alive) return; await load(n).catch(() => {}); } films = true; }).catch(e => { console.warn("Pet off:", e.message); t.stop(); });
     return t;
   }
   function start() {
