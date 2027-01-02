@@ -215,7 +215,7 @@
           const n = near(i), { k, x, y, S } = at(i), w = (tr.w[i] || 0) * k, h = w * tr.r; g.globalAlpha = tr.dim * Math.min(1, n * 1.6); g.fillStyle = "#020614"; g.fillRect(0, 0, W, H);
           const [fx, fy] = on(i, [0, tr.g[i] || 0]), z = k * .21 / tr.d[i]; if (fy < H + z) { g.globalAlpha = .62 * (1 - .4 * n); soft(g, fx, fy, z, z * .20, 0, "0,0,0"); }
           g.globalAlpha = 1; g.imageSmoothingQuality = "high"; const q = tr.big ? T(tr.hit[0]) : -1, e = q >= 0 && q < .6 ? Math.exp(-q * 9) * Math.cos(q * 21) : 0;   // his face hits the glass: wide and flat for a moment, then it springs back
-          const sx = 1 + .13 * e, sy = 1 - .06 * e, [hx, hy] = tr.big ? on(tr.hit[0], tr.at[0]) : [x, y]; if (S) { const z = S / tr.home.body; g.drawImage(im, x - z / 2, y - z * tr.home.floor, z, z); } else g.drawImage(im, hx + (x - w / 2 + (tr.side ? tr.side[i] * k : 0) - hx) * sx, hy + (y - tr.v[i] * k - h / 2 - hy) * sy, w * sx, h * sy);
+          const sx = 1 + .13 * e, sy = 1 - .06 * e, [hx, hy] = tr.big ? on(tr.hit[0], tr.at[0]) : [x, y]; if (S) { const z = S / tr.home.body, u = z / tr.home.size, a = im.videoWidth || im.width, b = im.videoHeight || im.height; g.drawImage(im, x - a * u / 2, y - z * tr.home.floor, a * u, b * u); } else g.drawImage(im, hx + (x - w / 2 + (tr.side ? tr.side[i] * k : 0) - hx) * sx, hy + (y - tr.v[i] * k - h / 2 - hy) * sy, w * sx, h * sy);
         }
         tr.hit.forEach((h, n) => { const [x, y, k] = on(h, tr.at[n]); for (let j = 0; j < 3; j++) { const q = (T(h) - j * .075) / .75; if (q <= 0 || q >= 1) continue; const r = k * Z * (.03 + (tr.big ? .62 : .30) * (1 - (1 - q) ** 2)), m = (1 - q) ** 1.7 * (1 - j * .28) * Math.min(1, tr.px[n] / 9); for (const [d, c, a, w] of [[0, "255,255,255", .55, 2.6], [3, "8,20,60", .38, 3], [-4, "190,220,255", .22, 5]]) { g.globalAlpha = Math.min(1, a * m); g.strokeStyle = `rgb(${c})`; g.lineWidth = w; g.beginPath(); g.arc(x, y, Math.max(1, r + d), 0, 6.283); g.stroke(); } } });   // rings run out through the pane from the very spot
         if (touch) for (const [from, i, u, m, row, span] of tr.prints || []) { const q = T(from); if (q > 0 && q < LIFE[row] * (P ? .4 : 1)) print(g, on(i, u), q, row, span, m, ((row === 1 ? .7 : .92) - .40 * (live ? Math.min(1, near(i)) : 0)) * (row === 2 ? thin : 1)); }
@@ -415,7 +415,7 @@
     const tap = e => win.pop(e.clientX, e.clientY);
     let pose = "", front = 0, x = 0, y = 0, state = "", lastTouch = performance.now(), queue = null, seq = 0, bag = [], trayTimer = 0, lastBaby = "", moving = false, held = null, putAt = -1e9, rested = false, films = false, afoot = false, trip = 0, touch1; const touched = new Promise(ok => { touch1 = ok; });
     const clip = n => HAS.includes(n) ? n : "idle", rest = () => pose === "sit" && HAS.includes("sit") ? "sit" : "idle";
-    const nearFilm = n => n === "home" || (me.glass || []).includes(n);   // these films and their track live in near/ since 4.45: new addresses, so a film kept on the phone from an older version never meets a new track
+    const nearFilm = n => (me.glass || []).includes(n);   // these films and their track live in near/ since 4.45: new addresses, so a film kept on the phone from an older version never meets a new track
     const load = n => blobs[n] || (blobs[n] = fetch(`pet/${id}/${!nearFilm(n) ? `${n}.webm` : `near/${n}.${canPlain() ? "mp4" : "webm"}`}`).then(r => { if (!r.ok) throw new Error(n); return r.blob(); }).then(b => URL.createObjectURL(b)).catch(e => { delete blobs[n]; throw e; }));
     // where he stands: x, y = the point between his feet on the screen. Lower on the screen is nearer to you, so he is a little bigger there.
     const size = () => el.offsetWidth, deep = py => .84 + .30 * Math.max(0, Math.min(1, py / innerHeight));
@@ -513,26 +513,26 @@
     }
     async function toGlass(n) {
       const tr = (await tracks)[n], im = await touch, url = await load(n).catch(() => null); if (!tr || !url || !t.alive || held) return true;
-      const my = ++seq, cv = document.createElement("canvas"), g = cv.getContext("2d"), v = document.createElement("video"), D = Math.min(devicePixelRatio || 1, 1.5), W = innerWidth, H = innerHeight, G = Glass(tr, W, H, x, y, size() * deep(y), im, ["text", "send", "mic"].map(k => document.getElementById(k)).filter(Boolean).map(e => { const q = e.getBoundingClientRect(); return [q.x, q.y, q.width, q.height, Math.min(q.width, q.height) / 2]; })), told = new Set(); cv.className = "petglass"; cv.width = Math.round(W * D); cv.height = Math.round(H * D); g.setTransform(D, 0, 0, D, 0, 0);
+      const my = ++seq, cv = document.createElement("canvas"), g = cv.getContext("2d"), v = document.createElement("video"), D = Math.min(devicePixelRatio || 1, 1.5), W = innerWidth, H = innerHeight, G = Glass(tr, W, H, x, y, size() * deep(y), im, ["text", "send", "mic"].map(k => document.getElementById(k)).filter(Boolean).map(e => { const q = e.getBoundingClientRect(); return [q.x, q.y, q.width, q.height, Math.min(q.width, q.height) / 2]; })), told = new Set(); let turned = 0; cv.className = "petglass"; cv.width = Math.round(W * D); cv.height = Math.round(H * D); g.setTransform(D, 0, 0, D, 0, 0);
       const ready = (v, url) => { v.muted = true; v.playsInline = true; v.src = url; return new Promise(r => { v.oncanplay = v.onerror = r; setTimeout(r, 1500); }); }; await ready(v, url); if (my !== seq || !t.alive) return false;
-      light(n); moving = true; tray.classList.remove("open"); document.documentElement.appendChild(cv); let left = "", begun = 0, last = -1, clip = v, base = 0, way = null; if (tr.home) load("home").then(u => { const h = document.createElement("video"); return ready(h, u).then(() => { way = h; }); }).catch(() => 0);   // the way home is its own film
+      light(n); moving = true; tray.classList.remove("open"); document.documentElement.appendChild(cv); let left = "", begun = 0, last = -1;   // the way there and the way home are one film (4.45): a second one starting at the turn stood still for 0.3 s on his phone
         // beside the page, not in it: when the page shakes he stands still behind the glass
       leave = () => { left = left || "early"; }; sway();
       const done = await new Promise(end => {
         const picture = (now, m) => {
           if (left || my !== seq || !t.alive || Sounds.busy() || typed()) return end(false);
-          const at = base / G.F + (m ? m.mediaTime : clip.currentTime), i = Math.min(G.N - 1, Math.round(at * G.F)), due = m && m.expectedDisplayTime || performance.now(); if (!begun) { begun = 1; el.classList.add("gone", "still"); vids[front].pause(); }   // the small film behind him rests meanwhile
-          if (i !== last) { const im = plain ? cutout(clip) : clip; if (!im) { plain = false; delete blobs[n]; delete blobs.home; return end(false); } last = i; lift = G.near(i); G.draw(g, im, i, at); }
+          const at = m ? m.mediaTime : v.currentTime, i = Math.min(G.N - 1, Math.round(at * G.F)), due = m && m.expectedDisplayTime || performance.now(); if (!begun) { begun = 1; el.classList.add("gone", "still"); vids[front].pause(); }   // the small film behind him rests meanwhile
+          if (i !== last) { const im = plain ? cutout(v) : v; if (!im) { plain = false; delete blobs[n]; return end(false); } last = i; lift = G.near(i); G.draw(g, im, i, at); }
           tr.snd.forEach(([s, f, vol, rate], j) => { const ahead = f / G.F - at; if (!told.has(j) && ahead < .16 && ahead > -.2) { told.add(j); Sounds.at(s, (due - performance.now()) / 1000 + ahead, vol, rate); } });
           tr.hit.forEach((f, j) => { const ahead = f / G.F - at; if (!told.has("h" + j) && ahead < .16 && ahead > -.2) { told.add("h" + j); quakes.push([due + ahead * 1000, tr.px[j]]); } });
-          const stop = base || !tr.home ? G.N : tr.home.from; if (clip.ended || at > stop / G.F - .02) { if (base || !way) return end(true); home(); } next();
-        }, next = () => { const c = clip, go = (t, m) => c === clip && picture(t, m); c.requestVideoFrameCallback ? c.requestVideoFrameCallback(go) : requestAnimationFrame(t => go(t)); }, home = () => { base = tr.home.from; clip = way; clip.onended = () => end(true); vids[front].pause(); vids[front].currentTime = 0; clip.play().catch(() => end(false)); };
-        v.onended = () => { if (!base) { if (!way) return end(true); home(); next(); } }; setTimeout(() => end(false), G.N / G.F * 1000 + 4000);
+          if (!turned && tr.home && i >= tr.home.from) { turned = 1; vids[front].currentTime = 0; } if (v.ended || at > G.N / G.F - .02) return end(true); next();
+        }, next = () => v.requestVideoFrameCallback ? v.requestVideoFrameCallback(picture) : requestAnimationFrame(t => picture(t));
+        v.onended = () => end(true); setTimeout(() => end(false), G.N / G.F * 1000 + 4000);
         next(); v.play().catch(() => end(false));
       });
       leave = null; moving = false; if (!done) Sounds.hush(); el.classList.remove("gone"); if (!done) { cv.style.opacity = 0; fx.go("ring", .5, .46, 20); setTimeout(() => cv.remove(), 260); }
-      else { if (base) vids[front].play().catch(() => 0); else if (tr.show || tr.p) { fx.go("ring", .5, .46, 20); fx.go("spark", .5, .5, 14); } const t0 = performance.now(), fade = () => { if (!t.alive || !G.draw(g, null, 0, G.N / G.F + (performance.now() - t0) / 1000)) return cv.remove(); requestAnimationFrame(fade); }; fade(); }
-      setTimeout(() => el.classList.remove("still"), 60); for (const q of [v, way]) if (q) { q.pause(); q.removeAttribute("src"); } return my === seq && !held;
+      else { if (turned) vids[front].play().catch(() => 0); else if (tr.show || tr.p) { fx.go("ring", .5, .46, 20); fx.go("spark", .5, .5, 14); } const t0 = performance.now(), fade = () => { if (!t.alive || !G.draw(g, null, 0, G.N / G.F + (performance.now() - t0) / 1000)) return cv.remove(); requestAnimationFrame(fade); }; fade(); }
+      setTimeout(() => el.classList.remove("still"), 60); v.pause(); v.removeAttribute("src"); return my === seq && !held;
     }
     // coming to the glass on his own: only while nobody types, talks, listens or taps, with long gaps, a few times a visit
     const box1 = document.getElementById("text"), typed = () => !!(box1 && box1.value.trim()); let lastInput = performance.now(), knockAt = -1e9, knocks = 0, bumpAt = performance.now() - 90000, bumps = 0;
