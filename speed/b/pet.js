@@ -231,7 +231,11 @@
   // 4.45 (Ram, Jan 2: "action stuck especially working towards screen"): the big films are plain ones now, colour on the left and his shape in grey on the right. A see-through film can only be unpacked by the
   // processor, twice for every picture, while the phone's video chip plays a plain one by itself; the graphics chip then cuts him out. Gives a canvas with the film's present picture, or null
   const Cutout = () => {
-    const cv = document.createElement("canvas"), gl = cv.getContext("webgl", { antialias: false, depth: false, stencil: false }); if (!gl) return null;
+    const cv = document.createElement("canvas"), gl = cv.getContext("webgl", { antialias: false, depth: false, stencil: false });
+    if (!gl) {   // no graphics chip: the grey half becomes his shape with a filter, slower but the same picture
+      const hold = document.createElement("div"); hold.innerHTML = '<svg width="0" height="0" style="position:absolute"><filter id="petcut" color-interpolation-filters="sRGB"><feColorMatrix values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0"/></filter></svg>'; document.body.append(hold.firstChild); const g = document.createElement("canvas"), x = g.getContext("2d"); if (!("filter" in x)) return null;
+      return v => { const w = v.videoWidth / 2, h = v.videoHeight; if (!w) return null; if (g.width !== w || g.height !== h) { g.width = w; g.height = h; } x.globalCompositeOperation = "copy"; x.filter = "url(#petcut)"; x.drawImage(v, w, 0, w, h, 0, 0, w, h); x.filter = "none"; x.globalCompositeOperation = "source-in"; x.drawImage(v, 0, 0, w, h, 0, 0, w, h); return g; };
+    }
     const pr = gl.createProgram(); [[gl.VERTEX_SHADER, "attribute vec2 p;varying vec2 u;void main(){u=vec2(p.x*.5+.5,.5-p.y*.5);gl_Position=vec4(p,0.,1.);}"], [gl.FRAGMENT_SHADER, "precision highp float;varying vec2 u;uniform sampler2D f;uniform float e;void main(){float x=clamp(u.x*.5,e,.5-e),a=texture2D(f,vec2(x+.5,u.y)).g;gl_FragColor=vec4(texture2D(f,vec2(x,u.y)).rgb*a,a);}"]].forEach(([k, c]) => { const h = gl.createShader(k); gl.shaderSource(h, c); gl.compileShader(h); gl.attachShader(pr, h); });
     gl.linkProgram(pr); if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) return null; gl.useProgram(pr);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW); const at = gl.getAttribLocation(pr, "p"); gl.enableVertexAttribArray(at); gl.vertexAttribPointer(at, 2, gl.FLOAT, false, 0, 0);
