@@ -600,8 +600,8 @@
     load("idle").then(async () => { state = me.hello; const p = show(me.hello).catch(() => show("idle")); setTimeout(() => { el.classList.remove("gone"); fx.go("spark", .5, .5, 18); }, 350); if (await p) next();
       await wait(600); win.ready(() => wait(80));
       for (const n of HAS) await load(n).catch(() => {}).then(() => wait(40));
-      await Promise.race([touched, wait(25000)]); if (!t.alive || !me.glass) return; const tr = await tracks;   // the three big films (up to 13 MB) come after his first tap, or when the opening rush is over
-      for (const n of me.glass.concat(me.glass.some(g => tr[g] && tr[g].home) ? "home" : [])) { if (!t.alive) return; await load(n).catch(() => {}); } films = true; }).catch(e => { console.warn("Pet off:", e.message); t.stop(); });
+      await Promise.race([touched, wait(25000)]); if (!t.alive || !me.glass) return; // the big films (up to 13 MB) come after his first tap, or when the opening rush is over
+      for (const n of me.glass) { if (!t.alive) return; await load(n).catch(() => {}); } films = true; }).catch(e => { console.warn("Pet off:", e.message); t.stop(); });
     return t;
   }
   function start() {
